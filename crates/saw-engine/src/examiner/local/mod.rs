@@ -17,6 +17,7 @@ use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::{LocalDisk, StandsIn};
+use saw_git::exec_surface::own_places;
 use saw_git::history::GitHistory;
 use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
@@ -141,11 +142,10 @@ impl<'a> LocalTarget<'a> {
         }
     }
 
-    /// Give the folder whose git settings and hooks apply: the repository a copy stands for when its
-    /// settings are the repository's, else the folder.
+    /// Give the folder whose git settings and hooks apply: the copy when its settings are its own, else the repository it stands for.
     pub fn git_folder(&self) -> &std::path::Path {
         match &self.history_at {
-            Some(at) if at.settings_of == SettingsOf::TheRepository => at.repository.as_path(),
+            Some(at) if at.settings_of != SettingsOf::TheCopy => at.repository.as_path(),
             _ => self.folder.root(),
         }
     }
@@ -154,7 +154,7 @@ impl<'a> LocalTarget<'a> {
     /// git settings and hooks of the one named.
     pub fn reading_history_of(self, repository: PathBuf, revision: String, settings_of: SettingsOf) -> LocalTarget<'a> {
         let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
-        let stands_in = (settings_of == SettingsOf::ACheckout).then(|| StandsIn::new(&repository, self.folder.root()));
+        let stands_in = self.git.filter(|_| settings_of == SettingsOf::ACheckout).map(|access| StandsIn::new(&repository, self.folder.root(), &own_places(access.git, &repository, self.folder.root())));
         let disk = LocalDisk::new(self.home.clone());
         let disk = match &stands_in {
             Some(stands_in) => disk.with_a_copy_in_place(stands_in.clone()),

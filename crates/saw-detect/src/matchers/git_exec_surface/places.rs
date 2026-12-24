@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::exact_paths::{from_code_points, joined as joined_text, starts_at_root};
+use saw_platform::files::exact_paths::{from_code_points, joined as joined_text, normalised, starts_at_root};
 use saw_platform::files::{Disk, path_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::posix_paths::PurePosixPath;
@@ -58,7 +58,7 @@ fn parent(path: &Path) -> PathBuf {
 /// Tell whether a path leads under a shared scratch folder, read as written. Takes the path and the
 /// disk. Returns the answer.
 fn under_scratch(path: &Path, disk: &dyn Disk) -> bool {
-    let written = disk.place_written(&disk.expand_user(path));
+    let written = normalised(&disk.expand_user(path));
     SCRATCH_ROOTS.iter().any(|root| within(&written, Path::new(root)))
 }
 
@@ -107,7 +107,7 @@ pub fn program_paths(text: &str, work_tree: &Path, disk: &dyn Disk) -> Vec<PathB
         if word.contains('/') || word.starts_with('~') {
             let expanded = disk.expand_user(Path::new(&word));
             let placed = if starts_at_root(&expanded) { expanded } else { joined(work_tree, &expanded) };
-            found.push(Some(disk.place_written(&placed)));
+            found.push(Some(normalised(&placed)));
         } else {
             found.push(None);
         }

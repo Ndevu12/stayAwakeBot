@@ -5,7 +5,6 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::exact_paths::normalised;
 use super::{Follow, StandsIn, read_regular, user_may_write};
 use crate::sandbox::paths::{expand_user_path, real_path};
 
@@ -14,11 +13,6 @@ pub trait Disk {
     /// Resolve a path as Python's `os.path.realpath` does without `strict`. Takes the path. Returns
     /// it.
     fn real_path(&self, path: &Path) -> PathBuf;
-
-    /// Apply the `..` parts of a path to its text, following no link.
-    fn place_written(&self, path: &Path) -> PathBuf {
-        normalised(path)
-    }
 
     /// Expand a leading `~` or `~user` as Python's `os.path.expanduser` does. Takes the path.
     /// Returns it.
@@ -61,14 +55,14 @@ impl LocalDisk {
         LocalDisk { home, stands_in: None }
     }
 
-    /// Follow each path with a copy of a folder at that folder's place.
+    /// Read a copy of a folder's files at that folder's place.
     pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> LocalDisk {
         LocalDisk { stands_in: Some(stands_in), ..self }
     }
 
     fn place<'p>(&self, path: &'p Path) -> Cow<'p, Path> {
         match &self.stands_in {
-            Some(stands_in) => Cow::Owned(stands_in.real_path(path)),
+            Some(stands_in) => Cow::Owned(stands_in.on_disk(path)),
             None => Cow::Borrowed(path),
         }
     }
@@ -77,10 +71,6 @@ impl LocalDisk {
 impl Disk for LocalDisk {
     fn real_path(&self, path: &Path) -> PathBuf {
         self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
-    }
-
-    fn place_written(&self, path: &Path) -> PathBuf {
-        self.stands_in.as_ref().map_or_else(|| normalised(path), |stands_in| stands_in.place_written(path))
     }
 
     fn expand_user(&self, path: &Path) -> PathBuf {
@@ -108,7 +98,8 @@ impl Disk for LocalDisk {
     }
 
     fn others_may_write(&self, path: &Path) -> bool {
-        others_may_write(&self.place(path))
+        let folder = self.stands_in.as_ref().map(|stands_in| stands_in.real_path(path)).filter(|led_to| self.stands_in.as_ref().is_some_and(|stands_in| stands_in.is_the_folder(led_to)));
+        others_may_write(&folder.map_or_else(|| self.place(path), Cow::Owned))
     }
 
     fn user_may_write(&self, path: &Path) -> bool {

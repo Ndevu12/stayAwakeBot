@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use saw_utils::characters::lowercase_text;
 
 use super::config::{Reader, list_config_file};
-use super::places::{exception_name, file_identity, parent, read_regular_text, shown};
+use super::places::{exception_name, parent, read_regular_text, shown};
 use super::reading::{ConfigEntry, HookFile, Reading};
 use crate::Git;
 use crate::contexts::HOOK_NAMES;
 use saw_platform::files::path_text;
 use saw_platform::system_programs::is_runnable;
 use saw_platform::files::presence::{anything_at, is_link};
+use saw_platform::sandbox::paths::real_path;
 
 pub const MAX_GIT_DIRS: usize = 256;
 
@@ -24,6 +25,15 @@ pub fn git_folders(git: &Git, repository: &Path) -> (PathBuf, PathBuf) {
     let git_dir = reader.git_dir_of(repository).unwrap_or_else(|| repository.to_path_buf());
     let common_dir = reader.common_dir_of(&git_dir);
     (git_dir, common_dir)
+}
+
+/// List what stays in a repository's folder with a copy's files checked out there: its git folders, and each linked worktree the copy has nothing in the place of.
+pub fn own_places(git: &Git, repository: &Path, copy: &Path) -> Vec<PathBuf> {
+    let (git_dir, common_dir) = git_folders(git, repository);
+    let folder = real_path(repository);
+    let is_apart = |tree: &PathBuf| !real_path(tree).strip_prefix(&folder).is_ok_and(|inside| anything_at(&copy.join(inside)));
+    let worktrees = Reader::new(git, None).linked_worktrees(&common_dir, &mut Reading::default()).into_iter().map(|(_, tree)| tree).filter(is_apart);
+    [repository.join(".git"), git_dir, common_dir].into_iter().chain(worktrees).collect()
 }
 
 /// List a folder's entries sorted by the code points of each name.
@@ -41,7 +51,7 @@ pub fn last<'e>(entries: &'e [ConfigEntry], key: &str) -> Option<&'e ConfigEntry
 impl Reader<'_> {
     /// Follow a `gitdir:` pointer file. Takes the file. Returns the folder it names, or none.
     pub fn pointer(&self, dot_git: &Path) -> Option<PathBuf> {
-        let text = read_regular_text(dot_git)?;
+        let text = read_regular_text(&self.on_disk(dot_git))?;
         let target = text.strip_prefix("gitdir:")?.trim_matches(saw_utils::characters::is_space);
         (!target.is_empty()).then(|| self.resolve(&parent(dot_git), target))
     }
@@ -49,10 +59,11 @@ impl Reader<'_> {
     /// Find the git folder of a working tree. Takes the tree. Returns it, or none.
     pub fn git_dir_of(&self, work_tree: &Path) -> Option<PathBuf> {
         let dot_git = work_tree.join(".git");
-        if dot_git.is_dir() {
+        let on_disk = self.on_disk(&dot_git);
+        if on_disk.is_dir() {
             return Some(dot_git);
         }
-        if anything_at(&dot_git) { self.pointer(&dot_git) } else { None }
+        if anything_at(&on_disk) { self.pointer(&dot_git) } else { None }
     }
 
     /// Tell whether a tree's `.git` is a pointer file naming a git folder that is not there. Takes
@@ -77,7 +88,7 @@ impl Reader<'_> {
     /// working tree it serves.
     pub fn submodule_pointers(&self, work_tree: &Path, surface: &mut Reading) -> Vec<(PathBuf, PathBuf)> {
         let gitmodules = work_tree.join(".gitmodules");
-        let pairs = list_config_file(self.git, &gitmodules).unwrap_or_else(|why| {
+        let pairs = list_config_file(self.git, &self.on_disk(&gitmodules)).unwrap_or_else(|why| {
             surface.unexamined.push(format!("{}: {why}", shown(&gitmodules)));
             Vec::new()
         });
@@ -86,9 +97,10 @@ impl Reader<'_> {
             let lowered = lowercase_text(&key);
             let Some(value) = value.filter(|value| !value.is_empty() && lowered.starts_with("submodule.") && lowered.ends_with(".path")) else { continue };
             let dot_git = self.resolve(work_tree, &value).join(".git");
-            if dot_git.is_dir() && !is_link(&dot_git) {
+            let on_disk = self.on_disk(&dot_git);
+            if on_disk.is_dir() && !is_link(&on_disk) {
                 found.push((dot_git.clone(), parent(&dot_git)));
-            } else if anything_at(&dot_git) {
+            } else if anything_at(&on_disk) {
                 if let Some(target) = self.pointer(&dot_git) {
                     found.push((target, parent(&dot_git)));
                 }
@@ -114,7 +126,7 @@ impl Reader<'_> {
         for git_dir in listed.into_iter().filter(|path| path.is_dir()) {
             let pointer = read_regular_text(&git_dir.join("gitdir")).unwrap_or_default();
             let named = pointer.trim_matches(saw_utils::characters::is_space);
-            let tree = (!named.is_empty()).then(|| parent(&self.resolve(&git_dir, named))).filter(|tree| tree.is_dir());
+            let tree = (!named.is_empty()).then(|| parent(&self.resolve(&git_dir, named))).filter(|tree| self.on_disk(tree).is_dir());
             found.push((git_dir.clone(), tree.unwrap_or(git_dir)));
         }
         found
@@ -137,7 +149,36 @@ impl Reader<'_> {
     /// Tell whether a working tree is a view of a git folder: its `.git` leads back to it. Takes the
     /// tree and the git folder. Returns the answer.
     pub fn belongs(&self, tree: &Path, git_dir: &Path) -> bool {
-        self.git_dir_of(tree).is_some_and(|found| file_identity(&found) == file_identity(git_dir))
+        self.git_dir_of(tree).is_some_and(|found| self.identity(&found) == self.identity(git_dir))
+    }
+
+    /// List the files in a hooks folder under a hook's name. Takes the folder, whether git runs hooks
+    /// from it and the reading. Returns them by name.
+    pub fn hooks_in(&self, hooks_dir: &Path, runs: bool, surface: &mut Reading) -> Vec<HookFile> {
+        let on_disk = self.on_disk(hooks_dir);
+        if !on_disk.is_dir() {
+            return Vec::new();
+        }
+        let children = match sorted_entries(&on_disk) {
+            Ok(children) => children,
+            Err(error) => {
+                surface.unexamined.push(format!("{}: {}", shown(hooks_dir), exception_name(&error)));
+                return Vec::new();
+            }
+        };
+        let mut found = Vec::new();
+        for child in children {
+            let Some(name) = child.file_name().and_then(|name| name.to_str()) else { continue };
+            let base = name.strip_suffix(".local").unwrap_or(name);
+            if !HOOK_NAMES.contains(&base) {
+                continue;
+            }
+            let path = hooks_dir.join(name);
+            let script = self.on_disk(&path);
+            let executable = fs::metadata(&script).is_ok_and(|found| found.is_file()) && is_runnable(&script);
+            found.push(HookFile { name: name.to_string(), path: path.clone(), runs: runs && executable });
+        }
+        found
     }
 }
 
@@ -169,32 +210,6 @@ pub fn module_git_dirs(git_dir: &Path, surface: &mut Reading) -> Vec<PathBuf> {
     }
     if !pending.is_empty() {
         surface.unexamined.push(format!("{}: more than {MAX_GIT_DIRS} submodules", shown(&git_dir.join("modules"))));
-    }
-    found
-}
-
-/// List the files in a hooks folder under a hook's name. Takes the folder, whether git runs hooks
-/// from it and the reading. Returns them by name.
-pub fn hooks_in(hooks_dir: &Path, runs: bool, surface: &mut Reading) -> Vec<HookFile> {
-    if !hooks_dir.is_dir() {
-        return Vec::new();
-    }
-    let children = match sorted_entries(hooks_dir) {
-        Ok(children) => children,
-        Err(error) => {
-            surface.unexamined.push(format!("{}: {}", shown(hooks_dir), exception_name(&error)));
-            return Vec::new();
-        }
-    };
-    let mut found = Vec::new();
-    for path in children {
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
-        let base = name.strip_suffix(".local").unwrap_or(name);
-        if !HOOK_NAMES.contains(&base) {
-            continue;
-        }
-        let executable = fs::metadata(&path).is_ok_and(|found| found.is_file()) && is_runnable(&path);
-        found.push(HookFile { name: name.to_string(), path: path.clone(), runs: runs && executable });
     }
     found
 }

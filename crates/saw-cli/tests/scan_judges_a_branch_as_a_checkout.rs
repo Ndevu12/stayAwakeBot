@@ -6,13 +6,14 @@ mod support;
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::branches::{branch, commit, found, found_one_by_one, install_script, result_of};
 use support::payload_repository::{git, loader_line, repository, saw};
 
 const SCRIPT: &str = "scripts/run.sh";
+const HOOK: &str = ".hooks/pre-commit";
 
 /// Write a script that fetches another one and runs it.
 fn fetching_script() -> String {
@@ -67,6 +68,67 @@ fn a_script_git_runs_is_judged_as_the_branch_holds_it() {
         }
         assert_like_a_checkout(&sandbox, &repo, &[], case);
     }
+}
+
+/// Make a repository whose branch `z` holds a hook that fetches a script and runs it, where `main` holds a plain one.
+fn with_a_hook_on_z(sandbox: &Isolated) -> PathBuf {
+    let repo = repository(sandbox);
+    commit(sandbox, &repo, &[(HOOK, "#!/bin/sh\ntrue\n"), (".gitcfg", "[core]\n\tabbrev = 12\n")]);
+    fs::set_permissions(repo.join(HOOK), fs::Permissions::from_mode(0o755)).unwrap();
+    commit(sandbox, &repo, &[]);
+    branch(sandbox, &repo, "z", &[(HOOK, &fetching_script()), (".gitcfg", "[core]\n\thooksPath = .hooks\n")]);
+    repo
+}
+
+#[test]
+fn a_hook_is_judged_wherever_in_its_git_folder_the_repository_names_it() {
+    for case in ["a settings file in the git folder", "a hooks folder in the git folder", "a git folder apart", "a git folder inside the repository", "a linked git folder", "another worktree"] {
+        let sandbox = Isolated::new("branches-git-folder").unwrap();
+        let repo = with_a_hook_on_z(&sandbox);
+        let above = repo.parent().unwrap().to_path_buf();
+        let set = |key: &str, value: &str| drop(git(&sandbox, &repo, &["config", key, value]));
+        match case {
+            "a settings file in the git folder" => {
+                fs::write(repo.join(".git/more.cfg"), "[core]\n\thooksPath = .hooks\n").unwrap();
+                set("include.path", "more.cfg");
+            }
+            "a hooks folder in the git folder" => {
+                fs::create_dir(repo.join(".git/own")).unwrap();
+                symlink("../../.hooks/pre-commit", repo.join(".git/own/pre-commit")).unwrap();
+                set("core.hooksPath", ".git/own");
+            }
+            "a git folder apart" => {
+                git(&sandbox, &repo, &["init", "-q", "--separate-git-dir", "../apart"]);
+                set("include.path", "../repo/.gitcfg");
+            }
+            "a git folder inside the repository" => {
+                git(&sandbox, &repo, &["init", "-q", "--separate-git-dir", "meta"]);
+                fs::write(repo.join("meta/info/exclude"), "/meta\n").unwrap();
+                set("core.hooksPath", ".hooks");
+            }
+            "a linked git folder" => {
+                fs::rename(repo.join(".git"), above.join("apart")).unwrap();
+                symlink("../apart", repo.join(".git")).unwrap();
+                set("include.path", "../repo/.gitcfg");
+            }
+            _ => {
+                git(&sandbox, &repo, &["worktree", "add", "-q", "--detach", "../other", "main"]);
+                set("extensions.worktreeConfig", "true");
+                git(&sandbox, &above.join("other"), &["config", "--worktree", "core.hooksPath", repo.join(".hooks").to_str().unwrap()]);
+            }
+        }
+        assert_like_a_checkout(&sandbox, &repo, &[], case);
+    }
+}
+
+#[test]
+fn a_hooks_folder_named_for_one_branch_is_judged_on_it() {
+    let sandbox = Isolated::new("branches-condition").unwrap();
+    let repo = with_a_hook_on_z(&sandbox);
+    fs::write(repo.join(".git/z.cfg"), "[core]\n\thooksPath = .hooks\n").unwrap();
+    git(&sandbox, &repo, &["config", "includeIf.onbranch:z.path", "z.cfg"]);
+    let judged = found(&result_of(&sandbox, &repo, &["--branches"]));
+    assert!(judged.iter().any(|(told, names)| told.0 == "git-exec-payload" && told.1 == HOOK && names == &["z"]), "{judged:?}");
 }
 
 #[test]

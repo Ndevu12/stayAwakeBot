@@ -20,9 +20,10 @@ pub(super) fn lead_links<'n>(stands_in: &StandsIn, names: impl Iterator<Item = &
         let Some(place) = path_of_text(name).map(|path| stands_in.copy().join(path)) else { continue };
         let Ok(stored) = fs::read_link(&place) else { continue };
         let (leads_to, way) = stands_in.followed(&place);
-        if leads_to != real_path(&place) {
+        let read_at = stands_in.on_disk(&place);
+        if read_at != real_path(&place) {
             let target = match way {
-                Way::Open => leads_to.clone(),
+                Way::Open => read_at,
                 Way::Broken => stands_in.copy().join(NOWHERE),
                 Way::Loops => place.clone(),
             };

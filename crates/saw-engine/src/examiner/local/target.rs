@@ -7,7 +7,7 @@ use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
-use saw_git::exec_surface::{read_exec_surface, read_exec_surface_of_a_copy};
+use saw_git::exec_surface::{read_exec_surface, read_exec_surface_with};
 use saw_platform::deadline::Deadline;
 
 use super::{GitAccess, LocalTarget, TargetMark};
@@ -93,12 +93,12 @@ impl Target for LocalTarget<'_> {
             return None;
         }
         Some(GitExecView {
-            root: self.folder.root().to_path_buf(),
+            root: self.stands_in.as_ref().map_or(self.folder.root(), |_| self.git_folder()).to_path_buf(),
             max_file_bytes: u64::try_from(self.options.max_file_bytes).unwrap_or(0),
             surface: self
                 .exec_surface
                 .get_or_init(|| match (self.git?, &self.stands_in) {
-                    (GitAccess { git, pass, .. }, Some(stands_in)) => read_exec_surface_of_a_copy(git, pass, stands_in),
+                    (GitAccess { git, pass, .. }, Some(stands_in)) => read_exec_surface_with(git, pass, self.git_folder(), stands_in),
                     (GitAccess { git, pass, .. }, None) => read_exec_surface(git, pass, self.git_folder()),
                 })
                 .clone()?,

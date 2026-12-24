@@ -1,5 +1,6 @@
 //! Reads configuration files as data, following their includes, without running anything they name.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ use saw_platform::env::Environment;
 
 use saw_utils::characters::lowercase_text;
 
-use super::places::{self, normalised, parent, shown};
+use super::places::{self, Identity, file_identity, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
 use crate::calls::CONFIG_FILE_LIST;
 use crate::{Git, GitError, Pass, Request, records};
@@ -73,7 +74,7 @@ pub fn expanded_by_git(value: &str) -> bool {
 }
 
 /// Reads one working tree's settings: the git handle, the pass it runs within, the home folder `~`
-/// names, the folder a copy stands in for and the files already read.
+/// names, the copy read in the place of a folder's files and the files already read.
 pub struct Reader<'g> {
     pub git: &'g Git,
     pub pass: Option<&'g Pass>,
@@ -90,29 +91,43 @@ impl<'g> Reader<'g> {
         Reader { git, pass, home, stands_in: None, files_read: HashMap::new() }
     }
 
-    /// Resolve every path with a copy of a folder at that folder's place.
+    /// Read a copy of a folder's files at that folder's place, with any of its branches checked out.
     pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> Reader<'g> {
         Reader { stands_in: Some(stands_in), ..self }
     }
 
-    /// Resolve a path git reads from configuration, from the folder it is relative to.
-    pub fn resolve(&self, base: &Path, value: impl AsRef<Path>) -> PathBuf {
-        match &self.stands_in {
-            Some(stands_in) => tidy(stands_in.place_written(&places::joined_to(base, value.as_ref(), self.home.as_deref()))),
-            None => places::resolve(base, value.as_ref(), self.home.as_deref()),
-        }
+    /// Tell whether the files read are a copy's.
+    pub(super) fn reads_a_copy(&self) -> bool {
+        self.stands_in.is_some()
     }
 
-    /// Give the place of a file git named, the copy's own for one in the folder a copy stands in for.
-    pub(super) fn placed(&self, file: PathBuf) -> PathBuf {
-        self.stands_in.as_ref().map_or(file.clone(), |stands_in| tidy(stands_in.place_written(&file)))
+    /// Give the place to read what lies at a path.
+    pub(super) fn on_disk<'p>(&self, path: &'p Path) -> Cow<'p, Path> {
+        self.stands_in.as_ref().map_or(Cow::Borrowed(path), |stands_in| Cow::Owned(stands_in.on_disk(path)))
+    }
+
+    /// Follow every link and `..` of a path.
+    pub(super) fn real_path(&self, path: &Path) -> PathBuf {
+        self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
+    }
+
+    /// Name the file or folder a path reaches.
+    pub(super) fn identity(&self, path: &Path) -> Identity {
+        file_identity(&self.on_disk(path))
     }
 
     /// Find the file the system opens for a path from configuration, if it differs from the one `resolve` names.
     fn opened_instead(&self, base: &Path, value: &str) -> Option<PathBuf> {
         let Some(stands_in) = &self.stands_in else { return places::opened_instead(base, Path::new(value), self.home.as_deref()) };
-        let opened = stands_in.real_path(&places::joined_to(base, Path::new(value), self.home.as_deref()));
-        (opened.exists() && opened != stands_in.real_path(&self.resolve(base, value))).then(|| tidy(opened))
+        let named = places::joined_to(base, Path::new(value), self.home.as_deref());
+        let opened = stands_in.real_path(&named);
+        (stands_in.on_disk(&named).exists() && opened != stands_in.real_path(&normalised(&named))).then(|| tidy(opened))
+    }
+
+    /// Resolve a path git reads from configuration. Takes the folder it is relative to and the value.
+    /// Returns the path.
+    pub fn resolve(&self, base: &Path, value: impl AsRef<Path>) -> PathBuf {
+        places::resolve(base, value.as_ref(), self.home.as_deref())
     }
 
     /// List one configuration file once in this reading. Takes the file. Returns its pairs, or the
@@ -120,7 +135,7 @@ impl<'g> Reader<'g> {
     fn listed(&mut self, path: &Path) -> Listed {
         let written = normalised(path);
         if !self.files_read.contains_key(&written) {
-            let listed = list_config_file(self.git, path);
+            let listed = list_config_file(self.git, &self.on_disk(path));
             self.files_read.insert(written.clone(), listed);
         }
         self.files_read[&written].clone()
@@ -149,7 +164,7 @@ impl<'g> Reader<'g> {
             }
         };
         let mut chain = seen.to_vec();
-        chain.push(real_path(path));
+        chain.push(self.real_path(path));
         let mut entries = Vec::new();
         for (key, value) in pairs {
             entries.push(ConfigEntry { key: key.clone(), value: value.clone(), source: path.to_path_buf() });
@@ -167,7 +182,7 @@ impl<'g> Reader<'g> {
             }
             let as_opened = opened.is_some().then(|| self.opened_instead(&folder, &value)).flatten();
             for (each, is_opened) in [(Some(target), false), (as_opened, true)] {
-                let Some(each) = each.filter(|each| !chain.contains(&real_path(each))) else { continue };
+                let Some(each) = each.filter(|each| !chain.contains(&self.real_path(each))) else { continue };
                 let read = self.read_config(&each, surface, depth + 1, &chain, unsure.as_deref_mut(), opened.as_deref_mut());
                 match opened.as_deref_mut() {
                     Some(collected) if is_opened => collected.extend(read),

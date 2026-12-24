@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 
 use super::asking::RepositorySettings;
 use super::config::Reader;
-use super::layout::{MAX_GIT_DIRS, hooks_in, last, module_git_dirs};
+use super::layout::{MAX_GIT_DIRS, last, module_git_dirs};
 use super::parsing::commands;
-use super::places::{Identity, file_identity, shown};
+use super::places::{Identity, shown};
 use super::reading::{ConfigEntry, Reading};
 use crate::waiting::is_git_directory;
-use saw_platform::sandbox::paths::{real_path, tidy};
+use saw_platform::sandbox::paths::tidy;
 
 /// What one repository's views have collected: its settings files, and each hooks folder with
 /// whether git runs hooks from it.
@@ -52,7 +52,7 @@ impl Reader<'_> {
         asked: Option<Option<RepositorySettings>>,
         collected: &mut HashSet<Collected>,
     ) -> Option<PathBuf> {
-        let mut identity_of: HashMap<PathBuf, Identity> = sources(&entries).into_iter().map(|source| (source.clone(), file_identity(&source))).collect();
+        let mut identity_of: HashMap<PathBuf, Identity> = sources(&entries).into_iter().map(|source| (source.clone(), self.identity(&source))).collect();
         let git_was_asked = asked.is_some();
         let mut answer = asked.flatten();
         let refused = answer.as_ref().is_some_and(|answer| !answer.git_runs_here);
@@ -62,14 +62,14 @@ impl Reader<'_> {
         if let Some(answer) = &answer {
             let mut known: HashSet<Identity> = identity_of.values().cloned().collect();
             for path in &answer.files {
-                if known.contains(&file_identity(path)) {
+                if known.contains(&self.identity(path)) {
                     continue;
                 }
-                let seen: Vec<PathBuf> = sources(&entries).iter().map(|source| real_path(source)).collect();
+                let seen: Vec<PathBuf> = sources(&entries).iter().map(|source| self.real_path(source)).collect();
                 let added = self.read_config(path, surface, 0, &seen, None, None);
-                identity_of.extend(added.iter().map(|entry| (entry.source.clone(), file_identity(&entry.source))));
+                identity_of.extend(added.iter().map(|entry| (entry.source.clone(), self.identity(&entry.source))));
                 entries.extend(added);
-                known.insert(file_identity(path));
+                known.insert(self.identity(path));
             }
         }
         let fresh: Vec<ConfigEntry> = entries.iter().filter(|entry| !collected.contains(&Collected::File(identity_of[&entry.source].clone()))).cloned().collect();
@@ -91,11 +91,16 @@ impl Reader<'_> {
                 Some(last) => Some(self.resolve(answer.toplevel.as_deref().unwrap_or(tree), last)),
             },
         };
-        for (directory, runs) in [(effective.clone(), true), (Some(common_dir.join("hooks")), false)] {
-            let Some(directory) = directory else { continue };
-            let same = file_identity(&directory);
+        let run_from = if self.reads_a_copy() && !refused {
+            let given = answer.map(|answer| answer.hooks_paths).unwrap_or_default();
+            self.every_hooks_dir(tree, common_dir, &entries, surface, effective.clone(), &given)
+        } else {
+            effective.iter().cloned().collect()
+        };
+        for (directory, runs) in run_from.into_iter().map(|directory| (directory, true)).chain([(common_dir.join("hooks"), false)]) {
+            let same = self.identity(&directory);
             if !collected.contains(&Collected::Hooks(same.clone(), true)) && collected.insert(Collected::Hooks(same, runs)) {
-                let found = hooks_in(&directory, runs, surface);
+                let found = self.hooks_in(&directory, runs, surface);
                 surface.hooks.extend(found);
             }
         }
@@ -118,11 +123,11 @@ impl Reader<'_> {
         }
         let recorded = if as_a_submodule { surface.work_tree_for(git_dir).cloned().or(tree.map(PathBuf::from)) } else { tree.map(PathBuf::from) };
         let tree = recorded.unwrap_or_else(|| git_dir.to_path_buf());
-        let git_can_run = (tree == git_dir || self.belongs(&tree, git_dir)) && tree.is_dir();
+        let git_can_run = (tree == git_dir || self.belongs(&tree, git_dir)) && self.on_disk(&tree).is_dir();
         let answer = git_can_run.then(|| self.repository_settings(&tree));
         let hooks_dir = self.read_view(surface, &tree, &common_dir, [entries.clone(), opened].concat(), unsure, answer, &mut collected);
         let main_worktree = self.main_worktree(&common_dir, &entries);
-        if main_worktree.is_none() && real_path(git_dir) != real_path(&common_dir) {
+        if main_worktree.is_none() && self.real_path(git_dir) != self.real_path(&common_dir) {
             surface.unexamined.push(format!(
                 "{}: git could not tell where this repository's main working tree is, so what git runs there is not known",
                 shown(&common_dir)
@@ -135,14 +140,14 @@ impl Reader<'_> {
         let mut submodules = self.submodules_of(surface, Some(&common_dir), &tree);
         let mut read_views = HashSet::new();
         for (position, (view_git_dir, view_tree)) in views.into_iter().enumerate() {
-            if !read_views.insert(file_identity(&view_git_dir)) || position == 0 {
+            if !read_views.insert(self.identity(&view_git_dir)) || position == 0 {
                 continue;
             }
             let (mut unsure, mut opened) = (Vec::new(), Vec::new());
             let entries = self.repo_config(&view_git_dir, &common_dir, surface, Some(&mut unsure), Some(&mut opened));
             let answer = Some(self.repository_settings(&view_tree));
             self.read_view(surface, &view_tree, &common_dir, [entries, opened].concat(), unsure, answer, &mut collected);
-            let holds_its_own_modules = real_path(&view_git_dir) != real_path(&common_dir);
+            let holds_its_own_modules = self.real_path(&view_git_dir) != self.real_path(&common_dir);
             let found = self.submodules_of(surface, holds_its_own_modules.then_some(view_git_dir.as_path()), &view_tree);
             submodules.extend(found);
         }
@@ -155,7 +160,7 @@ impl Reader<'_> {
     /// Returns each git folder with its tree when known.
     fn submodules_of(&mut self, surface: &mut Reading, git_dir: Option<&Path>, tree: &Path) -> Vec<Submodule> {
         let mut found: Vec<Submodule> = git_dir.map(|git_dir| module_git_dirs(git_dir, surface).into_iter().map(|module| (module, None)).collect()).unwrap_or_default();
-        if git_dir == Some(tree) || !tree.is_dir() {
+        if git_dir == Some(tree) || !self.on_disk(tree).is_dir() {
             return found;
         }
         for (module, module_tree) in self.submodule_pointers(tree, surface) {
@@ -164,7 +169,7 @@ impl Reader<'_> {
         }
         for path in self.gitlinks(tree).unwrap_or_default() {
             let module_tree = tree.join(tidy(path));
-            let Some(module) = module_tree.is_dir().then(|| self.git_dir_of(&module_tree)).flatten() else { continue };
+            let Some(module) = self.on_disk(&module_tree).is_dir().then(|| self.git_dir_of(&module_tree)).flatten() else { continue };
             surface.set_default_work_tree(&module, &module_tree);
             found.push((module, Some(module_tree)));
         }

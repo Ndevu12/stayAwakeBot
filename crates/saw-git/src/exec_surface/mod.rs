@@ -9,7 +9,6 @@ mod layout;
 mod parsing;
 pub mod places;
 mod reading;
-mod settings_copy;
 mod surface;
 mod views;
 mod with_git;
@@ -17,13 +16,13 @@ mod with_git;
 use std::path::Path;
 
 use saw_platform::files::StandsIn;
+use saw_platform::files::presence::anything_at;
 use saw_platform::sandbox::paths::tidy;
 
 pub use config::list_config_file;
 pub use keys::{ExecKey, exec_keys, rule_for};
 pub use asking::RepositorySettings;
-pub use layout::git_folders;
-pub use settings_copy::copy_settings;
+pub use layout::{git_folders, own_places};
 pub use surface::{ConfiguredCommand, ExecSurface, Hook, Include, Runs};
 pub use views::{repository_settings, repository_views};
 
@@ -39,9 +38,9 @@ pub fn read_exec_surface(git: &Git, pass: Option<&Pass>, work_tree: &Path) -> Op
     surface_read_by(Reader::new(git, pass), work_tree)
 }
 
-/// Read what git would execute for a repository with a copy of its files checked out, None for a copy that was given no settings.
-pub fn read_exec_surface_of_a_copy(git: &Git, pass: Option<&Pass>, stands_in: &StandsIn) -> Option<ExecSurface> {
-    surface_read_by(Reader::new(git, pass).with_a_copy_in_place(stands_in.clone()), stands_in.copy())
+/// Read what git would execute for a repository with a copy's files checked out, each path named as in the repository. None for one with no working tree.
+pub fn read_exec_surface_with(git: &Git, pass: Option<&Pass>, repository: &Path, stands_in: &StandsIn) -> Option<ExecSurface> {
+    anything_at(&repository.join(".git")).then(|| surface_read_by(Reader::new(git, pass).with_a_copy_in_place(stands_in.clone()), repository)).flatten()
 }
 
 fn surface_read_by(mut reader: Reader<'_>, work_tree: &Path) -> Option<ExecSurface> {
@@ -56,7 +55,7 @@ fn surface_read_by(mut reader: Reader<'_>, work_tree: &Path) -> Option<ExecSurfa
     let with_git = reader.read_with_git(&root);
     let Some(mut parsed) = parsed else { return with_git.map(reading::Reading::into_surface) };
     if let Some(with_git) = with_git {
-        join::join(&mut parsed, with_git);
+        join::join(&mut parsed, with_git, &|path| reader.identity(path));
     }
     Some(parsed.into_surface())
 }

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
-use saw_git::exec_surface::copy_settings;
+use saw_git::exec_surface::own_places;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
@@ -45,7 +45,7 @@ fn file_led_to(link: &Path) -> Option<Vec<u8>> {
     fs::metadata(link).ok().filter(fs::Metadata::is_file).and_then(|_| fs::read(link).ok())
 }
 
-/// A commit's files in a folder of saw's with the repository's settings and hooks, and the files the folder cannot hold under their own names.
+/// A commit's files in a folder of saw's, and the ones the folder cannot hold under their own names.
 pub(super) struct CommitCopy<'a> {
     git: &'a Git,
     repo: PathBuf,
@@ -72,21 +72,29 @@ impl<'a> CommitCopy<'a> {
             }
             scratch.release_path(&earlier.folder);
         }
-        CommitCopy::holding(git, scratch, repo, commit, &stored?)
+        let stored = stored?;
+        CommitCopy::holding(git, scratch, repo, commit, &stored)?.with_links_led(scratch, &stored)
     }
 
     fn holding(git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str, stored: &Entries) -> Option<CommitCopy<'a>> {
         let names: Vec<Vec<u8>> = stored.keys().map(encoded).collect::<Option<_>>()?;
         let folder = scratch.new_dir("the files of a commit", None).ok()?;
-        let stands_in = StandsIn::new(repo, &folder);
-        let written = (names.is_empty() || write_files(git, scratch, repo, &folder, commit, &names)) && copy_settings(git, repo, &stands_in).is_ok();
-        let led_elsewhere = if written { lead_links(&stands_in, links_among(stored)).ok() } else { None };
-        let Some(led_elsewhere) = led_elsewhere else {
+        if !names.is_empty() && !write_files(git, scratch, repo, &folder, commit, &names) {
             scratch.release_path(&folder);
             return None;
-        };
+        }
+        let stands_in = StandsIn::new(repo, &folder, &own_places(git, repo, &folder));
         let held_apart = held_apart(&folder, stored);
-        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere, versions: versions(stored) })
+        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere: Vec::new(), versions: versions(stored) })
+    }
+
+    /// Lead each link where it leads in a checkout of the commit, None when one could not be written.
+    fn with_links_led(self, scratch: &Scratch, stored: &Entries) -> Option<CommitCopy<'a>> {
+        let Ok(led_elsewhere) = lead_links(&self.stands_in, links_among(stored)) else {
+            scratch.release_path(&self.folder);
+            return None;
+        };
+        Some(CommitCopy { led_elsewhere, ..self })
     }
 
     /// Give the same folder with another commit's files, None when it does not hold each of them under its own name and nothing else.
@@ -103,8 +111,9 @@ impl<'a> CommitCopy<'a> {
         if !written || !names_in(&self.folder).iter().eq(versions.keys()) {
             return None;
         }
-        let led_elsewhere = lead_links(&self.stands_in, links_among(stored)).ok()?;
-        let (folder, stands_in) = (self.folder.clone(), self.stands_in.clone());
+        let folder = self.folder.clone();
+        let stands_in = StandsIn::new(&self.repo, &folder, &own_places(self.git, &self.repo, &folder));
+        let led_elsewhere = lead_links(&stands_in, links_among(stored)).ok()?;
         Some(CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder, stands_in, held_apart: Vec::new(), led_elsewhere, versions })
     }
 
@@ -138,12 +147,12 @@ impl<'a> CommitCopy<'a> {
         let one_file = planned.include_only.as_ref().filter(|_| planned.names_one_file()).and_then(|files| files.first());
         let Some(named) = planned.within.as_ref().or(one_file) else { return Some(whole) };
         let place = self.folder.join(named);
-        let below = |path: &Path| path.strip_prefix(&self.folder).ok().map(Path::to_path_buf);
-        let leads_to = self.stands_in.real_path(&place);
+        let below = |path: &Path| path.strip_prefix(self.stands_in.copy()).ok().map(Path::to_path_buf);
+        let leads_to = self.stands_in.on_disk(&place);
         if let Some(folder) = below(&leads_to).filter(|_| leads_to.is_dir()) {
             return Some(PlannedTarget { within: Some(folder).filter(|folder| !folder.as_os_str().is_empty()), include_only: None, kind: TargetKind::Directory, ..whole });
         }
-        let file = below(&self.stands_in.real_path(place.parent()?).join(place.file_name()?))?;
+        let file = below(&self.stands_in.on_disk(place.parent()?).join(place.file_name()?))?;
         let is_there = self.folder.join(&file).symlink_metadata().is_ok() || self.held_apart.iter().any(|apart| apart.path == exact_name(&file));
         is_there.then(|| PlannedTarget { within: None, include_only: Some(vec![file]), kind: TargetKind::OneFile, ..whole })
     }
@@ -157,21 +166,18 @@ impl<'a> CommitCopy<'a> {
         scratch.release_path(&self.folder);
     }
 
-    /// Plan some of the copy's files, judged like a checkout of the commit with none of its merges.
+    /// Plan some of the copy's files, judged with the repository's own git settings and none of its merges.
     pub(super) fn planned(&self, files: Vec<PathBuf>) -> PlannedTarget {
-        let copy = PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).changes_since(self.commit.clone(), files, Vec::new());
-        PlannedTarget { stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), ..copy }
+        PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).with_files_held_apart(self.held_apart.clone()).changes_since(self.commit.clone(), files, Vec::new())
     }
 
-    /// Read what the commit has under a name, None for nothing, what cannot be read and what git keeps for the repository itself.
+    /// Read what the commit has under a name, a link with the file it leads to in a checkout. None for nothing or what cannot be read.
     pub(super) fn holds(&self, name: &SurrogateText) -> Option<Held> {
-        if name.as_replaced_str().split('/').next() == Some(".git") {
-            return None;
-        }
-        if let Some(link) = self.led_elsewhere.iter().find(|link| link.path == *name) {
-            return Some(Held::Link(link.stored.clone(), file_led_to(&self.folder.join(path_of_text(name)?))));
-        }
-        let Some(apart) = self.held_apart.iter().find(|file| file.path == *name) else { return Held::at(&self.folder.join(path_of_text(name)?)) };
+        let Some(apart) = self.held_apart.iter().find(|file| file.path == *name) else {
+            let place = self.folder.join(path_of_text(name)?);
+            let held = Held::at(&place)?;
+            return Some(if let Held::Link(target, _) = held { Held::Link(target, file_led_to(&self.stands_in.on_disk(&place))) } else { held });
+        };
         let bytes = GitRepo::new(&self.repo, self.git, None).read_blobs(std::slice::from_ref(&apart.object), u64::MAX, u64::MAX).remove(&apart.object)?;
         Some(if apart.mode.starts_with("100") { Held::File(bytes) } else { Held::Link(decoded(&bytes), None) })
     }

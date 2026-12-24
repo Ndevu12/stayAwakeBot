@@ -216,12 +216,12 @@ impl<'a> LocalTarget<'a> {
     /// Describe a link from its place and the target git stores for it, `?` for a target no path can have.
     fn described(&self, name: &FilePath, place: &Path, stored: &[u8]) -> LinkOnDisk {
         let target = path_of_bytes(stored);
-        let resolved = self.where_it_leads(&named_place(self.folder.root(), place, target.as_deref().unwrap_or("?".as_ref())));
+        let named = named_place(self.folder.root(), place, target.as_deref().unwrap_or("?".as_ref()));
         LinkOnDisk {
             path: name.exact().clone(),
             target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
-            names_folder: resolved.is_dir(),
-            resolved: path_text(&resolved),
+            names_folder: self.stands_in.as_ref().map_or_else(|| named.clone(), |stands_in| stands_in.on_disk(&named)).is_dir(),
+            resolved: path_text(&self.where_it_leads(&named)),
             name_left_out: false,
         }
     }

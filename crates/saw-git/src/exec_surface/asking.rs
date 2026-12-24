@@ -75,7 +75,7 @@ impl Reader<'_> {
             let (scope, origin, entry) = (field[0], field[1], field[2]);
             let Some(origin) = origin.strip_prefix(b"file:").filter(|_| REPOSITORY_SCOPES.contains(&scope)) else { continue };
             let path = path_of(origin);
-            let file = self.placed(if path.has_root() { path } else { place.join(path) });
+            let file = if path.has_root() { path } else { place.join(path) };
             if !files.contains(&file) {
                 files.push(file);
             }

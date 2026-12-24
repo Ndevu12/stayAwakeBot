@@ -22,12 +22,12 @@ impl LocalTarget<'_> {
             return Links::RootUnresolved;
         }
         let runs_from = match self.git {
-            Some(access) => exec_paths(access.git, access.pass, root, &|path| self.where_it_leads(path)).iter().map(|path| path_text(path)).collect(),
+            Some(access) => exec_paths(access.git, access.pass, self.stands_in.as_ref().map_or(root, |_| self.git_folder()), &|path| self.where_it_leads(path)).iter().map(|path| path_text(path)).collect(),
             None => Vec::new(),
         };
         let met = if self.names_one_file || self.reads_named_files_only { self.named_links() } else { self.walked_links() };
         let links = met.into_iter().map(|link| self.on_disk(link)).chain(self.links_in_git()).collect();
-        Links::OnDisk { root: path_text(&real_path(root)), runs_from, links }
+        Links::OnDisk { root: path_text(&self.where_it_leads(root)), runs_from, links }
     }
 
     fn walked_links(&self) -> Vec<LinkMet> {
@@ -62,7 +62,7 @@ impl LocalTarget<'_> {
         }
     }
 
-    /// Follow every link of a path. In a copy judged like a checkout, each one leads where it leads in the repository.
+    /// Follow every link of a path. In a copy judged like a checkout, each one leads where it leads in the repository, and the copy is named as the repository.
     pub(super) fn where_it_leads(&self, path: &Path) -> PathBuf {
         self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
     }
