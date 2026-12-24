@@ -43,8 +43,8 @@ impl Target for LocalTarget<'_> {
         let listed = match (&self.stored, self.folder.narrowed_names()) {
             (Some(_), Some(narrowed)) => narrowed,
             (Some(tree), None) => tree.files(self.folder.gaps()),
-            (None, Some(narrowed)) => narrowed,
-            (None, None) => self.folder.files().into_iter().chain(self.files_beside_the_listing()).collect(),
+            (None, Some(narrowed)) if !self.names_one_file => narrowed,
+            (None, _) => self.folder.files().into_iter().chain(self.files_beside_the_listing()).collect(),
         };
         listed.into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }

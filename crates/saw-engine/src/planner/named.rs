@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_detect::write_sinks::sink_label;
-use saw_platform::files::glob;
+use saw_platform::files::{SpelledOnDisk, answers_in_other_letters, glob};
 use saw_git::exec_surface::places::parent;
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::patterns::PatternError;
@@ -22,7 +22,7 @@ impl LocalPlanner<'_> {
         let enclosing = self.enclosing_repo_root(&here);
         let root = if holds_git(&enclosing) { enclosing } else { here.clone() };
         let file = here.join(named.file_name().unwrap_or_default());
-        let relative = file.strip_prefix(&root).map_or_else(|_| file.clone(), Path::to_path_buf);
+        let relative = file.strip_prefix(&root).map_or_else(|_| file.clone(), |below| as_listed(&root, below));
         let rooted_at_a_repository = holds_git(&root);
         PlannedTarget { include_only: Some(vec![relative]), rooted_at_a_repository, ..PlannedTarget::whole(root, TargetKind::OneFile) }
     }
@@ -38,9 +38,18 @@ impl LocalPlanner<'_> {
         if !self.is_a_repository(&root) || root == here {
             return PlannedTarget::whole(here, TargetKind::Directory);
         }
-        let within = here.strip_prefix(&root).map_or_else(|_| here.clone(), Path::to_path_buf);
+        let within = here.strip_prefix(&root).map_or_else(|_| here.clone(), |below| as_listed(&root, below));
         PlannedTarget { within: Some(within), ..PlannedTarget::whole(root, TargetKind::Directory) }
     }
+}
+
+/// Write a path below a folder in the names the disk lists, on a disk that finds it under others too.
+fn as_listed(root: &Path, below: &Path) -> PathBuf {
+    if !below.ancestors().any(|part| answers_in_other_letters(&root.join(part))) {
+        return below.to_path_buf();
+    }
+    let spelled = SpelledOnDisk::below(root).spelled(below);
+    if spelled.components().count() == below.components().count() { spelled } else { below.to_path_buf() }
 }
 
 /// Name the sensitive place a link writes into, by the symlink matcher's own table. Takes the link.
