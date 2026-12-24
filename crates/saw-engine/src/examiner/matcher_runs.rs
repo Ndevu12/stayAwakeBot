@@ -33,10 +33,12 @@ pub trait Examined: Target + Sized {
 }
 
 /// What the matchers found in a target: each matcher's findings, the matchers in the order the
-/// signatures name them, and whether the deadline stopped them before the last one ended.
+/// signatures name them, whether one of them stopped before it had an answer for every file, and
+/// whether the deadline stopped them before the last one ended.
 pub struct MatcherFindings {
     pub order: Vec<String>,
     pub by_matcher: HashMap<String, Vec<Finding>>,
+    pub one_stopped: bool,
     pub out_of_time: bool,
 }
 
@@ -46,32 +48,34 @@ pub fn run_matchers<T: Examined>(target: &T, matchers: &MatcherSet, signatures: 
     let order: Vec<String> = signatures.groups().iter().map(|(name, _)| name.clone()).collect();
     let mut by_matcher = HashMap::new();
     let mut whole: Option<Option<T>> = None;
+    let mut one_stopped = false;
     for name in &order {
         if target.deadline().passed() {
-            return MatcherFindings { order, by_matcher, out_of_time: true };
+            return MatcherFindings { order, by_matcher, one_stopped, out_of_time: true };
         }
         let Some(matcher) = matchers.get(name) else { continue };
         let reads = if matcher.partitionable() { target } else { whole.get_or_insert_with(|| target.unnarrowed()).as_ref().unwrap_or(target) };
         let mark = reads.mark();
         let Some((found, stalled)) = finished_before_deadline(|| stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)))) else {
             reads.rewind(mark);
-            return MatcherFindings { order, by_matcher, out_of_time: true };
+            return MatcherFindings { order, by_matcher, one_stopped, out_of_time: true };
         };
+        one_stopped = one_stopped || found.is_none() || !stalled.is_empty();
         for why in stalled {
             reads.record_unread(format!("{name}: {why}"));
         }
-        by_matcher.insert(name.clone(), found);
+        by_matcher.insert(name.clone(), found.unwrap_or_default());
     }
-    MatcherFindings { order, by_matcher, out_of_time: false }
+    MatcherFindings { order, by_matcher, one_stopped, out_of_time: false }
 }
 
 /// Run one matcher over a target, setting aside each file it cannot read and running it again.
-/// Takes the matcher, the target and the signatures it is served. Returns its findings.
-fn findings_of<T: Examined>(matcher: &dyn Matcher, target: &T, served: &[Signature]) -> Vec<Finding> {
+/// Give its findings, None when it stopped on an error that names no file.
+fn findings_of<T: Examined>(matcher: &dyn Matcher, target: &T, served: &[Signature]) -> Option<Vec<Finding>> {
     loop {
         let mark = target.mark();
         match matcher.scan(target, served) {
-            Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
+            Ok(found) => return Some(found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect()),
             Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
                 target.rewind(mark);
                 target.record_unread(format!("{}: {}: {error}", matcher.handles(), path.shown()));
@@ -79,7 +83,7 @@ fn findings_of<T: Examined>(matcher: &dyn Matcher, target: &T, served: &[Signatu
             }
             Err(error) => {
                 target.record_unread(format!("{}: {error}", matcher.handles()));
-                return Vec::new();
+                return None;
             }
         }
     }

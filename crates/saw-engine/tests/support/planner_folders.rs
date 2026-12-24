@@ -27,6 +27,7 @@ pub fn options(left_out: &[&str]) -> ScanOptions {
         scan_build_outputs: false,
         deep: false,
         history: false,
+        branches: false,
         dependency_advisories: false,
         external_audit: false,
     }

@@ -2,6 +2,7 @@
 //! and routes each finding, orders them, and says what the examination did not cover.
 
 mod allowlist;
+mod branches;
 mod checkout;
 mod grading;
 mod judgement;
@@ -19,6 +20,7 @@ use saw_model::judgement::{Gap, GapKind, Source};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+pub use branches::first_of;
 pub use allowlist::{unread_rule_notes, unused_rules};
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
 pub use judgement::Judgement;

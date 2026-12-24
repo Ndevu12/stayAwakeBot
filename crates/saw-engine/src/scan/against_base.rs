@@ -134,11 +134,13 @@ impl Base<'_> {
         found && (finding.package.is_some() || files_read(finding).all(|name| self.has_the_same(root, &name)))
     }
 
-    /// Tell whether a name holds the same in the base as now, a file's text compared with each `\r\n` read as `\n`.
+    /// Tell whether a name holds the same in the base as now, a link and the file it leads to together. A file's text is compared with each `\r\n` read as `\n`.
     fn has_the_same(&self, root: &Path, name: &SurrogateText) -> bool {
         match (self.holds_now(root, name), self.files.holds(name)) {
-            (Some(Held::File(here)), Some(Held::File(there))) => here == there || without_carriage_returns(&here) == without_carriage_returns(&there),
-            (Some(here), Some(there)) => here == there,
+            (Some(Held::File(here)), Some(Held::File(there))) => same_text(&here, &there),
+            (Some(Held::Link(here, file_here)), Some(Held::Link(there, file_there))) => {
+                here == there && file_here.is_some() == file_there.is_some() && file_here.iter().zip(&file_there).all(|(here, there)| same_text(here, there))
+            }
             _ => false,
         }
     }
@@ -165,6 +167,10 @@ fn files_read(finding: &Finding) -> impl Iterator<Item = SurrogateText> + use<> 
     let related: Vec<SurrogateText> = finding.related_paths.iter().map(SurrogateText::from).collect();
     let read: Vec<SurrogateText> = std::iter::once(&finding.path).chain(&finding.payload_paths).chain(&finding.also_reads).cloned().chain(related).collect();
     read.into_iter()
+}
+
+fn same_text(here: &[u8], there: &[u8]) -> bool {
+    here == there || without_carriage_returns(here) == without_carriage_returns(there)
 }
 
 /// Write each `\r\n` as `\n`, the way git stores a text file it checks out with `\r\n`.

@@ -4,15 +4,12 @@ use std::path::{Path, PathBuf};
 
 use crate::calls::REV_PARSE_GIT_PATH;
 use crate::{Git, Pass, Request};
-use saw_platform::sandbox::paths::real_path;
 use saw_platform::files::path_of_bytes_lossy;
 
-/// Ask a repository where it executes from, as main's `exec_paths` does. Takes the git handle, the
-/// pass the scan runs in (None for none) and the repository's folder. Returns the resolved hooks
-/// folder and settings file, leaving out one that holds the whole working tree, and none where git
-/// could not say.
-pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path) -> Vec<PathBuf> {
-    let root = real_path(repo);
+/// Ask a repository where it runs its hooks and reads its settings from, each place followed with `resolved`.
+/// One that holds the whole working tree is left out, and one git could not name.
+pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path, resolved: &dyn Fn(&Path) -> PathBuf) -> Vec<PathBuf> {
+    let root = resolved(repo);
     let mut found = Vec::new();
     for what in ["hooks", "config"] {
         let request = Request::new(Some(repo), REV_PARSE_GIT_PATH.with(&[what]));
@@ -23,7 +20,7 @@ pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path) -> Vec<PathBuf> {
         let Some(written) = answer.ok().filter(|done| done.succeeded()).and_then(|done| path_of(&done.stdout)) else {
             continue;
         };
-        let here = real_path(&repo.join(written));
+        let here = resolved(&repo.join(written));
         if !holds_the_tree(&here, &root) && !found.contains(&here) {
             found.push(here);
         }

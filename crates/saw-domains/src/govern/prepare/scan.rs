@@ -175,6 +175,7 @@ fn nothing_found(folder: &Path) -> ScanResult {
         stored_payload: None,
         merges_left_unchecked: None,
         base: None,
+        branches: None,
         left_out: Vec::new(),
     }
 }

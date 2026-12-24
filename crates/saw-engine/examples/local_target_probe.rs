@@ -30,6 +30,7 @@ fn main() -> Result<(), String> {
         scan_build_outputs: false,
         deep: false,
         history: false,
+        branches: false,
         dependency_advisories: false,
         external_audit: false,
     };

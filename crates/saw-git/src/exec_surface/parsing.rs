@@ -6,11 +6,15 @@ use std::path::{Path, PathBuf};
 
 use super::config::{Reader, expanded_by_git};
 use super::keys::rule_for;
-use super::layout::{MAX_GIT_DIRS, hooks_in, last, module_git_dirs};
+use super::layout::{MAX_GIT_DIRS, last, module_git_dirs};
 use super::places::{normalised, shown};
 use super::reading::{Command, ConfigEntry, Reading};
 use super::surface::Runs;
 use saw_platform::files::presence::anything_at;
+
+/// What git reads in front of a path: that the path need not be there, and the folder git is installed in.
+const OPTIONAL: &str = ":(optional)";
+const GIT_PREFIX: &str = "%(prefix)/";
 
 /// Make the commands a set of entries names. Takes the entries, the git folder they are graded
 /// against and the home folder `~` names. Returns the commands.
@@ -62,6 +66,34 @@ impl Reader<'_> {
         self.resolve(work_tree, value)
     }
 
+    /// Find every hooks folder a repository's settings name on any of its branches: git's own on this one, and each one a settings file names.
+    /// What git gave stands for a value only it can resolve.
+    pub fn every_hooks_dir(&self, work_tree: &Path, common_dir: &Path, entries: &[ConfigEntry], surface: &mut Reading, on_this_branch: Option<PathBuf>, given: &[PathBuf]) -> Vec<PathBuf> {
+        let mut always_read = vec![common_dir.join("config")];
+        for include in surface.includes.iter().filter(|include| !include.conditional) {
+            if always_read.contains(&include.source) {
+                always_read.push(include.target.clone());
+            }
+        }
+        let named: Vec<&ConfigEntry> = entries.iter().filter(|entry| rule_for(&entry.key).is_some_and(|rule| rule.runs == Runs::HooksDirectory)).collect();
+        let is_always_used = |entry: &&ConfigEntry| always_read.contains(&entry.source) && !entry.value.as_deref().is_some_and(|value| value.starts_with(OPTIONAL));
+        let is_always_named = named.iter().any(is_always_used);
+        let mut found: Vec<PathBuf> = on_this_branch.into_iter().chain((!is_always_named).then(|| common_dir.join("hooks"))).collect();
+        for entry in named {
+            let value = entry.value.as_deref().unwrap_or_default();
+            let value = value.strip_prefix(OPTIONAL).unwrap_or(value);
+            let expanded: Vec<&PathBuf> = value.strip_prefix(GIT_PREFIX).map_or_else(Vec::new, |rest| given.iter().filter(|path| path.ends_with(rest)).collect());
+            if !expanded_by_git(value) {
+                found.extend((!value.is_empty()).then(|| self.resolve(work_tree, value)));
+            } else if expanded.is_empty() {
+                surface.unexamined.push(format!("{}: {} names a path only git can resolve", shown(&entry.source), entry.key));
+            } else {
+                found.extend(expanded.into_iter().map(|path| self.resolve(work_tree, path)));
+            }
+        }
+        found
+    }
+
     /// Read what git would execute for a working tree by parsing its settings. Takes the tree.
     /// Returns the reading, or none for a folder that is no git working tree.
     pub fn read_by_parsing(&mut self, work_tree: &Path) -> Option<Reading> {
@@ -83,10 +115,10 @@ impl Reader<'_> {
         }
         surface.commands = commands(&entries, &common_dir, home.as_deref());
         let hooks_dir = self.hooks_dir(work_tree, &common_dir, &entries, &mut Vec::new());
-        surface.hooks = hooks_in(&hooks_dir, true, &mut surface);
+        surface.hooks = self.hooks_in(&hooks_dir, true, &mut surface);
         let default_hooks = common_dir.join("hooks");
         if normalised(&hooks_dir) != normalised(&default_hooks) {
-            let more = hooks_in(&default_hooks, false, &mut surface);
+            let more = self.hooks_in(&default_hooks, false, &mut surface);
             surface.hooks.extend(more);
         }
         for config in other_worktree_configs(&common_dir) {
@@ -115,7 +147,7 @@ impl Reader<'_> {
                 surface.set_work_tree(&module, tree);
             }
             surface.commands.extend(commands(&module_entries, &module, home.as_deref()));
-            let hooks = hooks_in(&module.join("hooks"), true, &mut surface);
+            let hooks = self.hooks_in(&module.join("hooks"), true, &mut surface);
             surface.hooks.extend(hooks);
         }
         Some(surface)

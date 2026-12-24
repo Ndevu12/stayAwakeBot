@@ -36,6 +36,7 @@ impl Policy {
             scan_build_outputs,
             deep,
             history,
+            branches,
             dependency_advisories,
             external_audit,
         } = options;
@@ -64,6 +65,7 @@ impl Policy {
             ("scan_build_outputs", Value::Bool(*scan_build_outputs)),
             ("deep", Value::Bool(*deep)),
             ("history", Value::Bool(*history)),
+            ("branches", Value::Bool(*branches)),
             ("dependency_advisories", Value::Bool(*dependency_advisories)),
             ("require_db", Value::Bool(*requires_advisory_db)),
             ("signatures", Value::list(groups)),
