@@ -227,6 +227,23 @@ fn a_file_an_old_merge_wrote_counts_as_brought_when_the_change_writes_the_same_t
 }
 
 #[test]
+fn an_old_payload_merge_stays_in_the_base_when_the_change_gives_back_a_harmless_file_of_it() {
+    let sandbox = Isolated::new("base-harmless-back").unwrap();
+    let repo = repository(&sandbox);
+    git(&sandbox, &repo, &["switch", "-q", "-c", "side"]);
+    commit(&sandbox, &repo, &[("side.txt", "side\n")]);
+    git(&sandbox, &repo, &["switch", "-q", "-"]);
+    commit(&sandbox, &repo, &[("main.txt", "main\n")]);
+    git(&sandbox, &repo, &["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    commit(&sandbox, &repo, &[("tool.js", &loader_line()), ("version.txt", "1\n")]);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 1;\n"), ("version.txt", "2\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("version.txt", "1\n")]);
+    let found = compared(&sandbox, &repo, BASE).1;
+    assert!(!found.is_empty() && found.iter().all(|(_, there)| *there == Some(true)), "{found:?}");
+}
+
+#[test]
 fn an_untouched_file_checked_out_with_other_line_endings_and_an_untouched_link_are_in_the_base() {
     let sandbox = Isolated::new("base-endings").unwrap();
     let repo = repository(&sandbox);

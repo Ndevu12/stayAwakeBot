@@ -1,6 +1,8 @@
 //! Tells which findings of a repository its base already has, and which the change brings: a finding is in the base only
 //! where git and a scan of the base's own files show it there.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
@@ -47,14 +49,19 @@ struct Base<'a> {
     files: CommitCopy<'a>,
     bare: Option<CommitCopy<'a>>,
     found: ScanResult,
+    /// Whether a name holds the same in the base as now, for each name asked about.
+    unchanged: RefCell<HashMap<SurrogateText, bool>>,
 }
 
 /// Mark each finding of a target as already in the base or brought by the change, and note how many of each there are.
 pub fn compare_with_base(session: &ScanSession, policy: &Policy, name: &BaseName, planned: &PlannedTarget, result: &mut ScanResult) {
-    let base = base_of(session, policy, name, planned, result);
+    let judged = base_of(session, policy, name, planned, result).and_then(|base| {
+        let answers: Option<Vec<bool>> = every_finding(result).map(|finding| (!session.deadline_passed()).then(|| base.has(&planned.root, finding))).collect();
+        Ok((base, answers.ok_or_else(|| out_of_time(name))?))
+    });
+    let (base, answers) = judged.map_or_else(|why| (Err(why), Vec::new()), |(base, answers)| (Ok(base), answers));
     let mut counted = [0_usize; 2];
-    for finding in every_finding(result) {
-        let there = base.as_ref().is_ok_and(|base| base.has(&planned.root, finding));
+    for (finding, there) in every_finding(result).zip(answers.into_iter().chain(std::iter::repeat(false))) {
         finding.pre_existing = Some(there);
         counted[usize::from(there)] += 1;
     }
@@ -80,9 +87,8 @@ fn base_of<'a>(session: &'a ScanSession, policy: &Policy, name: &BaseName, plann
     if !planned.paths_are_project_relative() {
         return Err(format!("This is not a git repository, so there is no {reference} to compare with."));
     }
-    let out_of_time = || format!("The time ran out before the comparison with {reference}.");
     if session.deadline_passed() {
-        return Err(out_of_time());
+        return Err(out_of_time(name));
     }
     if let Some(around) = repository_that_brought(git, root) {
         return Err(format!("This repository came with the one in {}, so its own {reference} is not the base. Scan that one to compare it.", around.display()));
@@ -102,8 +108,12 @@ fn base_of<'a>(session: &'a ScanSession, policy: &Policy, name: &BaseName, plann
     names.sort();
     names.dedup();
     let run = session.local_run(policy, false);
-    let judged = finished_before_deadline(|| run.judged(&files.planned(names), &path_text(root))).ok_or_else(out_of_time)?;
-    Ok(Base { repo, commit, whole_history, files, bare, found: ScanResult::from(&judged) })
+    let judged = finished_before_deadline(|| run.judged(&files.planned(names), &path_text(root))).ok_or_else(|| out_of_time(name))?;
+    Ok(Base { repo, commit, whole_history, files, bare, found: ScanResult::from(&judged), unchanged: RefCell::default() })
+}
+
+fn out_of_time(name: &BaseName) -> String {
+    format!("The time ran out before the comparison with {}.", name.0)
 }
 
 /// Name a repository around this one whose last commit stores what stands here, None when nobody but the operator put it here.
@@ -125,7 +135,7 @@ impl Base<'_> {
     /// Tell whether the base has a finding: its commit in the base's history with no file the change brought back, or the same finding in the base's own files.
     fn has(&self, root: &Path, finding: &Finding) -> bool {
         if let Some(commit) = names_a_commit(finding) {
-            let brought_back = files_read(finding).any(|name| self.brought_back(root, commit, &name));
+            let brought_back = written_by_its_commit(finding).any(|name| self.brought_back(root, commit, &name));
             return self.whole_history && !brought_back && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
@@ -153,13 +163,18 @@ impl Base<'_> {
 
     /// Tell whether a name holds the same in the base as now, a link and the file it leads to together. A file's text is compared with each `\r\n` read as `\n`.
     fn has_the_same(&self, root: &Path, name: &SurrogateText) -> bool {
-        match (self.holds_now(root, name), self.files.holds(name)) {
+        if let Some(known) = self.unchanged.borrow().get(name) {
+            return *known;
+        }
+        let same = match (self.holds_now(root, name), self.files.holds(name)) {
             (Some(Held::File(here)), Some(Held::File(there))) => same_text(&here, &there),
             (Some(Held::Link(here, file_here)), Some(Held::Link(there, file_there))) => {
                 here == there && file_here.is_some() == file_there.is_some() && file_here.iter().zip(&file_there).all(|(here, there)| same_text(here, there))
             }
             _ => false,
-        }
+        };
+        self.unchanged.borrow_mut().insert(name.clone(), same);
+        same
     }
 
     fn holds_now(&self, root: &Path, name: &SurrogateText) -> Option<Held> {
@@ -177,6 +192,12 @@ fn every_finding(result: &mut ScanResult) -> impl Iterator<Item = &mut Finding> 
 
 fn names_a_commit(finding: &Finding) -> Option<&str> {
     finding.commit_sha.as_deref().filter(|commit| !commit.is_empty())
+}
+
+/// Name the files that carry the payload of a finding in a commit, every file it comes from when it names none.
+fn written_by_its_commit(finding: &Finding) -> impl Iterator<Item = SurrogateText> + use<> {
+    let carries: Vec<SurrogateText> = if finding.payload_paths.is_empty() { files_read(finding).collect() } else { finding.payload_paths.clone() };
+    carries.into_iter()
 }
 
 /// Name every file a finding comes from.
