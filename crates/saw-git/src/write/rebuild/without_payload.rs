@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::commit_steps::{RepairLimits, inherited, introduced, removals_at, repairs_at};
+use super::commit_steps::{KeptIn, RepairLimits, inherited, introduced, removals_at, repairs_at};
 use super::{GraphCommit, Rebuild};
 use crate::calls::REV_PARSE_REVISION;
 use crate::governed::text_of;
@@ -22,7 +22,7 @@ use crate::{Git, Request};
 pub type WriteCommit<'w> = dyn FnMut(&str, &str, &[String]) -> Result<String, Refused> + 'w;
 
 /// What a rebuild is given besides the graph: replacements, the payload check, removal steps,
-/// commits known unrepairable, proven payload blobs and where each repair's check applies.
+/// commits known unrepairable, proven payload blobs, where each repair's check applies and where a file keeps its text.
 #[derive(Default)]
 pub struct RebuildInputs<'a> {
     pub replacements: BTreeMap<String, Result<Replacement, Refused>>,
@@ -32,6 +32,7 @@ pub struct RebuildInputs<'a> {
     pub pre_blocked: BTreeMap<String, (String, String)>,
     pub proven: BTreeMap<SurrogateText, BTreeSet<String>>,
     pub clean_in: RepairLimits<'a>,
+    pub kept_in: KeptIn,
 }
 
 /// Rebuild the commits of `graph`, parents first, with the payload taken out, writing each through
@@ -79,7 +80,7 @@ pub fn rebuild_without_payload(git: &Git, scratch: &Scratch, repo: &Path, graph:
         corrections_of.insert(commit.clone(), corrections.clone());
         let steps = RemovalSteps {
             remove: removals_at(&objects, commit, &inputs.steps.remove, &inputs.remove_in),
-            clean: repairs_at(commit, &inputs.steps.clean, &inputs.clean_in),
+            clean: repairs_at(commit, &inputs.steps.clean, &inputs.clean_in, &inputs.kept_in),
             ..inputs.steps.clone()
         };
         let mut tree = None;
