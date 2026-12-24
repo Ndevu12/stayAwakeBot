@@ -114,6 +114,9 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
   `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
+- `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
+  repositories, where it said clean without reading them. A run with no folder named still scans every repository under
+  your home folder.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
