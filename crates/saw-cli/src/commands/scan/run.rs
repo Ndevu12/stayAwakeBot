@@ -141,5 +141,5 @@ fn switches(parsed: &Parsed) -> Switches {
         Some(Value::Whole(count)) => count.to_i64().and_then(|count| u64::try_from(count).ok()),
         _ => None,
     };
-    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), jobs }
+    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), jobs, without_test_signatures: false }
 }

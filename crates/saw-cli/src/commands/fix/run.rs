@@ -79,7 +79,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",
-        switches: Switches { jobs: jobs_asked(parsed), ..Switches::default() },
+        switches: Switches { jobs: jobs_asked(parsed), without_test_signatures: true, ..Switches::default() },
     });
     for notice in &resolution.notices {
         eprintln!("{notice}");

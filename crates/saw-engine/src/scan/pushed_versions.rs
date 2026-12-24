@@ -61,7 +61,7 @@ impl LocalScan<'_> {
             .filter_map(|version| text_of.get(&version.oid).map(|target| (version.path.clone(), vec![target.clone()])))
             .collect();
         let round = StoredVersions::round(root, access, self.options, &files, 0, links).with_merges(merges.to_vec()).until(self.deadline);
-        let judged = self.judge_round(&round);
+        let judged = self.judge_round(&round, self.signatures);
         let errored = !judged.read_errors.is_empty() || !round.merges_left_unchecked().is_empty();
         let found: BTreeSet<String> = judged.findings.iter().map(|finding| finding.shown_path().into_owned()).collect();
         let mut unread: BTreeSet<String> = judged.read_errors.iter().cloned().collect();

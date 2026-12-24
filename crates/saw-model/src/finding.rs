@@ -111,6 +111,9 @@ pub struct Finding {
     pub package_name: Option<SurrogateText>,
     pub reference: Option<String>,
     pub also_reads: Vec<SurrogateText>,
+    /// Whether what saw found is its own harmless test marker.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub went_in: Option<Option<WentIn>>,
     /// Set by `saw govern` on a finding the folder already had before an update.

@@ -80,6 +80,7 @@ impl PolicyBytes {
             }
         };
         let signatures = self.signatures_at(signatures_path.as_deref(), signature_bytes).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
+        let signatures = if self.switches.without_test_signatures { signatures.without_tests() } else { signatures };
         let configured_local_targets = local_targets(read.contents.as_ref()).ok_or_else(|| unusable(&read.path, "targets"));
         let reports_dir = match setting("reports_dir").filter(Value::is_truthy) {
             None => Ok(None),
