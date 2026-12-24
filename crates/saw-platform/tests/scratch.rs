@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::*;
 use saw_platform::sandbox::scratch::disk_runs;
+use saw_platform::sandbox::write::hold;
 
 #[test]
 fn a_folder_that_denies_removal_is_reopened_and_removed() {
@@ -26,6 +27,35 @@ fn a_folder_that_denies_removal_is_reopened_and_removed() {
 
 fn mode_of(path: &std::path::Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+#[test]
+fn a_tree_deeper_than_a_whole_path_can_name_is_removed() {
+    let sandbox = Isolated::new("deep").unwrap();
+    let base = sandbox.folder("deep").unwrap();
+    let part = "d".repeat(200);
+    let mut deepest = hold(&base).unwrap();
+    for _ in 0..25 {
+        deepest.make_dir(part.as_ref(), 0o700).unwrap();
+        deepest = deepest.hold_child(part.as_ref()).unwrap();
+    }
+    assert_eq!(remove_tree(&base.join(&part)), "");
+    assert!(!base.join(&part).exists());
+}
+
+#[test]
+fn an_area_whose_removal_fails_is_held_for_the_runs_own_release() {
+    let sandbox = Isolated::new("held-on-failure").unwrap();
+    let run = sandbox.sandbox().scratch();
+    let area = run.new_dir("the files of a commit", None).unwrap();
+    let above = area.parent().unwrap().to_path_buf();
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o555)).unwrap();
+    let why = run.release_path(&area);
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!why.is_empty() && area.exists());
+    assert!(run.held().iter().any(|(path, _)| *path == area));
+    assert!(run.release().is_empty());
+    assert!(!area.exists());
 }
 
 #[test]

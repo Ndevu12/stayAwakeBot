@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_platform::files::storage_reads::StorageReads;
@@ -39,24 +39,41 @@ fn too_deep_to_name(folder: &Path) {
     }
 }
 
-#[test]
-fn it_keeps_its_record_and_goes_once_its_run_has_ended() {
-    let sandbox = Isolated::new("removed-in-part").unwrap();
-    let room = sandbox.folder("room").unwrap();
+/// Start a run whose temporary and disk folders lie in a folder, each run folder holding folders too deep to name.
+fn deep_run(room: &Path) -> (Scratch, [(PathBuf, PathBuf); 2]) {
     let (temp, disk) = (room.join("temp"), room.join("disk"));
     for folder in [&temp, &disk] {
         fs::create_dir(folder).unwrap();
         fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
     }
     let run = Scratch::new(temp.clone(), room.join("kept")).with_disk_folder(disk.clone()).reading_storage_with(Arc::new(TempInMemory));
-    let made = [(run.root().unwrap(), &temp), (run.new_dir_off_memory("a copy", &[]).unwrap(), &disk)];
+    let made = [(run.root().unwrap(), temp), (run.new_dir_off_memory("a copy", &[]).unwrap(), disk)];
     made.iter().for_each(|(folder, _)| too_deep_to_name(folder));
-    assert_eq!(run.release().len(), 2);
+    (run, made)
+}
+
+#[test]
+fn a_run_folder_too_deep_to_name_is_removed_by_its_own_run() {
+    let sandbox = Isolated::new("removed-whole").unwrap();
+    let (run, made) = deep_run(&sandbox.folder("room").unwrap());
+    assert_eq!(run.release(), Vec::<String>::new());
+    assert!(made.iter().all(|(folder, _)| !folder.exists()));
+}
+
+#[test]
+fn it_keeps_its_record_and_goes_once_its_run_has_ended() {
+    let sandbox = Isolated::new("removed-in-part").unwrap();
+    let room = sandbox.folder("room").unwrap();
+    let shared = sandbox.folder("shared").unwrap();
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
+    let through_a_link = shared.join("a-link-anyone-could-place");
+    std::os::unix::fs::symlink(&room, &through_a_link).unwrap();
+    let (run, [(left, holder), (copy, _)]) = deep_run(&through_a_link);
+    assert_eq!(run.release().len(), 1);
     drop(run);
-    for (folder, holder) in made {
-        assert!(folder.starts_with(holder) && folder.join(RECORD).exists() && folder.join(disk_runs::LOCK_FILE).exists());
-        disk_runs::clear_gone_runs(&hold(holder).unwrap(), holder);
-        let locks_are_seen = disk_runs::locks_are_seen(&hold(holder).unwrap()) == Some(true);
-        assert_eq!(folder.exists(), !locks_are_seen);
-    }
+    assert!(!copy.exists());
+    assert!(left.starts_with(&holder) && left.join(RECORD).exists() && left.join(disk_runs::LOCK_FILE).exists());
+    disk_runs::clear_gone_runs(&hold(&holder).unwrap(), &holder);
+    let locks_are_seen = disk_runs::locks_are_seen(&hold(&holder).unwrap()) == Some(true);
+    assert_eq!(left.exists(), !locks_are_seen);
 }
