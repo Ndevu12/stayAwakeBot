@@ -176,6 +176,8 @@ reader, not the mechanism or the weakness it closed.
   fetched from GitHub, and fetch it with your sign-in when the repository is private.
 - `saw guard setup` on the Rust build changes nothing in a repository with a workflow file it cannot open, and names
   the file. When GitHub gives only part of the list of your repositories, it says so and tells you to run it again.
+- `saw guard setup --ref <tag>` on the Rust build says that SAW Guard has no such release when GitHub has none by that
+  name, and that GitHub could not be read when it gave no answer, where it said you might be offline and to pass `--ref`.
 - `saw guard check` and `saw guard setup` on the Rust build no longer say that a gate on SAW Guard v0.3.0 reports nowhere
   when it comments on pull requests, and `setup` keeps such a gate as you wrote it.
 - `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
