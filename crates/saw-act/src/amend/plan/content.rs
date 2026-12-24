@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::history::GitRepo;
-use saw_model::finding::{Confidence, Finding};
+use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Repair;
@@ -20,7 +20,7 @@ pub struct ContentTarget<'a> {
 }
 
 fn confirmed_file(finding: &Finding) -> bool {
-    finding.confidence == Confidence::Confirmed && !finding.advisory_only
+    finding.confirms_a_payload()
 }
 
 fn names_a_commit(finding: &Finding) -> bool {

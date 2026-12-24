@@ -4,7 +4,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Component, Path, PathBuf};
 
-use saw_model::finding::{Confidence, Finding};
+use saw_model::finding::Finding;
 use saw_model::scan_report::ScanResult;
 use saw_platform::files::path_text;
 use saw_platform::programs::placed_link::place_link;
@@ -78,7 +78,7 @@ fn verdict_at(result: &ScanResult, path: &Path) -> ContentVerdict {
         return ContentVerdict::CouldNotScan;
     }
     let at_path = path_text(path);
-    let confirms = |finding: &&Finding| finding.path == at_path && finding.confidence == Confidence::Confirmed && !finding.advisory_only;
+    let confirms = |finding: &&Finding| finding.path == at_path && finding.confirms_a_payload();
     result.findings.iter().find(confirms).map_or(ContentVerdict::Clean, |finding| ContentVerdict::Confirms(finding.signature_id.clone()))
 }
 

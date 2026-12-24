@@ -63,7 +63,7 @@ impl<'a> PayloadSignatures<'a> {
     pub fn new(signatures: impl IntoIterator<Item = &'a Signature>, left_out: &[String]) -> Result<PayloadSignatures<'a>, PatternError> {
         let mut content = Vec::new();
         let mut scripts = Vec::new();
-        for signature in signatures {
+        for signature in signatures.into_iter().filter(|signature| !signature.is_a_test()) {
             let matcher = signature.text("matcher");
             if matcher == Some("content") && confirmed(signature.get("confidence")) {
                 if signature.pattern()?.is_some() {

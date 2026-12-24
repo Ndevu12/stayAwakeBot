@@ -41,6 +41,7 @@ fn of_category(category: &str) -> &'static str {
         "supply-chain-vuln" => "a dependency with a known vulnerability",
         "symlink-escape" => "a link that points outside the repository",
         "symlink-write-redirect" => "a link that points at a sensitive file",
+        "test-marker" => "saw's harmless test marker",
         "vscode-autorun" => "an editor task that runs when the folder opens",
         "workflow-autorun" => "a CI workflow that can run untrusted code",
         _ => "a sign of infection",

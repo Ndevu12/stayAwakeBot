@@ -111,6 +111,9 @@ pub struct Finding {
     pub package_name: Option<SurrogateText>,
     pub reference: Option<String>,
     pub also_reads: Vec<SurrogateText>,
+    /// Whether what saw found is its own harmless test marker.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub went_in: Option<Option<WentIn>>,
     /// Set by `saw govern` on a finding the folder already had before an update.
@@ -125,6 +128,11 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Tell whether a finding confirms a payload in a file: not an advisory, and not saw's own test marker.
+    pub fn confirms_a_payload(&self) -> bool {
+        self.confidence == Confidence::Confirmed && !self.advisory_only && !self.test
+    }
+
     /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
     pub fn shown_path(&self) -> Cow<'_, str> {
         self.path.as_replaced_str()

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use saw_git::own_view::OwnView;
 use saw_git::stored::{DEFAULT_LIMIT, holds_its_objects, stored_link_targets, versions_by_path};
-use saw_model::finding::{Confidence, Finding};
+use saw_model::finding::Finding;
 use saw_model::judgement::Source;
 use saw_platform::files::path_text;
 
@@ -142,7 +142,7 @@ impl LocalScan<'_> {
             changes_since: None,
         };
         let judged = judge(evidence, self.allowlist, &self.signatures.every_signature());
-        let confirmed = |finding: &&Finding| finding.confidence == Confidence::Confirmed && finding.commit_sha.as_deref().is_none_or(str::is_empty);
+        let confirmed = |finding: &&Finding| finding.confirms_a_payload() && finding.commit_sha.as_deref().is_none_or(str::is_empty);
         let hits = judged.findings().iter().filter(confirmed).cloned().collect();
         let mut unread = BTreeSet::new();
         if !read_errors.is_empty() {

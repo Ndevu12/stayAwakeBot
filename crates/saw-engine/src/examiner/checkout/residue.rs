@@ -63,6 +63,7 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         went_in: Some(None),
         pre_existing: None,
         matched_text: None,
+        test: false,
         only_in_git: false,
     })
 }
