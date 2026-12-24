@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use crate::encodings::hex::hex_code_point;
 
-const DATA: &str = include_str!("../../data/html_entities.txt");
+const DATA: &str = saw_data::HTML_ENTITIES;
 
 /// The references the data file holds.
 #[derive(Default)]

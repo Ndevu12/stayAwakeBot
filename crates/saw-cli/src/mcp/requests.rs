@@ -14,10 +14,10 @@ use super::session::Session;
 use super::tool_calls::call;
 use super::McpRun;
 
-const TOOLS: &str = include_str!("tools.json");
+const TOOLS: &str = saw_data::MCP_TOOLS;
 
 /// What saw tells every agent that connects.
-const INSTRUCTIONS: &str = include_str!("../../../../agent-guidance/governed-git/mcp-instructions.txt");
+const INSTRUCTIONS: &str = saw_data::MCP_INSTRUCTIONS;
 
 const PROTOCOL_VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const NEWEST_PROTOCOL_VERSION: &str = "2025-11-25";

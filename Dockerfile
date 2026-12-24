@@ -98,6 +98,6 @@ ENV STAYAWAKE_REPORTS_DIR=/tmp/stayawake
 # bind-mount is writable:
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" \
 #     ghcr.io/ndevu12/stayawakebot saw scan --local --reports-dir /repo/reports
-# The package ships the `saw` CLI plus the stayawake-health-* console scripts, so there is no
-# single ENTRYPOINT — name the command you want. A bare `docker run` prints the saw CLI help.
+# The package ships `saw`, the same program as `stayawake`, and `saw-mcp` and `saw-git-standin`, so
+# there is no single ENTRYPOINT — name the command you want. A bare `docker run` prints the saw CLI help.
 CMD ["saw", "--help"]

@@ -1,7 +1,0 @@
-# saw scan: the findings and the verdict on a small folder.
-- name: a folder with one harmless file
-  folder:
-    files:
-      hello.py: "print('hello')\n"
-  run: {argv: [scan, "{folder}", --json, --no-advisories]}
-  compare: [output, exit]

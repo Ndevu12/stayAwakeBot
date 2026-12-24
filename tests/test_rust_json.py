@@ -102,7 +102,7 @@ class JsonReadsAsMainReadsIt(ProbeCase):
         listed = subprocess.run(["git", "ls-files", "*.json"], cwd=REPO_ROOT, capture_output=True, text=True,
                                 check=True).stdout.splitlines()
         raw = [(REPO_ROOT / name).read_bytes() for name in listed if (REPO_ROOT / name).is_file()]
-        self.assertGreater(len(raw), 10)
+        self.assertIn("tests/bots/security/fixtures/clean/package.json", listed)
         self.assert_same_as_main(raw + [data.decode("utf-8") for data in raw])
 
     def test_crafted_texts_read_as_main_reads_them(self):

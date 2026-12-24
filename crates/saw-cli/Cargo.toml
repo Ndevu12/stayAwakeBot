@@ -18,6 +18,7 @@ name = "saw-mcp"
 path = "src/bin/saw-mcp.rs"
 
 [dependencies]
+saw-data = { path = "../saw-data" }
 saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
 saw-platform = { path = "../saw-platform" }

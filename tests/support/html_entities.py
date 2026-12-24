@@ -9,7 +9,7 @@ import sys
 from html.entities import html5
 from pathlib import Path
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-utils" / "data" / "html_entities.txt"
+DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-data" / "data" / "html_entities.txt"
 
 
 def render() -> str:

@@ -1,11 +1,11 @@
-//! Reads the configuration keys whose value git executes from `lib/data/git_exec_keys.json`.
+//! Reads the configuration keys whose value git executes from `saw_data::GIT_EXEC_KEYS`.
 
 use std::sync::OnceLock;
 
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 
-const KEYS_FILE: &str = include_str!("../../../../src/stayawake/lib/data/git_exec_keys.json");
+const KEYS_FILE: &str = saw_data::GIT_EXEC_KEYS;
 
 /// How a listed key's value is run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

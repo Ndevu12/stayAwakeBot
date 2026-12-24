@@ -77,5 +77,3 @@ alerts:
   github_issues: false
   # Minimum severity that triggers an alert.
   min_severity: "high"
-
-# See config/urls.yml for the uptime sentinel configuration.

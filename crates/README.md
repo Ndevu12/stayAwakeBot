@@ -7,19 +7,19 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 
 | Layer | Crate | Holds |
 | --- | --- | --- |
-| 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, the CSV, JSON, JSON-with-comments and YAML readers and writer, the pattern engine, and the narrow ZIP archive reader |
-| 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
-| 1 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists, the live output a run shows while it works (the typewriter, the spinner, the sweep board), and the paging decisions |
-| 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
-| 3 | `saw-git` | Everything asked of git: running it, reading repositories, their history and settings, and judging what a merge brought in |
-| 4 | `saw-detect` | Matching content against the signatures |
-| 5 | `saw-engine` | The engine every command shares |
-| 6 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
-| 7 | `saw-cli` | The programs: `saw` (with `saw mcp`) and the git stand-in `saw-git-standin` |
+| 0 | `saw-data` | The data the programs carry: the signature database, the host and git tables, the MCP server's text, the gate workflow saw writes, and the character tables |
+| 1 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, the CSV, JSON, JSON-with-comments and YAML readers and writer, the pattern engine, and the narrow ZIP archive reader |
+| 2 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
+| 2 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists, the live output a run shows while it works (the typewriter, the spinner, the sweep board), and the paging decisions |
+| 3 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
+| 4 | `saw-git` | Everything asked of git: running it, reading repositories, their history and settings, and judging what a merge brought in |
+| 5 | `saw-detect` | Matching content against the signatures |
+| 6 | `saw-engine` | The engine every command shares |
+| 7 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
+| 8 | `saw-cli` | The programs: `saw` (with `saw mcp`) and the git stand-in `saw-git-standin` |
 
 A crate depends only on crates of a lower layer. `layers.toml` is the source; a new crate is placed
-there before it is used. The editor session crate under `src/stayawake/bots/mcp/session` still
-builds on its own until the rebuild promotes it.
+there before it is used.
 
 ## The one engine
 

@@ -202,17 +202,6 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" \
 Tags: `:latest`, `:X.Y.Z`, `:X.Y`, and `:sha-<commit>`. The image runs as a non-root user, is
 built from the same wheel published to PyPI, and ships SLSA provenance + SBOM attestations.
 
-## Also in the package
-
-`stayawakebot` additionally ships a **health sentinel** — a URL/uptime availability monitor
-(HTTP status, latency, TLS and keyword checks) run with `stayawake-health-check`. It is
-independent of `saw` and shares only the packaging. See
-[Configuration](https://saw-docs.ndevuspace.com/latest/reference/configuration/#the-uptime-monitor-configurlsyml).
-
-```bash
-stayawake-health-check --config config/urls.yml
-```
-
 ## Documentation
 
 **[saw-docs.ndevuspace.com](https://saw-docs.ndevuspace.com)** — the full documentation, searchable and versioned.

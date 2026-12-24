@@ -9,37 +9,24 @@ build-backend = "hatchling.build"
 [project]
 name = "stayawakebot"
 # Version is derived from the git tag at build time (hatch-vcs); never hand-edited.
-# `stayawake` (the import package) stays the same — only the PyPI distribution name
-# differs, because `stayawake` is already taken on PyPI by an unrelated project.
+# The PyPI distribution name differs from the programs' names because `stayawake` is already taken
+# on PyPI by an unrelated project.
 dynamic = ["version"]
-description = "Distributable monitoring & security sentinel toolkit — uptime checks plus self-propagating-worm detection, remediation, and prevention."
+description = "Distributable security sentinel toolkit — self-propagating-worm detection, remediation, and prevention."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Jean Paul Elisa NIYOKWIZERWA", email = "saw@ndevuspace.com" }]
-keywords = ["monitoring", "uptime", "security", "sentinel", "worm", "supply-chain", "github-actions"]
+keywords = ["security", "sentinel", "worm", "supply-chain", "github-actions"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
-  "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Rust",
   "Topic :: Security",
-  "Topic :: System :: Monitoring",
 ]
-dependencies = [
-  "aiohttp",
-  "pyyaml",
-  "certifi",   # portable CA bundle for GitHub API TLS (the OS store isn't always wired to OpenSSL)
-]
-
-[project.optional-dependencies]
-dev = []   # the test suite uses the stdlib `unittest`
-# NOTE: no `app` extra — GitHub App JWT signing is BUILT IN (stdlib RS256 signer, `lib/signing/jwt`), so
-# App auth works with the base install on every package manager (no pipx/pip/uv install-method dance).
+# The wheel carries only the Rust programs, so it needs nothing from Python's packages.
+dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/Ndevu12/stayAwakeBot"
@@ -48,15 +35,6 @@ Issues = "https://github.com/Ndevu12/stayAwakeBot/issues"
 # The published docs site (MkDocs Material, versioned with mike; `latest` is the default alias).
 Documentation = "https://saw-docs.ndevuspace.com/"
 Changelog = "https://github.com/Ndevu12/stayAwakeBot/blob/main/CHANGELOG.md"
-
-# Console scripts (available after `pip install`); each maps to an existing thin main() (DRY).
-# `saw` itself is the Rust program the build hook installs as a script (see hatch_build.py).
-[project.scripts]
-# A collision-proof long alias that runs the `saw` installed beside it. See docs/reference/cli/.
-stayawake                  = "stayawake.native_saw:main"
-# Health bot per-command scripts — FROZEN: remote workflows + Docker depend on these
-# byte-for-byte. (The security bot is driven entirely through the terminal-first `saw` CLI.)
-stayawake-health-check     = "stayawake.bots.health.cli.check:main"
 
 # Derive the version from the git tag (e.g. tag `v0.1.0` -> version `0.1.0`).
 [tool.hatch.version]
@@ -77,21 +55,14 @@ git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--mat
 # README.md under tests/fixtures cannot leak in. README/LICENSE/pyproject are always added
 # by Hatchling as metadata; CHANGELOG is named explicitly.
 [tool.hatch.build.targets.sdist]
-only-include = ["src/stayawake", "agent-guidance", "CHANGELOG.md", "crates", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"]
-exclude = ["target", "crates/*/tests", "crates/*/examples", "src/stayawake/bots/mcp/session/target"]
+only-include = ["agent-guidance", "CHANGELOG.md", "crates", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"]
+exclude = ["target", "crates/*/tests", "crates/*/examples"]
 
+# The wheel holds no Python package: the build hook adds the Rust programs as its scripts.
 [tool.hatch.build.targets.wheel]
-packages = ["src/stayawake"]
+bypass-selection = true
 
 [tool.hatch.build.targets.wheel.hooks.custom]
-# Compiles saw, saw-git-standin and saw-mcp and installs them as scripts; see hatch_build.py.
+# Compiles saw, saw-git-standin and saw-mcp, installs them as scripts, and installs `saw` a second
+# time as `stayawake`; see hatch_build.py.
 path = "hatch_build.py"
-
-# Ship the default signature database + StayAwakeBot App icon as package data.
-[tool.hatch.build.targets.wheel.force-include]
-"src/stayawake/bots/security/data/signatures.yml" = "stayawake/bots/security/data/signatures.yml"
-"src/stayawake/bots/security/data/erlang_port_programs.yml" = "stayawake/bots/security/data/erlang_port_programs.yml"
-"src/stayawake/lib/data/stayawakebot-app-icon.png" = "stayawake/lib/data/stayawakebot-app-icon.png"
-"src/stayawake/lib/data/git_exec_keys.json" = "stayawake/lib/data/git_exec_keys.json"
-"src/stayawake/lib/data/git_hook_managers.json" = "stayawake/lib/data/git_hook_managers.json"
-"src/stayawake/lib/data/git_runs_directly.json" = "stayawake/lib/data/git_runs_directly.json"

@@ -64,7 +64,6 @@ jobs:
           saw --version
           stayawake --version
           saw-mcp < /dev/null
-          stayawake-health-check --help
 
       - name: Resolve app dependencies in a clean venv (for audit + SBOM)
         run: |

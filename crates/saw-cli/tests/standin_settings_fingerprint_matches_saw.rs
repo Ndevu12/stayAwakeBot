@@ -11,7 +11,7 @@ use saw_git::folder_guard::{fingerprint, starts_no_program, Environment};
 use saw_platform::sandbox::Isolated;
 use support::{real_git, run_in, sandbox_path, variable};
 
-const CASES: &str = include_str!("../../../src/stayawake/bots/mcp/session/tests/settings_fingerprint_cases.json");
+const CASES: &str = include_str!("data/settings_fingerprint_cases.json");
 const ROOT: &str = "@ROOT@";
 const READ_PLAINLY: [&str; 3] = ["no-settings", "settings-that-run-nothing", "only-the-hooks-saw-installs"];
 

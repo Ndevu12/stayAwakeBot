@@ -1,4 +1,5 @@
-"""Build hook: compile the Rust `saw`, `saw-git-standin` and `saw-mcp` and install them as scripts.
+"""Build hook: compile the Rust `saw`, `saw-git-standin` and `saw-mcp` and install them as scripts,
+with `saw` installed a second time as `stayawake`.
 
 Raises when cargo is missing or the build fails: the wheel's `saw` command is the Rust program.
 """
@@ -14,6 +15,8 @@ from pathlib import Path
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 PROGRAMS = ("saw", "saw-git-standin", "saw-mcp")
+# A second name for `saw`, for a machine where another program is already called `saw`.
+SAW_ALSO_NAMED = "stayawake"
 
 
 class CustomBuildHook(BuildHookInterface):
@@ -36,6 +39,9 @@ class CustomBuildHook(BuildHookInterface):
                 raise RuntimeError(f"stayawake build: cargo finished but {built} is missing; "
                                    "the wheel would have no saw command.")
             scripts[str(built)] = f"{name}{suffix}"
+        also_named = release_folder / f"{SAW_ALSO_NAMED}{suffix}"
+        shutil.copy2(release_folder / f"saw{suffix}", also_named)
+        scripts[str(also_named)] = also_named.name
         platform = os.environ.get("SAW_WHEEL_PLATFORM_TAG") or sysconfig.get_platform()
         build_data["pure_python"] = False
         build_data["tag"] = f"py3-none-{platform.replace('-', '_').replace('.', '_')}"

@@ -5,7 +5,7 @@ description: Mapping the removed stayawake-security-* scripts to their saw equiv
 # Migrating from the legacy scripts
 
 The `stayawake-security-*` console scripts have been removed; `saw` is the only local security
-surface. The `stayawake-health-*` scripts are unchanged.
+surface. The `stayawake-health-check` uptime monitor is no longer installed.
 
 | Legacy command (removed) | `saw` equivalent |
 | --- | --- |

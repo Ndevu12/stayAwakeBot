@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use crate::encodings::hex::hex_code_point;
 
-const DATA: &str = include_str!("../../../data/character_names.txt");
+const DATA: &str = saw_data::CHARACTER_NAMES;
 
 /// The parts the Hangul syllable names are built from, and the syllables they build.
 #[derive(Default)]

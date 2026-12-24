@@ -14,7 +14,7 @@ try:
 except ImportError:
     from sre_compile import _ignorecase_fixes as EXTRA_CASES
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-utils" / "data" / "characters.txt"
+DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-data" / "data" / "characters.txt"
 CODE_POINTS = range(0x110000)
 
 

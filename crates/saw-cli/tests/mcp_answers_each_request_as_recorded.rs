@@ -8,7 +8,7 @@ use saw_cli::arguments::Parsed;
 use saw_cli::mcp::{serve, McpRun};
 use saw_platform::sandbox::Isolated;
 
-const RECORDED: &str = include_str!("../../../src/stayawake/bots/mcp/session/tests/recorded_replies.txt");
+const RECORDED: &str = include_str!("data/recorded_replies.txt");
 
 /// Read each recorded request with the replies recorded after it.
 fn exchanges() -> Vec<(&'static str, Vec<&'static str>)> {

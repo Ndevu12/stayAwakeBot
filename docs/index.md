@@ -31,9 +31,6 @@ install, a build, or an editor or agent opening the folder.
 [safety envelope](explanation/safety-envelope.md) ·
 [credential hygiene](explanation/credential-hygiene.md)
 
-The package also ships an unrelated uptime monitor, `stayawake-health-check` — see
-[configuration](reference/configuration.md#the-uptime-monitor-configurlsyml).
-
 ## Which version you are reading
 
 Each release keeps its own copy of these pages, and the version selector at the top switches

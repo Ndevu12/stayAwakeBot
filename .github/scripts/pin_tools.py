@@ -6,16 +6,17 @@ Consolidates what used to be four bash files (`_pin_lib.sh` + `check_pin_freshne
 engine", "how the pin is written", and "which files carry it" are defined exactly ONCE (DRY).
 
 Subcommands — run as `python3 .github/scripts/pin_tools.py <cmd>`:
-  freshness <changed-files> <unified-diff>   in-band PR gate: engine changed ⇒ the pin must be
+  freshness <merge-commit>                   in-band PR gate: engine changed ⇒ the pin must be
                                              bumped (env DEFERRED=yes acknowledges a deliberate defer)
   synced [file ...]                          in-band gate: every pin carrier holds the SAME SHA
                                              (defaults to PIN_FILES)
   drift                                      out-of-band backstop: open/comment/close a tracking
                                              issue when the pinned engine falls behind main (uses gh)
 
-The pure decision functions (`extract_pin`, `is_engine_changed`, `is_pin_bumped`, `freshness`,
-`pins_synced`) are importable and unit-tested in tests/test_pin_tooling.py; `drift` is thin
-git/gh subprocess glue. GitHub workflow commands (`::error::` / `::notice::` / `::warning::`) are
+The pure decision functions (`extract_pin`, `is_engine_path`, `engine_paths`, `is_engine_changed`,
+`is_pin_bumped`, `freshness`, `pins_synced`) are importable and unit-tested in
+tests/test_pin_tooling.py; `changed_names`, `merge_parents`, the freshness command and `drift` are
+thin git/gh subprocess glue. GitHub workflow commands (`::error::` / `::notice::` / `::warning::`) are
 printed to stdout, where the Actions runner parses them into annotations.
 """
 from __future__ import annotations
@@ -29,9 +30,12 @@ import sys
 from pathlib import Path
 
 # ── single source of truth ───────────────────────────────────────────────────────────────────────
-# The detection-engine subtree. Engine ONLY — so report/signature-doc commits never count as drift,
-# and a PR that touches only tests/docs never demands a pin bump. This is the seam the pin tracks.
-ENGINE_SUBTREE = "src/stayawake/bots/security"
+# The detection engine the pin tracks: every file inside a crate except its tests and examples, and
+# the workspace files the build reads. Reports, tests and docs are not the engine.
+ENGINE_CRATES = "crates/"
+NOT_ENGINE_IN_A_CRATE = ("tests", "examples")
+ENGINE_WORKSPACE_FILES = ("Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+ENGINE_DESCRIBED = "crates/*/** outside each crate's tests and examples, Cargo.toml, Cargo.lock, .cargo/config.toml"
 # The gate whose pinned scanner the drift backstop compares against main.
 GUARD_FILE = ".github/workflows/saw-guard.yml"
 # The release self-scan carries a SECOND, independent copy of the pin. It must stay identical to the
@@ -60,11 +64,25 @@ def extract_pin_file(path: str | Path) -> str | None:
 
 
 # ── freshness: engine changed ⇒ pin bumped (or deferred) ──────────────────────────────────────────
+def is_engine_path(path: str) -> bool:
+    """True if `path` is part of the detection engine: a file inside a crate, outside the crate's
+    tests and examples, or one of the workspace files the build reads."""
+    if path in ENGINE_WORKSPACE_FILES:
+        return True
+    if not path.startswith(ENGINE_CRATES):
+        return False
+    parts = path[len(ENGINE_CRATES):].split("/")
+    return len(parts) >= 2 and bool(parts[0]) and parts[1] not in NOT_ENGINE_IN_A_CRATE
+
+
+def engine_paths(paths: list[str]) -> list[str]:
+    """The paths of `paths` that are part of the detection engine, in their order."""
+    return [p for p in paths if is_engine_path(p)]
+
+
 def is_engine_changed(changed_paths: list[str]) -> bool:
-    """True if any changed path is under the engine subtree. Anchored with a trailing slash so a
-    sibling like `.../security_helpers/` — or `tests/bots/security/` — does not match."""
-    prefix = ENGINE_SUBTREE + "/"
-    return any(p.startswith(prefix) for p in changed_paths)
+    """True if any changed path is part of the detection engine."""
+    return bool(engine_paths(changed_paths))
 
 
 def is_pin_bumped(diff_text: str) -> bool:
@@ -73,9 +91,8 @@ def is_pin_bumped(diff_text: str) -> bool:
     return any(_ADDED_PIN_RE.match(line) for line in diff_text.splitlines())
 
 
-def freshness(changed_text: str, diff_text: str, deferred: bool) -> tuple[int, str]:
-    """Decide the in-band gate from a PR's changed-file list and unified diff. Returns (exit, msg)."""
-    changed = [l.strip() for l in changed_text.splitlines() if l.strip()]
+def freshness(changed: list[str], diff_text: str, deferred: bool) -> tuple[int, str]:
+    """Decide the in-band gate from a PR's changed paths and unified diff. Returns (exit, msg)."""
     if not is_engine_changed(changed):
         return 0, "Pin freshness: PR does not touch the detection engine — nothing to enforce."
     if is_pin_bumped(diff_text):
@@ -84,7 +101,7 @@ def freshness(changed_text: str, diff_text: str, deferred: bool) -> tuple[int, s
         return 0, ("::notice::Pin freshness: the engine changed and the pin was NOT bumped, but this "
                    "PR is labeled 'pin-bump-deferred' — deferral acknowledged. Remember to bump "
                    "sentinel-ref before or at the end of this line of work.")
-    return 1, ("::error::This PR changes the detection engine (src/stayawake/bots/security/**) but "
+    return 1, (f"::error::This PR changes the detection engine ({ENGINE_DESCRIBED}) but "
                "does not bump 'sentinel-ref' in .github/workflows/saw-guard.yml — the SAW Guard "
                "gate would keep scanning with the OLD pinned engine. Fix: bump sentinel-ref to a "
                "current reviewed main SHA in this PR, or add the 'pin-bump-deferred' label to defer "
@@ -120,7 +137,29 @@ _DRIFT_TITLE = "SAW Guard scanner pin is behind main"
 
 
 def _run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
+
+
+def changed_names(base: str, head: str) -> list[str] | None:
+    """The paths that differ between two commits, both names of a rename, each unquoted. Returns
+    None, saying why, when git fails."""
+    diff = _run(["git", "diff", "--name-only", "--no-renames", "-z", base, head])
+    if diff.returncode != 0:
+        print(f"::error::git diff failed comparing {base}..{head} ({diff.stderr.strip()})")
+        return None
+    return [name for name in diff.stdout.split("\0") if name]
+
+
+def merge_parents(commit: str) -> tuple[str, str] | None:
+    """The pull request's merge commit and the base it merges into. Returns None, saying why, when
+    `commit` is not a merge of two parents."""
+    listed = _run(["git", "rev-list", "--parents", "-n", "1", commit])
+    commits = listed.stdout.split()
+    if listed.returncode != 0 or len(commits) != 3:
+        print(f"::error::{commit} is not the pull request's merge commit, so its changes cannot be "
+              f"read ({listed.stderr.strip() or 'it has ' + str(max(len(commits) - 1, 0)) + ' parent(s)'})")
+        return None
+    return commits[0], commits[1]
 
 
 def _find_drift_issue() -> str | None:
@@ -145,11 +184,11 @@ def drift() -> int:
     print(f"Pinned scanner: {pin}")
     existing = _find_drift_issue()
 
-    diff = _run(["git", "diff", "--quiet", pin, "HEAD", "--", ENGINE_SUBTREE])
-    if diff.returncode not in (0, 1):
-        print(f"::error::git diff failed comparing {pin}..HEAD ({diff.stderr.strip()})")
+    changed = changed_names(pin, "HEAD")
+    if changed is None:
         return 1
-    if diff.returncode == 0:
+    names = engine_paths(changed)
+    if not names:
         print("Engine pin is current with main — no drift.")
         if existing:
             _run(["gh", "issue", "close", existing,
@@ -157,9 +196,6 @@ def drift() -> int:
         return 0
 
     print(f"::warning::engine has drifted from the pinned scanner ({pin})")
-    # splitlines() (per-line), NOT split() (any whitespace) — a path containing a space is ONE file,
-    # one bullet, matching the old `sed 's/^/- /'` behaviour of check_pin_drift.sh (#1293).
-    names = _run(["git", "diff", "--name-only", pin, "HEAD", "--", ENGINE_SUBTREE]).stdout.splitlines()
     changed = "\n".join(f"- {n}" for n in names)
     short = _run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
     if existing:
@@ -167,7 +203,7 @@ def drift() -> int:
     else:
         body = (
             f"The SAW Guard gate pins `sentinel-ref: {pin}`, but the detection engine "
-            f"(`{ENGINE_SUBTREE}/`) on `main` has changed since. **The gate is running an "
+            f"({ENGINE_DESCRIBED}) on `main` has changed since. **The gate is running an "
             f"out-of-date scanner.**\n\n"
             f"Bump `sentinel-ref` in `{GUARD_FILE}` to a current reviewed `main` SHA (after "
             f"confirming the change is intended), then merge.\n\n"
@@ -180,9 +216,18 @@ def drift() -> int:
 
 # ── CLI ───────────────────────────────────────────────────────────────────────────────────────────
 def _cmd_freshness(args: argparse.Namespace) -> int:
-    changed = Path(args.changed_files).read_text(encoding="utf-8")
-    diff = Path(args.unified_diff).read_text(encoding="utf-8")
-    code, msg = freshness(changed, diff, os.environ.get("DEFERRED", "no") == "yes")
+    commits = merge_parents(args.merge_commit)
+    if commits is None:
+        return 1
+    merge, base = commits
+    changed = changed_names(base, merge)
+    if changed is None:
+        return 1
+    diff = _run(["git", "diff", "--no-renames", base, merge])
+    if diff.returncode != 0:
+        print(f"::error::git diff failed comparing {base}..{merge} ({diff.stderr.strip()})")
+        return 1
+    code, msg = freshness(changed, diff.stdout, os.environ.get("DEFERRED", "no") == "yes")
     print(msg)
     return code
 
@@ -203,8 +248,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="SAW Guard scanner-pin invariants.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("freshness", help="in-band: engine changed ⇒ pin must be bumped")
-    f.add_argument("changed_files", help="file with one changed path per line (gh pr diff --name-only)")
-    f.add_argument("unified_diff", help="file with the PR's unified diff (gh pr diff)")
+    f.add_argument("merge_commit", help="the pull request's merge commit, with its base as first parent")
     f.set_defaults(fn=_cmd_freshness)
     s = sub.add_parser("synced", help="in-band: every pin carrier holds the same SHA")
     s.add_argument("files", nargs="*", help="pin files to compare (default: PIN_FILES)")
