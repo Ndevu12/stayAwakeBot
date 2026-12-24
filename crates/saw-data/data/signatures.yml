@@ -6,7 +6,7 @@
 #
 # Fields (common):
 #   id          unique, kebab-case
-#   category    grouping (code-loader | fake-font | vscode-autorun | git-marker | camouflage | evil-merge | exfil | npm-lifecycle | workflow-autorun | runner-persistence | agent-autorun | supply-chain-dep | supply-chain-vuln | git-exec | git-objects)
+#   category    grouping (code-loader | fake-font | vscode-autorun | git-marker | camouflage | evil-merge | exfil | test-marker | npm-lifecycle | workflow-autorun | runner-persistence | agent-autorun | supply-chain-dep | supply-chain-vuln | git-exec | git-objects)
 #   severity    critical | high | medium | low
 #   matcher     content | filename | structural-json | git-history | heuristic | obfuscation |
 #               npm-manifest | workflow-yaml | dependency-audit | installed-package-audit | symlink |
@@ -25,6 +25,7 @@
 #               verdict; a `heuristic` match (a SHAPE benign code can share — a packed
 #               blob, an oversized line, a review-evading merge) surfaces as SUSPICIOUS
 #               so the user is informed without a false "infected" alarm. See models.py.
+#   test        true for saw's own harmless test marker, which a finding then says (OPTIONAL)
 version: 1
 
 signatures:
@@ -412,6 +413,19 @@ signatures:
     description: "An object the repository stores is part of a known SHA-1 collision attack"
     shown_as: "an object forged to share its id with a different object"
     remediation: report
+
+  # ── The harmless marker a team puts in a file to rehearse its response (content) ─
+  - id: harmless-test-marker
+    category: test-marker
+    severity: high
+    matcher: content
+    pattern: 'SAW-HARMLESS-TEST-MARKER-[b]7e41c9a5d2f4e68'
+    prefilter: "saw-harmless-test-marker-"   # cheap required-literal reject before the regex
+    description: "saw's harmless test marker, put here to rehearse a response"
+    shown_as: "saw's harmless test marker, which does nothing"
+    remediation: report
+    confidence: confirmed
+    test: true
 
   # ── A known worm's exfiltration / persistence branding (content) ─────────────
   - id: known-worm-branding

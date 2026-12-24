@@ -7,18 +7,20 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, outcome_already_found, record_outcome, seconds_now};
+use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_not_clean, remember_tracked_files_clean};
 use saw_engine::planner::PlannedTarget;
+use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::Git;
-use saw_git::holds_a_file::a_tracked_file_leads_to;
+use saw_git::holds_a_file::{a_tracked_file_leads_to, a_working_tree_holds};
 use saw_git::repository_queries::{RepositoryQueries, git_folder_found};
 use saw_git::working_tree::written_since::{files_tracked, files_written_since};
-use saw_git::working_tree::head_commit;
+use saw_git::working_tree::{commit_at, head_commit};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_platform::env::Environment;
-use saw_platform::files::path_of_bytes;
+use saw_platform::files::{path_of_bytes, same_place};
 use saw_present::live_output::a_person_reads;
 
 use super::arrival::{files_git_wrote, head_holds_what_arrived};
@@ -29,6 +31,11 @@ use crate::arguments::Parsed;
 
 /// Where git names a repository's git folder to a hook, by its path from the top of the working tree.
 const GIT_DIR: &str = "GIT_DIR";
+
+/// Give the git folder git named to a hook run in the top of its working tree, None for a hook typed by hand.
+pub(super) fn git_folder_named(environment: &Environment, working_folder: &Path) -> Option<PathBuf> {
+    working_folder.join(environment.untrimmed_path(GIT_DIR)?).canonicalize().ok()
+}
 
 /// A repository git named to a hook, by the top of its working tree and its git folder.
 pub(super) struct KeptElsewhere {
@@ -48,18 +55,17 @@ pub(super) struct ArrivalToJudge<'a> {
 }
 
 impl KeptElsewhere {
-    /// Find the repository git named to the hook, None when it is the one git finds from the working tree by itself.
-    pub(super) fn git_named(environment: &Environment, git: &Git, working_folder: &Path) -> Option<KeptElsewhere> {
+    /// Find the repository git named to the hook, None when git by itself finds the same one from the working tree, with the same top.
+    pub(super) fn git_named(git_dir: Option<&Path>, git: &Git, working_folder: &Path, top: Option<&Path>) -> Option<KeptElsewhere> {
+        let git_dir = git_dir?.to_path_buf();
         let real = |path: &Path| path.canonicalize().ok();
-        let git_dir = real(&working_folder.join(environment.untrimmed_path(GIT_DIR)?))?;
-        if real(&working_folder.join(".git")).is_some_and(|own| own == git_dir) {
-            return None;
-        }
-        let found = git_folder_found(&RepositoryQueries::new(git, None, working_folder)).and_then(|found| real(&found));
-        (found.as_ref() != Some(&git_dir)).then(|| KeptElsewhere { root: working_folder.to_path_buf(), git_dir })
+        let is_found = |found: Option<PathBuf>| found.and_then(|found| real(&found)).is_some_and(|found| found == git_dir);
+        let found = is_found(Some(working_folder.join(".git"))) || is_found(git_folder_found(&RepositoryQueries::new(git, None, working_folder)));
+        let another_top = top.is_some_and(|top| !same_place(top, working_folder));
+        (!found || another_top).then(|| KeptElsewhere { root: working_folder.to_path_buf(), git_dir })
     }
 
-    /// Judge the files that arrived, where the working tree holds them, and say what they are.
+    /// Judge the files that arrived, or every file it tracks until those were read clean once, and say what they are.
     pub(super) fn judged(&self, arrival: ArrivalToJudge<'_>, err: &mut dyn Write) -> io::Result<u8> {
         let ArrivalToJudge { session, policy, deadline, parsed, event, given, needs } = arrival;
         let root = &self.root;
@@ -71,7 +77,7 @@ impl KeptElsewhere {
             return Ok(2);
         };
         let by_what_is_tracked = match policy.left_out {
-            Some(LeftOut::HeldByTheRepository(_)) => Some(hook_policy(parsed, needs.environment, root, &|file| a_tracked_file_leads_to(root, &tracked, file), err)?),
+            Some(LeftOut::HeldByTheRepository(_)) => Some(hook_policy(parsed, needs.environment, root, &|file| a_tracked_file_leads_to(root, &tracked, file) || a_working_tree_holds(&self.git_dir, file), err)?),
             _ => None,
         };
         let HookPolicy { policy, left_out } = by_what_is_tracked.as_ref().unwrap_or(policy);
@@ -92,10 +98,15 @@ impl KeptElsewhere {
         if let Some(left_out) = left_out {
             write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
         }
-        let files = still_there(root, &arrived(&queries, root, head.as_deref(), event, args, given).unwrap_or(tracked));
+        let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
+        let read_at = fingerprint.as_ref().and_then(|policy| recorded_clean_commit(&records, &stores, root, policy));
+        let read_before = read_at.is_some_and(|commit| commit_at(&queries, &commit).is_some());
+        let arrived = if read_before { arrived(&queries, root, head.as_deref(), event, args, given) } else { None };
+        let files = still_there(root, &arrived.unwrap_or(tracked));
         let status = if files.is_empty() {
             0
         } else {
+            let _ = remember_not_clean(&records, &stores, TreesRecord::SettingsScans, root);
             let judging = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
             let target = PlannedTarget::tracked_files(root.clone(), files);
             let judged = finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
@@ -105,7 +116,11 @@ impl KeptElsewhere {
             };
             let a_person_is_reading = a_person_reads(parsed.flag("force_stream"), needs.environment, needs.error_is_terminal);
             let telling = Telling { report: &report, records: &records, stores: &stores, root, command: command.as_deref(), now, a_person_is_reading, saw_fix_reaches_it: false };
-            telling.told(&ScanResult::from(&judged), err)?.unwrap_or(0)
+            let told = telling.told(&ScanResult::from(&judged), err)?;
+            if let (None, Some(key)) = (told, head.as_deref().and_then(|head| CleanKey::of(head, fingerprint.as_ref()))) {
+                let _ = remember_tracked_files_clean(&records, &stores, root, &key, &judged);
+            }
+            told.unwrap_or(0)
         };
         if let Some(operation) = &operation {
             record_outcome(&records, &stores, root, operation, status, now);

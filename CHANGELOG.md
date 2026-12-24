@@ -115,13 +115,15 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
+- On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
+  through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
+  file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
+  it began also says so now.
 - On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
   start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
   with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
   retitle the window or hide a line of the report.
-- On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles, or
-  through `core.worktree`, where they said nothing. A hook whose time limit ran out before it began also says so now.
 - On the Rust build, saw's git hooks, `saw scan` and `saw fix` leave out the config you named at `saw hook install` in the
   repository that holds it and in its submodules, also when you name that repository with `--remote`, and say so: it is judged
   with saw's own settings, and no `exclude_dirs` or `targets` in that config leaves it out. A config you name with `-c` is used
@@ -132,6 +134,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
+  response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
+  "Rehearse your response" shows how to use it.
 - `saw scan` lists the findings your allowlist accepts, apart from the others and out of the verdict, and
   names the entries that matched nothing. An entry can give a `reason`, which the report shows. `--json`
   holds them as `accepted` and `unused_allowlist_rules`.

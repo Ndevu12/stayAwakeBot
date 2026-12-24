@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+use saw_detect::signatures::Signatures;
 use saw_git::own_view::OwnView;
 use saw_git::stored::{DEFAULT_LIMIT, holds_its_objects, stored_link_targets, versions_by_path};
 use saw_model::finding::{Confidence, Finding};
@@ -105,19 +106,19 @@ impl LocalScan<'_> {
         if index >= stored.rounds_with_merges {
             round = round.without_merges();
         }
-        let judged = Rc::new(self.judge_round(&round));
+        let judged = Rc::new(self.judge_round(&round, &self.signatures.without_tests()));
         stored.judged.borrow_mut().insert(index, Rc::clone(&judged));
         judged
     }
 
     /// Run the matchers over one round and what a checkout of it also holds, and judge what they found.
-    pub(in crate::scan) fn judge_round(&self, round: &StoredVersions<'_>) -> JudgedRound {
-        let MatcherFindings { order, mut by_matcher, out_of_time } = run_matchers(round, self.matchers, self.signatures);
+    pub(in crate::scan) fn judge_round(&self, round: &StoredVersions<'_>, signatures: &Signatures) -> JudgedRound {
+        let MatcherFindings { order, mut by_matcher, out_of_time } = run_matchers(round, self.matchers, signatures);
         if out_of_time {
             self.deadline.stop_if_passed();
         }
         if let Some(beside) = round.beside() {
-            let besides = run_matchers(&beside, self.matchers, self.signatures);
+            let besides = run_matchers(&beside, self.matchers, signatures);
             if besides.out_of_time {
                 self.deadline.stop_if_passed();
             }
@@ -141,7 +142,7 @@ impl LocalScan<'_> {
             narrowed_to: Vec::new(),
             changes_since: None,
         };
-        let judged = judge(evidence, self.allowlist, &self.signatures.every_signature());
+        let judged = judge(evidence, self.allowlist, &signatures.every_signature());
         let confirmed = |finding: &&Finding| finding.confidence == Confidence::Confirmed && finding.commit_sha.as_deref().is_none_or(str::is_empty);
         let hits = judged.findings().iter().filter(confirmed).cloned().collect();
         let mut unread = BTreeSet::new();

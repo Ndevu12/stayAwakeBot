@@ -51,7 +51,7 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",
-        switches: Switches::default(),
+        switches: Switches { without_test_signatures: true, ..Switches::default() },
     });
     for notice in &resolution.notices {
         eprintln!("{notice}");
