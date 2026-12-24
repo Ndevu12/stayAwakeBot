@@ -1,10 +1,12 @@
 //! Keeps what saw's git hooks found for one git command, as main keeps it: the outcome of a complete
-//! check of an operation, and the infected findings already shown.
+//! check of an operation, and the infected findings already shown. Keeps too that a check ran out of time.
 
 mod operation;
+mod ran_out;
 mod shown;
 
-pub use operation::{git_command, git_started, names_git, operation_key, seconds_now};
+pub use operation::{git_command, git_started, names_git, one_run_of, operation_key, seconds_now};
+pub use ran_out::{ran_out_of_time_already, remember_ran_out_of_time};
 pub use shown::{digest_of, findings_shown, remember_shown};
 
 use std::cmp::Ordering;
@@ -28,25 +30,36 @@ const LARGEST_CHECKS_RECORD: u64 = 1024 * 1024;
 /// Read the outcome a complete check of the same git operation found in a repository moments ago,
 /// 0 or 1, or None when none is recorded or the record cannot be read.
 pub fn outcome_already_found(records: &Records, stores: &Stores, root: &Path, operation: &str, now: f64) -> Option<u8> {
-    let record = checks_made(records, stores)?;
-    let last = entry_for(&record, &written_as(root)?)?;
-    if !made_moments_ago(&last, operation, now, SAME_CHECK_WITHIN_SECONDS) {
-        return None;
-    }
-    match field(last.as_map()?, "outcome")? {
+    match kept_check(records, stores, root, operation, now)? {
         Value::Integer(outcome @ (0 | 1)) => u8::try_from(outcome).ok(),
         _ => None,
     }
 }
 
+/// Read what a check of the same git operation in a repository was kept as moments ago.
+fn kept_check(records: &Records, stores: &Stores, root: &Path, operation: &str, now: f64) -> Option<Value> {
+    let last = entry_for(&checks_made(records, stores)?, &written_as(root)?)?;
+    if !made_moments_ago(&last, operation, now, SAME_CHECK_WITHIN_SECONDS) {
+        return None;
+    }
+    field(last.as_map()?, "outcome")
+}
+
 /// Record the outcome of a complete check of a git operation, 0 or 1, beside the newest repositories
 /// with folders still there.
 pub fn record_outcome(records: &Records, stores: &Stores, root: &Path, operation: &str, outcome: u8, now: f64) {
-    let Some(root) = written_as(root).filter(|_| outcome <= 1) else { return };
+    if outcome <= 1 {
+        keep_check(records, stores, root, operation, Value::Integer(i64::from(outcome)), now);
+    }
+}
+
+/// Keep a repository's last check and its outcome, beside the newest repositories with folders still there.
+fn keep_check(records: &Records, stores: &Stores, root: &Path, operation: &str, outcome: Value, now: f64) {
+    let Some(root) = written_as(root) else { return };
     let mut held: Vec<(Value, Value)> = checks_made(records, stores)
         .map(|record| record.iter().filter(|(named, made)| made.as_map().is_some() && names_a_folder(named) && !same_text(named, &root)).collect())
         .unwrap_or_default();
-    let made = vec![(text("operation"), text(operation)), (text("at"), Value::Float(now)), (text("outcome"), Value::Integer(i64::from(outcome)))];
+    let made = vec![(text("operation"), text(operation)), (text("at"), Value::Float(now)), (text("outcome"), outcome)];
     held.push((Value::text(root), Value::map(made)));
     held.sort_by(|first, second| when(&first.1).partial_cmp(&when(&second.1)).unwrap_or(Ordering::Equal));
     let newest = held.split_off(held.len().saturating_sub(MOST_REPOSITORIES_HELD));
