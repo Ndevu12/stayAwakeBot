@@ -30,6 +30,7 @@ pub mod merge;
 pub mod naming;
 pub mod notice;
 pub mod object_batch;
+pub mod objects_apart;
 pub mod operator_scopes;
 pub mod operator_settings;
 pub mod origin;
@@ -166,12 +167,14 @@ pub struct Request<'a> {
     pub commit_signing: Vec<String>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
+    /// The folder of saw's own git writes the objects of an index read to, set by the run itself.
+    pub objects_apart: Option<&'a objects_apart::ObjectsApart>,
 }
 
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, in_its_working_tree: false, env: None, identity: Vec::new(), operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, in_its_working_tree: false, env: None, identity: Vec::new(), operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT, objects_apart: None }
     }
 }
 
@@ -233,6 +236,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     if request.saw_settings.is_some() && !shape.takes_saw_settings() {
         return refuse("the call takes no settings from saw");
+    }
+    if shape.reads_the_index() && request.objects_apart.is_none() {
+        return refuse(&format!("`git {}` reads the index without a folder of saw's own for the objects git makes", shape.subcommand()));
     }
     if shape.needs_a_private_index() && !request.env.is_some_and(|env| env.get(std::ffi::OsStr::new("GIT_INDEX_FILE")).is_some_and(|index| !index.is_empty())) {
         return refuse(&format!("`git {}` outside a private GIT_INDEX_FILE touches the operator's index", shape.subcommand()));
@@ -302,6 +308,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(settings) = request.saw_settings {
         settings.append_to(&mut env);
     }
+    if let Some(apart) = request.objects_apart {
+        apart.add_to(&mut env);
+    }
     Ok(Invocation {
         program: git.to_path_buf(),
         args,
@@ -352,7 +361,13 @@ pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inhe
 
 /// Run one git command, its time limit cut to the time left before a deadline, giving what git did or
 /// why it gave no answer.
-fn run_until(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>, deadline: Deadline) -> Result<Finished, GitError> {
+pub(crate) fn run_until(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>, deadline: Deadline) -> Result<Finished, GitError> {
+    if request.call.shape().reads_the_index() && request.objects_apart.is_none() {
+        return match objects_apart::ObjectsApart::for_request(request, git, folders, inherited, deadline)? {
+            objects_apart::Prepared::Apart(apart) => run_until(&Request { objects_apart: Some(&apart), ..request.clone() }, git, folders, inherited, deadline),
+            objects_apart::Prepared::Unopened(answer) => Ok(answer),
+        };
+    }
     let invocation = within_deadline(prepare(request, git, folders, inherited)?, deadline)?;
     programs::run(&invocation).map_err(GitError::NotRun)
 }
