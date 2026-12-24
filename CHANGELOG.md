@@ -143,6 +143,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
+- `saw scan <path>` on the Rust build says that a part of the path is a file and not a folder, where it said this account
+  cannot open it.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.

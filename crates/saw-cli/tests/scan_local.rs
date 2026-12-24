@@ -126,6 +126,34 @@ fn a_path_that_gives_nothing_to_scan_is_named_and_nothing_is_scanned() {
     assert_eq!(err, format!("error: {missing} does not exist.\nerror: {pattern} matched nothing.\nNothing was scanned.\n"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_path_under_a_file_is_said_to_be_under_a_file_whatever_its_permissions() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let isolated = Isolated::new("scan-under-a-file").unwrap();
+    let root = isolated.root();
+    fs::write(root.join("KIT"), "module.exports = 3;\n").unwrap();
+    fs::write(root.join("RUN"), "module.exports = 3;\n").unwrap();
+    fs::set_permissions(root.join("RUN"), fs::Permissions::from_mode(0o755)).unwrap();
+    symlink(root.join("KIT"), root.join("TO-KIT")).unwrap();
+    for name in ["KIT", "RUN", "TO-KIT"] {
+        let wanted = root.join(name).join("a.js").display().to_string();
+        let (out, err, status) = run(&isolated, &[wanted.as_str(), "--json"]);
+        assert_eq!((out.as_str(), status), ("", 2));
+        assert_eq!(err, format!("error: {wanted} does not exist: {} is a file, not a folder.\nNothing was scanned.\n", root.join(name).display()));
+    }
+    fs::create_dir(root.join("folder")).unwrap();
+    symlink(root.join("folder"), root.join("to-folder")).unwrap();
+    let missing = root.join("to-folder").join("a.js").display().to_string();
+    assert_eq!(run(&isolated, &[missing.as_str(), "--json"]).1, format!("error: {missing} does not exist.\nNothing was scanned.\n"));
+    fs::create_dir(root.join("closed")).unwrap();
+    fs::set_permissions(root.join("closed"), fs::Permissions::from_mode(0o000)).unwrap();
+    let closed = root.join("closed").join("a.js").display().to_string();
+    let said = run(&isolated, &[closed.as_str(), "--json"]).1;
+    fs::set_permissions(root.join("closed"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(said, format!("error: {closed} is inside {}, which this account cannot open.\nNothing was scanned.\n", root.join("closed").display()));
+}
+
 #[test]
 fn a_run_that_requires_the_advisory_database_stops_when_there_is_none() {
     let isolated = Isolated::new("scan-require-db").unwrap();
