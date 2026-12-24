@@ -110,6 +110,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
+  start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
   with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
   retitle the window or hide a line of the report.
