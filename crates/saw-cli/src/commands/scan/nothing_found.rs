@@ -7,7 +7,7 @@ use saw_platform::files::{may_execute, path_of_text};
 use saw_platform::sandbox::paths::expand_user_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
-use saw_platform::files::presence::anything_at;
+use saw_platform::files::presence::{anything_at, is_regular_file};
 
 /// The most characters of a path a reason quotes.
 const SHOWN_PATH_LIMIT: usize = 4096;
@@ -22,6 +22,10 @@ pub fn why_nothing_at(pattern: &SurrogateText, home: &Path) -> String {
     let mut folder = parent_of(&expand_user_path(&path_of_text(pattern).unwrap_or_default(), home));
     while !anything_at(&folder) && folder != parent_of(&folder) {
         folder = parent_of(&folder);
+    }
+    if is_regular_file(&folder).unwrap_or(false) {
+        let file = plain(&SurrogateText::from(folder.to_string_lossy().as_ref()), SHOWN_PATH_LIMIT);
+        return format!("{shown} does not exist: {file} is a file, not a folder");
     }
     if anything_at(&folder) && !may_execute(&folder) {
         let inside = plain(&SurrogateText::from(folder.to_string_lossy().as_ref()), SHOWN_PATH_LIMIT);
