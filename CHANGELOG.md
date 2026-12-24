@@ -114,6 +114,9 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw fix` names a suspicious finding that only your checkout has, in a file you have not committed or in a
   submodule, and no longer calls the repository or your checkout clean.
+- `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
+  repositories, where it said clean without reading them. A run with no folder named still scans every repository under
+  your home folder.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
