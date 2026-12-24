@@ -3,7 +3,7 @@
 
 use saw_git::naming::is_branch_name;
 use saw_platform::network::github::contents::read_dir_at;
-use saw_platform::network::github::releases::{latest_release, ref_commit_sha};
+use saw_platform::network::github::releases::{latest_release, names_no_commit, ref_commit, ref_commit_sha};
 use saw_platform::network::github::{Fetch, ReadCause};
 use saw_utils::characters::first_characters;
 use saw_utils::data_value::Value;
@@ -28,8 +28,12 @@ pub struct ReleasePin {
 /// Why no release was resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unresolved {
-    /// GitHub did not name the release or its commit.
+    /// GitHub did not name the latest release or its commit.
     NotFound,
+    /// SAW Guard has no release by the name the operator gave.
+    NoSuchRelease(String),
+    /// GitHub gave no commit for the release the operator named, and did not say it has none.
+    NamedUnanswered(String),
     /// GitHub did not list the saw versions the release installs.
     ScannerUnread,
     /// The release named holds no hash lock.
@@ -40,21 +44,36 @@ pub enum Unresolved {
 pub fn resolve_pin(fetch: Fetch<'_>, token: Option<&str>, named: Option<&str>) -> Result<ReleasePin, Unresolved> {
     let (commit, tag) = match named.filter(|named| !named.is_empty()) {
         Some(commit) if classify_pin(commit) == Pin::Sha => (commit.to_string(), None),
-        named => tagged_commit(fetch, token, named).ok_or(Unresolved::NotFound)?,
+        Some(tag) => named_commit(fetch, token, tag)?,
+        None => latest_commit(fetch, token).ok_or(Unresolved::NotFound)?,
     };
     let scanner = locked_scanner(fetch, token, &commit)?.ok_or_else(|| Unresolved::WithoutLock(tag.clone().unwrap_or_else(|| first_characters(&commit, 12).to_string())))?;
     Ok(ReleasePin { commit, tag, scanner })
 }
 
-/// Find the commit of a tag, the latest release's when none is named.
-fn tagged_commit(fetch: Fetch<'_>, token: Option<&str>, named: Option<&str>) -> Option<(String, Option<String>)> {
-    let tag = match named {
-        Some(tag) => tag.to_string(),
-        None => latest_release(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, token)?.get("tag_name").filter(Value::is_truthy)?.display_text(),
-    };
+/// Find the commit of the latest release and its tag.
+fn latest_commit(fetch: Fetch<'_>, token: Option<&str>) -> Option<(String, Option<String>)> {
+    let tag = latest_release(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, token)?.get("tag_name").filter(Value::is_truthy)?.display_text();
     let tag = Some(tag).filter(|tag| is_branch_name(tag))?;
-    let commit = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("refs/tags/{tag}"), token).filter(|commit| commit.len() == COMMIT_LENGTH && classify_pin(commit) == Pin::Sha)?;
+    let commit = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("refs/tags/{tag}"), token).filter(|commit| is_full_commit(commit))?;
     Some((commit, Some(tag)))
+}
+
+/// Find the commit of the release the operator named, or say that SAW Guard has no such release.
+fn named_commit(fetch: Fetch<'_>, token: Option<&str>, tag: &str) -> Result<(String, Option<String>), Unresolved> {
+    if !is_branch_name(tag) {
+        return Err(Unresolved::NoSuchRelease(tag.to_string()));
+    }
+    match ref_commit(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("refs/tags/{tag}"), token) {
+        Ok(Some(commit)) if is_full_commit(&commit) => Ok((commit, Some(tag.to_string()))),
+        Err(failure) if names_no_commit(&failure) => Err(Unresolved::NoSuchRelease(tag.to_string())),
+        _ => Err(Unresolved::NamedUnanswered(tag.to_string())),
+    }
+}
+
+/// Whether a text is a whole commit name.
+fn is_full_commit(commit: &str) -> bool {
+    commit.len() == COMMIT_LENGTH && classify_pin(commit) == Pin::Sha
 }
 
 /// Read the newest saw version a SAW Guard commit holds a hash lock for, none when it holds no lock.

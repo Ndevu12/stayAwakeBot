@@ -24,6 +24,9 @@ const RELEASES: [(&str, &str); 3] = [
     ("/repos/Ndevu12/SAW_GUARD/contents/locks?ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", r#"[{"name": "stayawakebot-0.20.0.txt"}]"#),
 ];
 
+/// What GitHub answers a commit read for a tag it does not have.
+const NO_SUCH_COMMIT: &str = r#"{"message": "No commit found for SHA: refs/tags/v9.9.9", "status": "422"}"#;
+
 /// What a run wrote, whether it was clean, and each token request made for a repository.
 struct Ran {
     out: String,
@@ -36,7 +39,7 @@ fn run(isolated: &Isolated, argv: &[&str], script: &[(&str, &str)], sign_in: Opt
     let argv: Vec<String> = ["guard", "setup"].iter().chain(argv).map(|word| word.to_string()).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
     let transport = |request: &Request| match script.iter().find(|(url, _)| request.url.ends_with(url)) {
-        Some((_, body)) => Ok(Response { status: 200, headers: vec![("X-OAuth-Scopes".into(), "repo, workflow".into())], body: body.as_bytes().to_vec() }),
+        Some((_, body)) => Ok(Response { status: if *body == NO_SUCH_COMMIT { 422 } else { 200 }, headers: vec![("X-OAuth-Scopes".into(), "repo, workflow".into())], body: body.as_bytes().to_vec() }),
         None => Err(NetworkError::Failed { code: Some(6), detail: "unreachable".into() }),
     };
     let signed = move || SignIn { token: sign_in.map(|_| "fake".to_string()), source: sign_in, reported: Vec::new() };
@@ -97,6 +100,18 @@ fn nothing_is_written_without_a_release_that_locks_saw() {
     for (script, said) in [(&[][..], "couldn't resolve the latest SAW Guard release"), (&RELEASES[..2], "couldn't read which saw this SAW Guard release installs"), (&unlocked[..], "SAW Guard v1.4.0 has no hash lock for saw")] {
         let ran = run(&isolated, &[&repo.display().to_string()], script, None, None);
         assert!(!ran.clean && ran.out.starts_with(said) && !repo.join(GATE_FILE).exists(), "{}", ran.out);
+    }
+}
+
+#[test]
+fn a_release_named_with_ref_that_github_lacks_or_does_not_give_is_named_and_nothing_is_written() {
+    let isolated = Isolated::new("guard-setup-no-such-release").unwrap();
+    let repo = repository(&isolated);
+    let missing = [("/repos/Ndevu12/SAW_GUARD/commits/refs/tags/v9.9.9", NO_SUCH_COMMIT)];
+    let lines = [(&missing[..], "SAW Guard has no release v9.9.9. Check the name, or leave --ref out to use the latest.\n"), (&[][..], "couldn't read SAW Guard release v9.9.9 from GitHub. Check your connection, then run this again.\n")];
+    for (script, said) in lines {
+        let ran = run(&isolated, &[&repo.display().to_string(), "--ref", "v9.9.9", "--dry-run"], script, None, None);
+        assert!(!ran.clean && ran.out.starts_with(said) && !ran.out.contains("pass --ref") && !repo.join(GATE_FILE).exists(), "{}", ran.out);
     }
 }
 
