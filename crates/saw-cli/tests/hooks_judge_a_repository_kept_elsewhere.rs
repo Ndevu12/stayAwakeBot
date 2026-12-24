@@ -12,10 +12,16 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::Isolated;
 use support::hooked_repository::{Hooked, allowing_the_sample};
 use support::payload_repository::{NO_COMMIT, commit_the_payload, git, ran, repository_named, saw};
-use support::{Output, real_git};
+use support::{Output, real_git, script};
 
 const WORM: &str = "WORM DETECTED";
 const NOT_FULLY: &str = "was not fully scanned";
+const NOT_KNOWN_CLEAN: &str = "so it is not known to be clean";
+/// Words of a question a scan asks git at its start, and of one it asks once it has read every file.
+const AT_THE_START: &str = "--git-path";
+const AFTER_THE_FILES: &str = "rev-list";
+/// The options of saw's hook in git's settings, and those of its hook in a repository.
+const BOTH_HOOKS: [&str; 2] = ["--from-settings", ""];
 const LEFT_OUT: &str = "so your allowlist and settings are not in use here";
 
 /// A repository to pull from, and git running saw's hooks in every repository of the sandbox.
@@ -44,6 +50,40 @@ impl Home {
         for (key, value) in [("core.hooksPath", folder.to_str().unwrap()), ("user.name", "t"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")] {
             git(&self.sandbox, &self.origin, &["config", "--global", key, value]);
         }
+    }
+
+    /// Have git run saw's hooks after a checkout, one for each of these options, each with a git that never answers
+    /// a question whose words hold `never_answered`.
+    fn run_hooks_out_of_time(&self, hooks: &[&str], never_answered: &str) {
+        let slow = self.sandbox.folder("slow").unwrap();
+        let (scans, git) = (self.scans_begun(), real_git(&self.sandbox));
+        script(&slow.join("git"), &format!(
+            "#!/bin/sh\ncase \" $* \" in *' {never_answered} '*) echo scan >> '{}'; exec sleep 600;; esac\nexec '{}' \"$@\"\n",
+            scans.display(), git.display(),
+        ));
+        let run = |options: &&str| format!(
+            "PATH='{}':\"$PATH\" SAW_HOOK_TIMEOUT=5 '{}' hook run {options} \"$@\"\n",
+            slow.display(), env!("CARGO_BIN_EXE_saw"),
+        );
+        let runs: String = hooks.iter().map(run).collect();
+        script(&self.sandbox.folder("run-hooks").unwrap().join("post-checkout"), &format!("#!/bin/sh\nset -- post-checkout \"$@\"\n{runs}"));
+    }
+
+    /// Name the file that holds a line for each scan a hook began out of time.
+    fn scans_begun(&self) -> PathBuf {
+        self.sandbox.root().join("scans")
+    }
+
+    /// Count the scans the hooks began out of time.
+    fn scans(&self) -> usize {
+        fs::read_to_string(self.scans_begun()).unwrap_or_default().lines().count()
+    }
+
+    /// Commit a second clean file in the origin.
+    fn second_commit(&self) {
+        fs::write(self.origin.join("second.js"), "module.exports = 2;\n").unwrap();
+        git(&self.sandbox, &self.origin, &["add", "-A"]);
+        git(&self.sandbox, &self.origin, &["commit", "-q", "-m", "second"]);
     }
 
     /// Check files out with the real git, which ends the way its hook does.
@@ -225,4 +265,90 @@ fn a_link_the_repository_does_not_track_is_not_judged_with_what_arrives() {
     fs::write(home.origin.join("index.js"), "module.exports = 2;\n").unwrap();
     git(&home.sandbox, &home.origin, &["commit", "-q", "-am", "second"]);
     assert_eq!(home.pull(&tree, &options).said(), "");
+}
+
+fn times(done: &Output, words: &str) -> usize {
+    done.said().matches(words).count()
+}
+
+#[test]
+fn two_hooks_say_once_that_a_checkout_ran_out_of_time_and_scan_the_next_one() {
+    let home = Home::new("hooks-out-of-time-once");
+    home.second_commit();
+    let clone = home.clone();
+    home.run_hooks_out_of_time(&BOTH_HOOKS, AFTER_THE_FILES);
+    for (checkout, commit) in ["main~1", "main", "main~1"].into_iter().enumerate() {
+        let done = home.checked_out(&clone, &["checkout", "-q", "--detach", commit]);
+        assert_eq!((times(&done, NOT_KNOWN_CLEAN), home.scans()), (1, checkout + 1), "{commit}: {}", done.said());
+    }
+}
+
+#[test]
+fn two_hooks_say_once_that_a_checkout_was_not_fully_scanned() {
+    let home = Home::new("hooks-out-of-time-not-fully");
+    home.second_commit();
+    let clone = home.clone();
+    home.run_hooks_out_of_time(&BOTH_HOOKS, AT_THE_START);
+    let done = home.checked_out(&clone, &["checkout", "-q", "--detach", "main~1"]);
+    assert_eq!((times(&done, NOT_FULLY), home.scans()), (1, 1), "{}", done.said());
+}
+
+#[test]
+fn two_hooks_say_once_that_a_named_git_folder_ran_out_of_time() {
+    let home = Home::new("hooks-out-of-time-elsewhere");
+    home.second_commit();
+    let (tree, options) = home.apart("tree");
+    home.run_hooks_out_of_time(&BOTH_HOOKS, AT_THE_START);
+    let done = home.checked_out(&tree, &[&options[0], &options[1], "checkout", "-q", "--detach", "main~1"]);
+    assert_eq!((times(&done, NOT_KNOWN_CLEAN), home.scans()), (1, 1), "{}", done.said());
+}
+
+#[test]
+fn one_hook_alone_says_each_time_that_it_ran_out_of_time() {
+    for (named, hook) in ["settings", "repository"].into_iter().zip(BOTH_HOOKS) {
+        let home = Home::new(&format!("hook-out-of-time-{named}"));
+        home.second_commit();
+        let clone = home.clone();
+        home.run_hooks_out_of_time(&[hook], AFTER_THE_FILES);
+        let program = home.sandbox.folder("own-name").unwrap().join("git-checkout");
+        std::os::unix::fs::symlink(real_git(&home.sandbox), &program).unwrap();
+        let there = format!("'{}' -q --detach main~1", program.display());
+        let there_and_back_again = format!("alias.again=!{there}; SAW_HOOK_DISABLED=1 git checkout -q main; {there}");
+        let done = home.checked_out(&clone, &["-c", &there_and_back_again, "again"]);
+        assert_eq!((times(&done, NOT_KNOWN_CLEAN), home.scans()), (2, 2), "{named}: {}", done.said());
+    }
+}
+
+#[test]
+fn another_event_of_the_same_command_is_scanned_after_one_that_ran_out_of_time() {
+    let home = Home::new("hooks-out-of-time-events");
+    home.second_commit();
+    let clone = home.clone();
+    home.run_hooks_out_of_time(&["", "post-rewrite rebase </dev/null #"], AFTER_THE_FILES);
+    let done = home.checked_out(&clone, &["checkout", "-q", "--detach", "main~1"]);
+    assert_eq!((times(&done, NOT_KNOWN_CLEAN), home.scans()), (2, 2), "{}", done.said());
+}
+
+#[test]
+fn a_worm_found_before_the_time_ran_out_is_reported_once_for_each_checkout() {
+    let home = Home::new("hooks-out-of-time-worm");
+    commit_the_payload(&home.sandbox, &home.origin);
+    let clone = home.clone();
+    home.run_hooks_out_of_time(&BOTH_HOOKS, AFTER_THE_FILES);
+    for checkout in 1..=2 {
+        git(&home.sandbox, &clone, &["checkout", "-q", "--detach", "main~1"]);
+        let done = home.checked_out(&clone, &["checkout", "-q", "main"]);
+        assert_eq!((times(&done, WORM), times(&done, NOT_KNOWN_CLEAN), home.scans()), (1, 0, checkout), "{}", done.said());
+    }
+}
+
+#[test]
+fn both_hooks_scan_when_what_the_first_found_cannot_be_kept() {
+    let home = Home::new("hooks-out-of-time-not-kept");
+    home.second_commit();
+    let clone = home.clone();
+    fs::create_dir_all(home.sandbox.sandbox().stores().hook_checks_made()).unwrap();
+    home.run_hooks_out_of_time(&BOTH_HOOKS, AFTER_THE_FILES);
+    let done = home.checked_out(&clone, &["checkout", "-q", "--detach", "main~1"]);
+    assert_eq!((times(&done, NOT_KNOWN_CLEAN), home.scans()), (2, 2), "{}", done.said());
 }

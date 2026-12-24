@@ -9,7 +9,7 @@ use std::sync::Arc;
 use saw_engine::judge::Judgement;
 use super::arrival::{files_git_wrote, head_holds_what_arrived, is_the_first_checkout, names_no_commit};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
-use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, outcome_already_found, record_outcome, seconds_now};
+use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
@@ -33,6 +33,7 @@ use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
 use super::kept_elsewhere::{ArrivalToJudge, KeptElsewhere, git_folder_named};
+use super::kept_outcome::{already_judged, keep_outcome};
 use super::run_push::{push_checked, lines_git_gave};
 use super::scan_policy::hook_policy;
 use super::telling::Telling;
@@ -127,7 +128,7 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         let commit_and_policy = key.as_ref().map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
         operation_key(&commit_and_policy, event, args, given, command)
     });
-    if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
+    if let Some(outcome) = operation.as_deref().and_then(|operation| already_judged(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
     }
     if let Some(left_out) = &hook_policy.left_out {
@@ -149,7 +150,7 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &named.display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
-        return Ok(2);
+        break 'judged 2;
     };
     if key.is_some() && !from_settings {
         let _ = remember_not_clean(&records, &stores, TreesRecord::ScanCache, &root);
@@ -171,9 +172,7 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     }
     0
     };
-    if let Some(operation) = &operation {
-        record_outcome(&records, &stores, &root, operation, status, now);
-    }
+    keep_outcome(&session, &root, operation.as_deref(), status);
     Ok(status)
 }
 
