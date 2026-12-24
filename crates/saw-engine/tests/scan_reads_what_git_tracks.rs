@@ -11,10 +11,11 @@ mod support {
 }
 
 use std::fs;
+use std::path::PathBuf;
 
 use saw_engine::judge::Judgement;
 use saw_engine::ledger::clean_trees::TreesRecord;
-use saw_engine::planner::PlannedTarget;
+use saw_engine::planner::{PlannedTarget, TargetKind};
 use saw_engine::policy::Switches;
 use saw_model::judgement::{GapKind, Outcome};
 use saw_platform::sandbox::Isolated;
@@ -63,6 +64,20 @@ fn a_payload_a_later_commit_brings_under_dist_is_found_in_the_changes_since() {
     committed(&isolated, &repo, &[("dist/index.js", &loader_line())], "bundle");
     let judged = scanned_with(&isolated, &repo, "{}\n", Switches::default(), Some((&first, &["dist/index.js"])));
     assert_eq!(judged.outcome(), Outcome::Infected);
+}
+
+#[test]
+fn a_file_added_to_a_whole_reading_is_read_in_a_folder_the_config_leaves_out() {
+    let isolated = Isolated::new("added-dist").unwrap();
+    let repo = repository(&isolated);
+    committed(&isolated, &repo, &[("dist/index.js", &loader_line()), ("dist/kept.js", "module.exports = 1;\n")], "bundle");
+    let config = "settings:\n  exclude_dirs: ['.git', 'dist']\n";
+    let added = |files: &[&str]| judged_under(&isolated, config, Switches::default(), &|_| PlannedTarget::whole(repo.clone(), TargetKind::Repository).also_reading(files.iter().map(PathBuf::from).collect()));
+    assert_ne!(added(&[]).outcome(), Outcome::Infected);
+    assert_ne!(added(&["dist/kept.js", "dist", "dist/removed.js"]).outcome(), Outcome::Infected);
+    let judged = added(&["dist/index.js"]);
+    assert_eq!(judged.outcome(), Outcome::Infected);
+    assert_eq!(judged.coverage().left_out, ["dist"], "the rest of the folder stays left out");
 }
 
 #[test]

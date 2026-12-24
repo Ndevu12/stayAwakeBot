@@ -11,7 +11,7 @@ use saw_utils::characters::lowercase_text;
 use super::places::{self, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
 use crate::calls::CONFIG_FILE_LIST;
-use crate::{Git, Pass, Request, records};
+use crate::{Git, GitError, Pass, Request, records};
 use saw_platform::sandbox::paths::real_path;
 
 pub const MAX_INCLUDE_DEPTH: usize = 10;
@@ -35,7 +35,7 @@ pub fn list_config_file(git: &Git, path: &Path) -> Listed {
     let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let mut request = Request::new(None, CONFIG_FILE_LIST.call());
     request.settings_file = Some(&whole);
-    let done = git.run(&request).map_err(|_| "git could not be run".to_string())?;
+    let done = git.run(&request).map_err(|error| why_not_run(&error).to_string())?;
     if !done.succeeded() {
         return Err("git could not read it".into());
     }
@@ -50,6 +50,14 @@ pub fn list_config_file(git: &Git, path: &Path) -> Listed {
             }
         })
         .collect())
+}
+
+/// Say why git listed nothing.
+fn why_not_run(error: &GitError) -> &'static str {
+    match error {
+        GitError::NoGit => "git is not installed",
+        _ => "git could not be run",
+    }
 }
 
 /// Tell whether a key pulls in another configuration file. Takes the key. Returns the answer.

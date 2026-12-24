@@ -33,6 +33,7 @@ pub struct Folder {
     display: SurrogateText,
     within: Option<PathBuf>,
     narrowed: Option<Rc<Names>>,
+    also_read: Rc<BTreeSet<PathBuf>>,
     max_file_bytes: i64,
     coverage: Coverage,
     walked: Rc<OnceCell<Names>>,
@@ -49,6 +50,7 @@ impl Folder {
             display,
             within,
             narrowed: None,
+            also_read: Rc::default(),
             max_file_bytes: options.max_file_bytes,
             coverage: Coverage::by_name(options),
             walked: Rc::default(),
@@ -59,6 +61,11 @@ impl Folder {
     /// Give the folder read by a coverage decision.
     pub fn covered_by(self, coverage: Coverage) -> Folder {
         Folder { coverage, ..self }
+    }
+
+    /// Give the folder read with these files added, in a folder left out by name too.
+    pub fn also_reading(self, files: Vec<PathBuf>) -> Folder {
+        Folder { also_read: Rc::new(files.into_iter().collect()), ..self }
     }
 
     /// Return what a reading of the folder covers.
@@ -144,7 +151,12 @@ impl Folder {
             self.gaps.record_unread(format!("{}: {NOT_LISTED_BY_GIT}", names::exact_name(&folder).with_surrogates_replaced()));
         }
         self.gaps.leave_out(declared.into_inner());
-        Names::of(found.files.into_iter().filter(|file| self.coverage.reads_file(file)).collect())
+        let is_a_file = |path: &Path| self.root.join(path).symlink_metadata().is_ok_and(|found| !found.is_dir());
+        let mut files: Vec<PathBuf> = found.files.into_iter().filter(|file| self.coverage.reads_file(file)).collect();
+        let walked: BTreeSet<&PathBuf> = files.iter().collect();
+        let added: Vec<PathBuf> = self.also_read.iter().filter(|file| !walked.contains(file) && is_a_file(file)).cloned().collect();
+        files.extend(added);
+        Names::of(files)
     }
 
     /// Return the path a file's exact name writes under the root, `.` parts, repeated `/` and a
