@@ -21,7 +21,9 @@ use saw_platform::system_paths::PurePath;
 use saw_utils::csv::CsvError;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::json::reading::JsonError;
-use saw_utils::posix_paths::{PurePosixPath, code_points};
+use saw_utils::posix_paths::PurePosixPath;
+
+use crate::tool_names::is_named;
 
 pub use npm::NpmInstalledTree;
 pub use python::{NameNormalizer, PythonInstalledTree, RecordOpener};
@@ -172,8 +174,7 @@ pub trait InstalledTree {
     /// when this tree has no install folder.
     fn install_folder(&self, path: &SurrogateText) -> SurrogateText {
         let parsed = PurePosixPath::new(&path.code_points());
-        let installed = self.installed_dir().map(code_points);
-        let Some(index) = installed.and_then(|installed| parsed.parts().iter().position(|part| *part == installed)) else {
+        let Some(index) = self.installed_dir().and_then(|installed| parsed.parts().iter().position(|part| names_the_installed_dir(part, installed))) else {
             return SurrogateText::Text(".".to_string());
         };
         text_of_code_points(&parsed.first_parts(index).text())
@@ -192,6 +193,12 @@ pub trait InstalledTree {
     fn source_files<'a>(&'a self, _place: &'a ScanPlace, _package: &InstalledPackage, _truncated: &'a mut bool) -> Box<dyn Iterator<Item = SurrogateText> + 'a> {
         Box::new(std::iter::empty())
     }
+}
+
+/// Tell whether one part of a path, written as code points, is an install folder's name in any letter case.
+fn names_the_installed_dir(part: &[u32], installed: &str) -> bool {
+    let name: Option<String> = part.iter().map(|point| char::from_u32(*point)).collect();
+    name.is_some_and(|name| is_named(&name, installed))
 }
 
 /// List every installed tree, in the order main reads them. Takes the rule that normalises a

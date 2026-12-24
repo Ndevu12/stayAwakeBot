@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
-use saw_detect::dependencies::installed::layout::{in_dependency_cache, installed_trees, linked_outside, outside_package_links, package_dirs};
+use saw_detect::dependencies::installed::layout::{InstalledDirName, in_dependency_cache, installed_trees, linked_outside, outside_package_links, package_dirs};
 use saw_detect::dependencies::installed::{InstalledError, InstalledPackage, InstalledTree, NpmInstalledTree, PythonInstalledTree, RecordOpener, ScanPlace, every_installed_tree};
 use saw_platform::files::{Follow, open_regular, path_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -133,7 +133,7 @@ pub fn installed_answer(request: &Json) -> Json {
 pub fn layout_answer(request: &Json) -> Json {
     let root = PathBuf::from(request["root"].as_str().unwrap_or_default());
     let mut unreadable = Vec::new();
-    let trees = installed_trees(&root, Some(&mut unreadable));
+    let trees = installed_trees(&root, Some(&mut unreadable), InstalledDirName::InAnyCase);
     let each: Vec<Json> = trees
         .iter()
         .map(|tree| {

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::io::{self, Read};
 use std::path::Path;
 
-use saw_detect::dependencies::installed::layout::{in_kept_copies, installed_trees, package_dirs};
+use saw_detect::dependencies::installed::layout::{InstalledDirName, in_kept_copies, installed_trees, package_dirs};
 use saw_detect::dependencies::installed::{InstalledTree, NpmInstalledTree, PythonInstalledTree, ScanPlace, every_installed_tree};
 use saw_platform::sandbox::Isolated;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -122,8 +122,23 @@ fn layouts_are_found_deepest_first_and_kept_copies_are_skipped() {
     isolated.file("app/node_modules/a/package.json", b"{}").expect("top");
     isolated.file("app/web/node_modules/b/package.json", b"{}").expect("nested");
     isolated.file("app/.saw/rollback/node_modules/c/package.json", b"{}").expect("kept");
-    let trees = installed_trees(&isolated.root().join("app"), None);
+    let trees = installed_trees(&isolated.root().join("app"), None, InstalledDirName::AsNpmWritesIt);
     assert_eq!(trees, vec![isolated.root().join("app/web/node_modules"), isolated.root().join("app/node_modules")]);
     assert_eq!(package_dirs(&trees[1], 0), vec![isolated.root().join("app/node_modules/a")]);
     assert!(in_kept_copies(std::path::Path::new("/opt/x/.saw/rollback/y")) && !in_kept_copies(std::path::Path::new("/opt/x/.saw/y")));
+}
+
+#[test]
+fn a_tree_in_other_capitals_is_found_only_when_any_case_is_asked() {
+    let isolated = Isolated::new("installed-capitals").expect("sandbox");
+    isolated.file("app/Node_Modules/a/package.json", b"{}").expect("top");
+    isolated.file("app/Node_Modules/a/NODE_MODULES/b/package.json", b"{}").expect("nested");
+    isolated.file("app/Node_Modules/c/node_modules/d/package.json", b"{}").expect("inside");
+    let app = isolated.root().join("app");
+    let walked = |named| installed_trees(&app, None, named).into_iter().map(|tree| tree.strip_prefix(&app).unwrap().to_path_buf()).collect::<Vec<_>>();
+    assert_eq!(walked(InstalledDirName::AsNpmWritesIt), vec![Path::new("Node_Modules/c/node_modules").to_path_buf()]);
+    assert_eq!(walked(InstalledDirName::InAnyCase), vec![Path::new("Node_Modules").to_path_buf()]);
+    let packages: Vec<_> = package_dirs(&app.join("Node_Modules"), 0).into_iter().map(|package| package.strip_prefix(&app).unwrap().to_path_buf()).collect();
+    let expected: Vec<_> = ["Node_Modules/a", "Node_Modules/a/NODE_MODULES/b", "Node_Modules/c", "Node_Modules/c/node_modules/d"].into_iter().map(|path| Path::new(path).to_path_buf()).collect();
+    assert_eq!(packages, expected);
 }
