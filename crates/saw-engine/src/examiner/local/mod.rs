@@ -16,7 +16,7 @@ use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
-use saw_platform::files::LocalDisk;
+use saw_platform::files::{LocalDisk, StandsIn};
 use saw_git::history::GitHistory;
 use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
@@ -63,6 +63,7 @@ pub struct LocalTarget<'a> {
     deadline: Deadline,
     merge_scope: Option<Vec<String>>,
     history_at: Option<RepositoryAt>,
+    stands_in: Option<StandsIn>,
     held_apart: Vec<HeldApart>,
     held_in_git: OnceCell<Rc<HeldInGit<'a>>>,
     git_before_disk: bool,
@@ -118,6 +119,7 @@ impl<'a> LocalTarget<'a> {
             deadline: Deadline::none(),
             merge_scope: None,
             history_at: None,
+            stands_in: None,
             held_apart: Vec::new(),
             held_in_git: OnceCell::new(),
             git_before_disk: false,
@@ -132,16 +134,15 @@ impl<'a> LocalTarget<'a> {
         let held_in_git = if self.names_one_file { self.held_in_git.clone() } else { OnceCell::new() };
         let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
-            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
+            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of.clone()),
             None => whole,
         }
     }
 
-    /// Give the folder whose git settings and hooks apply: the repository a copy stands for when its
-    /// settings are the repository's, else the folder.
+    /// Give the folder whose git settings and hooks apply: the copy when its settings are its own, else the repository it stands for.
     pub fn git_folder(&self) -> &std::path::Path {
         match &self.history_at {
-            Some(at) if at.settings_of == SettingsOf::TheRepository => at.repository.as_path(),
+            Some(at) if at.settings_of != SettingsOf::TheCopy => at.repository.as_path(),
             _ => self.folder.root(),
         }
     }
@@ -150,7 +151,16 @@ impl<'a> LocalTarget<'a> {
     /// git settings and hooks of the one named.
     pub fn reading_history_of(self, repository: PathBuf, revision: String, settings_of: SettingsOf) -> LocalTarget<'a> {
         let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
-        LocalTarget { history, history_at: Some(RepositoryAt { repository, revision, settings_of }), ..self }
+        let stands_in = match &settings_of {
+            SettingsOf::ACheckout(stands_in) => Some(stands_in.clone()),
+            SettingsOf::TheRepository | SettingsOf::TheCopy => None,
+        };
+        let disk = LocalDisk::new(self.home.clone());
+        let disk = match &stands_in {
+            Some(stands_in) => disk.with_a_copy_in_place(stands_in.clone()),
+            None => disk,
+        };
+        LocalTarget { history, history_at: Some(RepositoryAt { repository, revision, settings_of }), stands_in, disk, ..self }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.

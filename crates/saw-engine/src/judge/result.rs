@@ -25,6 +25,7 @@ impl From<&Judgement> for ScanResult {
             stored_payload: judgement.stored_payload.clone(),
             merges_left_unchecked: judgement.merges_left_unchecked.clone(),
             base: None,
+            branches: judgement.branches.clone(),
             left_out: judgement.coverage.left_out.clone(),
         }
     }

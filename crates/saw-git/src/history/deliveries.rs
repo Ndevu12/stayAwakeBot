@@ -77,6 +77,11 @@ pub fn commit_named(repo: &GitRepo<'_>, revision: &str) -> String {
     repo.trimmed(REV_PARSE_QUIETLY.with(&[&format!("{revision}^{{commit}}")]))
 }
 
+/// Name the tree a commit stores, empty when the repository does not hold it.
+pub fn tree_named(repo: &GitRepo<'_>, commit: &str) -> String {
+    repo.trimmed(REV_PARSE_QUIETLY.with(&[&format!("{commit}^{{tree}}")]))
+}
+
 /// Name the commit a whole ref name or a whole commit id stands for, None when the repository holds none.
 /// No other ref is taken in its place.
 pub fn commit_at(repo: &GitRepo<'_>, name: &str) -> Option<String> {

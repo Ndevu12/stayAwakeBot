@@ -108,6 +108,7 @@ fn verify_options() -> ScanOptions {
         scan_build_outputs: false,
         deep: false,
         history: false,
+        branches: false,
         dependency_advisories: true,
         external_audit: false,
     }

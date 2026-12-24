@@ -50,6 +50,7 @@ pub struct Reading {
     pub commands: Vec<Command>,
     pub includes: Vec<Included>,
     pub hooks: Vec<HookFile>,
+    pub run_from: Vec<PathBuf>,
     pub unexamined: Vec<String>,
 }
 
@@ -102,6 +103,7 @@ impl Reading {
                 .collect(),
             hooks: self.hooks.into_iter().map(|hook| Hook { name: hook.name, path: hook.path, runs: hook.runs }).collect(),
             includes: self.includes.into_iter().map(|include| Include { source: include.source, target: include.target }).collect(),
+            run_from: self.run_from,
             unexamined: self.unexamined,
         }
     }

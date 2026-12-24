@@ -17,6 +17,8 @@ use crate::arguments::Parsed;
 use crate::commands::config_left_out::say_config_left_out;
 
 
+pub(super) const NO_REMOTE_BRANCHES: &str = "error: --branches reads the branches of a repository on this machine. Clone it and scan the clone.";
+pub(super) const NO_BRANCHES_BESIDE_A_BASE: &str = "error: --base says what the files checked out bring, and --branches judges every branch. Give one of them.";
 /// What main refuses a remote run that reads history with.
 pub(super) const NO_REMOTE_BASE: &str = "error: --base compares a repository on this machine. Clone it with its history and scan the clone.";
 pub(super) const NO_REMOTE_HISTORY: &str = "error: --history reads a full local repository; a remote target is fetched shallow, so its history is not there to read. Clone it and scan the clone.";

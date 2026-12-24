@@ -17,7 +17,7 @@ use saw_platform::deadline::finished_before_deadline;
 /// Each git command a matcher's pass did not run, or that did not answer, is recorded unread under
 /// the matcher's name after what the matcher recorded, as main records it.
 pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Signatures) -> Evidence {
-    let MatcherFindings { order, by_matcher, mut out_of_time } = run_matchers(target, matchers, signatures);
+    let MatcherFindings { order, by_matcher, mut out_of_time, .. } = run_matchers(target, matchers, signatures);
     let checkout = if out_of_time { None } else { finished_before_deadline(|| target.checkout_evidence()).unwrap_or_else(|| { out_of_time = true; None }) };
     let gaps = target.folder().gaps();
     Evidence {

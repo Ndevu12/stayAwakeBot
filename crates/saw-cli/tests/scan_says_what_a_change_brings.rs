@@ -195,6 +195,20 @@ fn an_untouched_file_checked_out_with_other_line_endings_and_an_untouched_link_a
 }
 
 #[test]
+fn a_link_is_in_the_base_until_the_change_edits_the_file_it_leads_to() {
+    let sandbox = Isolated::new("base-linked-file").unwrap();
+    let repo = repository(&sandbox);
+    fs::create_dir(repo.join("lib")).unwrap();
+    std::os::unix::fs::symlink("lib/x.js", repo.join("linked.js")).unwrap();
+    commit(&sandbox, &repo, &[("lib/x.js", &loader_line())]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("other.txt", "text\n")]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", true)]));
+    commit(&sandbox, &repo, &[("lib/x.js", &format!("{}\nrequire('./y');\n", loader_line()))]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", false), ("linked.js", false)]));
+}
+
+#[test]
 fn a_package_left_out_of_a_lockfile_by_the_change_is_brought_by_it() {
     let sandbox = Isolated::new("base-ghost").unwrap();
     let repo = repository(&sandbox);

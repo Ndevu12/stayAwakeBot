@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use saw_platform::files::StandsIn;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::policy::JudgedRepository;
@@ -87,12 +88,14 @@ pub struct RepositoryRevision {
 }
 
 /// Whose git settings and hooks a copy is judged with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsOf {
     /// The repository's own, the ones the operator's checkout runs with.
     TheRepository,
     /// The copy's own, the ones a branch carries to wherever it is pushed.
     TheCopy,
+    /// The repository's own as they apply with the copy checked out: a path that leads into the repository leads to the copy's file.
+    ACheckout(StandsIn),
 }
 
 /// The commit a reading of only the later changes starts from, and the merges made after it.
