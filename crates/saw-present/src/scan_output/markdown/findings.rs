@@ -1,10 +1,11 @@
-//! The kept report's sections on what was found: every target's findings, then the advisories.
+//! The kept report's sections on what was found: every target's findings, then the advisories and what the allowlist accepts.
 
 use saw_model::documents::scan::{Finding, ScanDocument, TargetResult};
 use saw_model::signature_words::SignatureWords;
 use saw_ui::icons::META;
 use saw_utils::safe_text::code;
 
+use crate::scan_output::allowlist::{accepted_lines, heading};
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::location::location;
 use crate::scan_output::redaction::fingerprint;
@@ -65,6 +66,18 @@ pub fn advised(ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String>
             out.extend(evidence_line(advisory));
             out.extend(follow_ons(advisory));
         }
+        out.push(String::new());
+    }
+    out
+}
+
+/// Write the findings the allowlist accepts, each target's in turn.
+pub fn accepted(document: &ScanDocument, ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String> {
+    let Some(heading) = heading(document) else { return Vec::new() };
+    let mut out = vec![String::new(), format!("## {heading}"), String::new()];
+    for result in ordered.iter().filter(|result| !result.accepted.is_empty()) {
+        out.push(format!("### {}", code(&result.target, FIELD_LIMIT)));
+        out.extend(accepted_lines(result, words, code).iter().map(|line| format!("- {line}")));
         out.push(String::new());
     }
     out

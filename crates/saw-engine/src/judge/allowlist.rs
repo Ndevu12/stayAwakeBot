@@ -1,17 +1,42 @@
 //! Applies the operator's allowlist: a rule accepts a finding by its signature, and by each path
-//! pattern, commit and evidence the rule gives.
+//! pattern, commit and evidence the rule gives. A `reason` accepts nothing by itself.
 
 use saw_detect::matchers::base::path_matches;
+use saw_model::documents::scan::AllowlistRule;
 use saw_model::finding::Finding;
 use saw_model::object_id::full_object_id;
+use saw_model::scan_report::ScanResult;
 use saw_utils::data_value::Value;
 
-const RULE_KEYS: [&str; 4] = ["signature", "path_glob", "commit", "evidence"];
+const RULE_KEYS: [&str; 5] = ["signature", "path_glob", "commit", "evidence", "reason"];
 
-/// Tell whether an allowlist rule accepts a finding. Takes the finding and the rules. Returns the
-/// answer.
-pub(super) fn allowed(finding: &Finding, allowlist: &[Value]) -> bool {
-    allowlist.iter().any(|rule| accepts(rule, finding))
+/// Find the allowlist rules that accept a finding: the place of each in the list, and the first reason one gives.
+pub(super) fn accepting(finding: &Finding, allowlist: &[Value]) -> (Vec<usize>, Option<String>) {
+    let rules: Vec<(usize, &Value)> = allowlist.iter().enumerate().filter(|(_, rule)| accepts(rule, finding)).collect();
+    let reason = rules.iter().find_map(|(_, rule)| given(rule, "reason"));
+    (rules.into_iter().map(|(place, _)| place).collect(), reason)
+}
+
+/// List the allowlist rules that accepted nothing in any of some results, leaving out each one with an unknown key.
+pub fn unused_rules(allowlist: &[Value], results: &[ScanResult]) -> Vec<AllowlistRule> {
+    let used = |place: usize| results.iter().flat_map(|result| &result.accepted).any(|accepted| accepted.rules.contains(&place));
+    let unused = allowlist.iter().enumerate().filter(|(place, rule)| rule.as_map().is_some() && unknown_keys(rule).is_empty() && !used(*place));
+    unused.map(|(_, rule)| described(rule)).collect()
+}
+
+fn described(rule: &Value) -> AllowlistRule {
+    AllowlistRule {
+        signature: given(rule, "signature").unwrap_or_default(),
+        path_glob: given(rule, "path_glob"),
+        commit: given(rule, "commit"),
+        evidence: given(rule, "evidence"),
+        reason: given(rule, "reason"),
+    }
+}
+
+/// Give the text a rule holds under a key, None for nothing.
+fn given(rule: &Value, key: &str) -> Option<String> {
+    rule.get(key).filter(Value::is_truthy).map(|value| value.display_text())
 }
 
 /// Write one note for each allowlist rule with an unknown key. Takes the rules. Returns the notes.

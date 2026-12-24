@@ -30,23 +30,32 @@ impl<'s> Grades<'s> {
         grades
     }
 
-    /// Grade a finding and add it where it belongs. Takes the finding and the judgement it joins.
-    pub(super) fn route(&self, mut finding: Finding, judgement: &mut Judgement) {
+    /// Grade a finding and add it to the part of a judgement it belongs in.
+    pub(super) fn route(&self, finding: Finding, judgement: &mut Judgement) {
+        let finding = self.graded(finding);
         if finding.advisory_only {
             judgement.advisories.push(finding);
-            return;
-        }
-        let stated = self.stated.get(finding.signature_id.as_str()).copied();
-        if stated == Some(Confidence::Informational) {
-            finding.confidence = Confidence::Informational;
+        } else if self.states_informational(&finding) {
             judgement.informational.push(finding);
-            return;
+        } else {
+            judgement.findings.push(finding);
         }
-        finding.confidence = match self.when_installed.get(finding.signature_id.as_str()) {
-            Some(signature) => grade(signature.stated_at("confidence", &finding.shown_path())),
-            None => stated.unwrap_or(Confidence::Confirmed),
+    }
+
+    /// Give a finding the grade its signature states, an advisory its own.
+    pub(super) fn graded(&self, finding: Finding) -> Finding {
+        if finding.advisory_only {
+            return finding;
+        }
+        let confidence = match self.when_installed.get(finding.signature_id.as_str()) {
+            Some(signature) if !self.states_informational(&finding) => grade(signature.stated_at("confidence", &finding.shown_path())),
+            _ => self.stated.get(finding.signature_id.as_str()).copied().unwrap_or(Confidence::Confirmed),
         };
-        judgement.findings.push(finding);
+        Finding { confidence, ..finding }
+    }
+
+    fn states_informational(&self, finding: &Finding) -> bool {
+        self.stated.get(finding.signature_id.as_str()) == Some(&Confidence::Informational)
     }
 }
 

@@ -1,6 +1,6 @@
 //! The engine's judgement of one subject, made by the judge alone and read by every other part.
 
-use saw_model::documents::scan::Verdict;
+use saw_model::documents::scan::{AcceptedFinding, Verdict};
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::{Coverage, Outcome, Source};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -13,6 +13,7 @@ pub struct Judgement {
     pub(super) findings: Vec<Finding>,
     pub(super) advisories: Vec<Finding>,
     pub(super) informational: Vec<Finding>,
+    pub(super) accepted: Vec<AcceptedFinding>,
     pub(super) notes: Vec<SurrogateText>,
     pub(super) stored_payload: Option<String>,
     pub(super) coverage: Coverage,
@@ -32,6 +33,7 @@ impl Judgement {
             findings: Vec::new(),
             advisories: Vec::new(),
             informational: Vec::new(),
+            accepted: Vec::new(),
             notes: Vec::new(),
             stored_payload: None,
             coverage: Coverage::default(),
@@ -70,6 +72,11 @@ impl Judgement {
     /// Return the informational findings.
     pub fn informational(&self) -> &[Finding] {
         &self.informational
+    }
+
+    /// Return the findings the operator's allowlist accepts, most severe first.
+    pub fn accepted(&self) -> &[AcceptedFinding] {
+        &self.accepted
     }
 
     /// Return the notes on the subject.
