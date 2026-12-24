@@ -6,20 +6,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use saw_git::working_tree::holds_its_commit;
-use saw_git::{Folders, Git};
+use saw_git::Git;
 use saw_platform::sandbox::Isolated;
 
 mod support;
+#[path = "support/ordinary_paths.rs"]
+mod ordinary_paths;
 
-/// Write a path in the form git for Windows takes: `C:\x` for `\\?\C:\x`.
-fn as_git_takes(path: &Path) -> PathBuf {
-    path.to_string_lossy().strip_prefix(r"\\?\").map_or_else(|| path.to_path_buf(), PathBuf::from)
-}
-
-/// Make a folder in the sandbox and give its path in the form git takes.
-fn folder_in(isolated: &Isolated, relative: &str) -> PathBuf {
-    as_git_takes(&isolated.folder(relative).unwrap())
-}
+use ordinary_paths::{folder_in, git_in};
 
 /// A clone whose index is no newer than any of its files.
 struct Clone {
@@ -31,9 +25,7 @@ struct Clone {
 impl Clone {
     fn of(name: &str, files: &[(&str, &[u8])], settings: &[(&str, &str)]) -> Clone {
         let isolated = Isolated::new(name).unwrap();
-        let folders = Folders { empty_hooks: folder_in(&isolated, "hooks"), neutral: folder_in(&isolated, "neutral/dir") };
-        let variables = isolated.sandbox().env().os_variables().iter().map(|(name, value)| (name.clone(), as_git_takes(Path::new(value)).into_os_string()));
-        let git = Git::new(folders, variables.collect());
+        let git = git_in(&isolated);
         let origin = folder_in(&isolated, "origin");
         let clone = Clone { repo: folder_in(&isolated, "clones").join("repo"), isolated, git };
         clone.git_in(&origin, &["init", "-q", "-b", "main"]);
