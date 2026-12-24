@@ -47,7 +47,7 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     let working_folder = std::env::current_dir()?;
     let args = &words_git_gave(parsed);
     let page = Page { colour: needs.colour, width: columns(needs.environment) };
-    let HookPolicy { policy, missing_config } = hook_policy(parsed, needs.environment, &working_folder, err)?;
+    let HookPolicy { policy, left_out } = hook_policy(parsed, needs.environment, &working_folder, err)?;
     let Some(policy) = policy else {
         write!(err, "{}", not_checked(&page, args.first().map_or("", String::as_str), ""))?;
         return Ok(2);
@@ -71,8 +71,8 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     if let Some(outcome) = once.and_then(|(root, operation)| outcome_already_found(&records, &stores, root, operation, now)) {
         return Ok(outcome);
     }
-    if let Some(config) = &missing_config {
-        write!(err, "{}", unnamed_report(needs).config_not_found(config))?;
+    if let Some(left_out) = &left_out {
+        write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
     let checking = Checking { session: &session, policy: &policy, stores: &stores, records: &records, fingerprint: fingerprint.as_ref(), deadline };
     let status = checking.checked(&working_folder, args, refs_text, &page, err)?;

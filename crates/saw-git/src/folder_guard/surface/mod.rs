@@ -162,7 +162,7 @@ fn absolute(path: &Path) -> PathBuf {
 }
 
 /// Find the git directory of a working tree, a `.git` file read the way git reads it.
-fn git_dir_of(tree: &Path) -> Option<PathBuf> {
+pub(crate) fn git_dir_of(tree: &Path) -> Option<PathBuf> {
     let dot_git = tree.join(".git");
     if dot_git.is_dir() {
         return Some(dot_git);

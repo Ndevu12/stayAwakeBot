@@ -103,6 +103,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it, and
+  say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
+  a repository. A config kept outside, or in a repository of its own, applies everywhere else as before.
 - On the Rust build, the hooks scan with saw's own settings when the config you named at `saw hook install` is gone, and
   tell you so. With a config that cannot be read, they say the repository or the push is not known to be clean.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the

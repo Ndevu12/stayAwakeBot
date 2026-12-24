@@ -13,6 +13,7 @@ mod fingerprint;
 mod github_accounts;
 mod options;
 mod policy_bytes;
+mod recorded_config;
 mod settings;
 mod words;
 
@@ -30,6 +31,7 @@ pub use fingerprint::PolicyFingerprint;
 pub use github_accounts::GithubAccounts;
 pub use options::{ScanOptions, Switches};
 pub use policy_bytes::PolicyBytes;
+pub use recorded_config::{ResolvedForFolders, resolve_for_folders};
 pub use words::signature_words;
 
 use policy_bytes::SignatureBytes;
@@ -90,6 +92,11 @@ impl Policy {
     /// Return whether the config makes a run stop when the advisory database cannot be used.
     pub fn requires_advisory_db(&self) -> bool {
         self.requires_advisory_db
+    }
+
+    /// Return the path of the signatures file the config names.
+    pub fn signatures_file(&self) -> Option<&Path> {
+        self.bytes.signatures.as_ref().map(|file| file.path.as_path())
     }
 
     /// Return the signatures.

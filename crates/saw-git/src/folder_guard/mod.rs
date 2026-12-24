@@ -25,6 +25,7 @@ pub use overrides::{turns_local_transport_off, with_local_transport_off};
 pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use pin::{Held, Judged, Judgement, Pin, Place};
 pub use starts_no_program::{starts_no_program, starts_no_program_in};
+pub(crate) use surface::git_dir_of;
 
 /// Tell whether a folder lies inside a git repository: it or a folder above it, every link
 /// followed, holds a `.git` or git could take it for a git directory.

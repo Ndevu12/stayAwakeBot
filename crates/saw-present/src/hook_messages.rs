@@ -68,6 +68,12 @@ impl HookReport<'_> {
         format!("{}\n   {} {}\n", self.at("warn", &said), self.at("dim", "Name it again:"), self.command("saw hook install -c <your config>"))
     }
 
+    /// Give the lines saying the config the hooks scan with lies inside the repository judged, and how to name another.
+    pub fn config_inside_the_repository(&self, config: &str) -> String {
+        let said = format!("\u{26a0}  {BRAND}: the config your hooks scan with is inside this repository ({config}), so your allowlist and settings are not in use here.");
+        format!("{}\n   {} {}\n", self.at("warn", &said), self.at("dim", "Name a copy kept outside it:"), self.command("saw hook install -c <your config>"))
+    }
+
     /// Give the line naming the hooks brought up to date in the repository a hook runs in.
     pub fn brought_up_to_date(&self, hooks: &[String]) -> String {
         format!("{}\n", self.at("dim", &format!("{BRAND}: brought this repository's hooks up to date ({})", hooks.join(", "))))

@@ -9,6 +9,7 @@ use saw_domains::hook_posture::{not_reached_problems, posture, why_saws_hooks_ma
 use saw_engine::planner::no_repository_in;
 use saw_engine::policy::{resolve, Policy, PolicyRequest, Switches};
 use saw_git::hook_settings::git_runs_settings_hooks;
+use saw_git::holds_a_file::repository_around;
 use saw_platform::files::{path_of_text, path_text};
 use saw_platform::sandbox::paths::tidy;
 use saw_ui::paint::paint;
@@ -80,6 +81,10 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     }
     if let Some(config) = &config {
         writeln!(report, "  scanning with your config: {}", plain(&path_text(config), 4096))?;
+        if let Some(repository) = config.parent().and_then(repository_around) {
+            let said = format!("  ⚠ that config is inside the repository {}, so it is not in use there. Name a copy kept outside it: saw hook install -c <your config>", plain(&path_text(&repository), 4096));
+            writeln!(report, "{}", painted(&said, WARN))?;
+        }
     }
     for line in missing.iter().chain(unnamed.iter()) {
         writeln!(report, "{}", painted(&format!("  {line}"), WARN))?;
