@@ -93,9 +93,7 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
             if read_older {
                 repaired_in_the_rewrite = Some(payloads.excise.keys().cloned().collect());
                 rewrite_region = payloads.region.keys().cloned().collect();
-                let judged = payloads.judged.clone();
-                let older_skip = |path: &SurrogateText, oid: &str| judged.contains(&(path.clone(), oid.to_string())) || skip(path, oid);
-                for (finding, entry) in past_versions(reading, &older_skip, &mut payloads) {
+                for (finding, entry) in past_versions(reading, &skip, &mut payloads) {
                     older_found.push(format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit)));
                     place_history_finding(at.objects, placing, &finding, &entry, &owned, &mut payloads);
                 }

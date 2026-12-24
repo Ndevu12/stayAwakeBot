@@ -100,11 +100,7 @@ impl StructuralMatcher {
         if !is_named(base, "settings.json") {
             return Ok(found);
         }
-        let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS) else { return Ok(found) };
-        let allows = value == Value::Bool(true) || value.to_surrogate_text().is_some_and(|value| !value.view().is("off"));
-        if !allows {
-            return Ok(found);
-        }
+        let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS).filter(switches_tasks_on) else { return Ok(found) };
         let armed = hides_panels_or_holds_tasks(data) || self.launcher_beside(target, path, by_kind)?;
         let kind = if armed { "vscode-allow-automatic-tasks" } else { "vscode-allow-automatic-tasks-alone" };
         if let Some(signature) = by_kind.get(kind) {
@@ -113,6 +109,15 @@ impl StructuralMatcher {
         }
         Ok(found)
     }
+}
+
+/// Tell whether editor settings let tasks run when the folder opens.
+pub fn lets_tasks_run(settings: &Value) -> bool {
+    settings.get(ALLOW_AUTOMATIC_TASKS).as_ref().is_some_and(switches_tasks_on)
+}
+
+fn switches_tasks_on(value: &Value) -> bool {
+    *value == Value::Bool(true) || value.to_surrogate_text().is_some_and(|value| !value.view().is("off"))
 }
 
 /// List the tasks files beside a settings file: the one of the editor's name, and each listed file
