@@ -115,6 +115,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
+- `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
+  repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
+  the tool that opens them. `saw fix` acts on the name the repository has.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
@@ -134,6 +137,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
+  in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
+  the whole repository.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.

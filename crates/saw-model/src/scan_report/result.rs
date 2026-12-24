@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::documents::scan::{AcceptedFinding, Confidence, Finding, TargetResult, Verdict};
+use crate::documents::scan::{AcceptedFinding, ComparedBase, Confidence, Finding, TargetResult, Verdict};
 
 /// Everything a scan found in one target, as main's `ScanResult` holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,6 +29,8 @@ pub struct ScanResult {
     pub stored_payload: Option<String>,
     #[serde(default)]
     pub merges_left_unchecked: Option<String>,
+    #[serde(default)]
+    pub base: Option<ComparedBase>,
     /// The names of the folders the operator's `exclude_dirs` kept out of the scan, never written out.
     #[serde(skip)]
     pub left_out: Vec<String>,
@@ -112,6 +114,7 @@ impl ScanResult {
             notes: self.notes.clone(),
             informational: undated(&self.informational),
             stored_payload: self.stored_payload.clone().filter(|stored| !stored.is_empty()),
+            base: self.base.clone(),
         }
     }
 }

@@ -7,6 +7,7 @@ use saw_utils::jsonc::{line_of_entry, load_jsonc, object_spans};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::{Signature, severity_of};
+use crate::tool_names::file_is_named;
 
 /// The scripts npm runs when a package is installed, in the order it runs them.
 pub const NPM_LIFECYCLE_KEYS: [&str; 10] =
@@ -65,7 +66,7 @@ impl Matcher for NpmManifestMatcher {
         }
         let mut findings = Vec::new();
         for path in target.files() {
-            if path.shown().rsplit('/').next() != Some("package.json") {
+            if !file_is_named(path.shown(), "package.json") {
                 continue;
             }
             let text = target.read_text(&path).unwrap_or_default();

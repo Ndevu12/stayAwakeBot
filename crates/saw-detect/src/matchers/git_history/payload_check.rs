@@ -14,6 +14,7 @@ use crate::matchers::content::{Corroborators, matching_signatures};
 use saw_platform::deadline::Deadline;
 use crate::matchers::npm_manifest::lifecycle_scripts;
 use crate::signatures::Signature;
+use crate::tool_names::file_is_named;
 
 /// The signatures a version of a file is held to for a known payload: the confirmed content signatures, the install-script signatures graded confirmed, and the folders a scan leaves out.
 pub struct PayloadSignatures<'a> {
@@ -43,7 +44,7 @@ fn confirmed(value: Option<&Value>) -> bool {
 
 /// Tell whether a path names a `package.json`. Takes the path. Returns the answer.
 fn a_manifest(path: &str) -> bool {
-    path.rsplit('/').next() == Some("package.json")
+    file_is_named(path, "package.json")
 }
 
 /// Run a pattern over a command. Takes the pattern and the command. Returns the matched text, or
