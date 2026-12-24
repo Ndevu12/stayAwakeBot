@@ -11,6 +11,16 @@ use saw_platform::sandbox::Isolated;
 
 mod support;
 
+/// Write a path in the form git for Windows takes: `C:\x` for `\\?\C:\x`.
+fn as_git_takes(path: &Path) -> PathBuf {
+    path.to_string_lossy().strip_prefix(r"\\?\").map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
+/// Make a folder in the sandbox and give its path in the form git takes.
+fn folder_in(isolated: &Isolated, relative: &str) -> PathBuf {
+    as_git_takes(&isolated.folder(relative).unwrap())
+}
+
 /// A clone whose index is no newer than any of its files.
 struct Clone {
     isolated: Isolated,
@@ -21,10 +31,11 @@ struct Clone {
 impl Clone {
     fn of(name: &str, files: &[(&str, &[u8])], settings: &[(&str, &str)]) -> Clone {
         let isolated = Isolated::new(name).unwrap();
-        let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
-        let origin = isolated.folder("origin").unwrap();
-        let clone = Clone { repo: isolated.folder("clones").unwrap().join("repo"), isolated, git };
+        let folders = Folders { empty_hooks: folder_in(&isolated, "hooks"), neutral: folder_in(&isolated, "neutral/dir") };
+        let variables = isolated.sandbox().env().os_variables().iter().map(|(name, value)| (name.clone(), as_git_takes(Path::new(value)).into_os_string()));
+        let git = Git::new(folders, variables.collect());
+        let origin = folder_in(&isolated, "origin");
+        let clone = Clone { repo: folder_in(&isolated, "clones").join("repo"), isolated, git };
         clone.git_in(&origin, &["init", "-q", "-b", "main"]);
         clone.git_in(&origin, &["config", "core.autocrlf", "false"]);
         for (path, content) in files {
@@ -51,6 +62,7 @@ impl Clone {
         index.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1)).unwrap();
     }
 
+    #[cfg(unix)]
     fn index_newer_than_the_files(&self) {
         let index = fs::File::options().write(true).open(self.repo.join(".git/index")).unwrap();
         index.set_modified(SystemTime::now() + Duration::from_secs(60)).unwrap();
@@ -148,7 +160,8 @@ fn a_file_git_no_longer_converts_is_modified_once_its_details_change() {
 #[test]
 fn an_attributes_file_is_read_under_the_very_name_the_settings_give() {
     let clone = Clone::of("holds-odd-name", &[("a.txt", b"one\ntwo\n")], &[("core.autocrlf", "true")]);
-    let named = clone.isolated.folder("settings").unwrap().join("attributes ");
+    let odd_name = if cfg!(windows) { " attributes" } else { "attributes " };
+    let named = folder_in(&clone.isolated, "settings").join(odd_name);
     fs::write(&named, "*.txt -text\n").unwrap();
     clone.git_in(&clone.repo, &["config", "core.attributesFile", &named.to_string_lossy()]);
     clone.git_in(&clone.repo, &["read-tree", "HEAD"]);
@@ -176,7 +189,7 @@ fn a_commit_naming_one_file_twice_is_not_held() {
         tree.extend(b"100644 a.js\0");
         tree.extend((0..blob.len()).step_by(2).map(|at| u8::from_str_radix(&blob[at..at + 2], 16).unwrap()));
     }
-    let raw = clone.isolated.folder("raw").unwrap().join("tree");
+    let raw = folder_in(&clone.isolated, "raw").join("tree");
     fs::write(&raw, tree).unwrap();
     let tree = clone.git_in(&clone.repo, &["hash-object", "-t", "tree", "--literally", "-w", &raw.to_string_lossy()]);
     let commit = clone.git_in(&clone.repo, &["commit-tree", "-m", "twice", &tree]);
@@ -197,7 +210,7 @@ fn the_index_is_left_as_it_was() {
 fn a_submodule_place_holds_an_empty_folder_until_it_is_checked_out() {
     let clone = Clone::of("holds-submodule", &FILES, &[]);
     let commit = clone.git_in(&clone.repo, &["rev-parse", "HEAD"]);
-    let origin = clone.isolated.folder("origin").unwrap();
+    let origin = folder_in(&clone.isolated, "origin");
     clone.git_in(&origin, &["update-index", "--add", "--cacheinfo", &format!("160000,{commit},sub")]);
     clone.git_in(&origin, &["commit", "-q", "-m", "a submodule"]);
     clone.git_in(&clone.repo, &["pull", "-q", "--ff-only"]);
@@ -215,7 +228,7 @@ fn a_submodule_place_holds_an_empty_folder_until_it_is_checked_out() {
 #[test]
 fn no_program_the_repository_or_the_operator_names_starts() {
     let clone = Clone::of("holds-starts-nothing", &[(".gitattributes", b"*.txt filter=mine\n*.md filter=theirs diff=mine\n"), ("a.txt", b"one\n"), ("b.md", b"one\n")], &[]);
-    let started = clone.isolated.folder("started").unwrap().join("program");
+    let started = folder_in(&clone.isolated, "started").join("program");
     let command = format!("touch '{}' && cat", started.to_string_lossy().replace('\\', "/"));
     for key in ["filter.mine.clean", "filter.mine.process", "core.fsmonitor", "diff.mine.textconv", "diff.external"] {
         clone.git_in(&clone.repo, &["config", key, &command]);
@@ -238,7 +251,7 @@ fn no_program_the_repository_or_the_operator_names_starts() {
 fn a_link_and_an_executable_file_are_compared_as_git_records_them() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let clone = Clone::of("holds-links", &FILES, &[]);
-    let origin = clone.isolated.folder("origin").unwrap();
+    let origin = folder_in(&clone.isolated, "origin");
     symlink("a.js", origin.join("link")).unwrap();
     clone.git_in(&origin, &["add", "link"]);
     clone.git_in(&origin, &["commit", "-q", "-m", "a link"]);
@@ -266,7 +279,7 @@ fn a_link_and_an_executable_file_are_compared_as_git_records_them() {
 #[test]
 fn a_file_reached_through_a_link_is_not_the_committed_one() {
     let clone = Clone::of("holds-through-a-link", &FILES, &[]);
-    let elsewhere = clone.isolated.folder("elsewhere").unwrap().join("lib");
+    let elsewhere = folder_in(&clone.isolated, "elsewhere").join("lib");
     fs::rename(clone.repo.join("lib"), &elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, clone.repo.join("lib")).unwrap();
     assert_eq!(clone.holds(), Some(false));
