@@ -10,7 +10,7 @@ use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolved, Resolver};
+use super::{Declared, ResolveError, Resolved, Resolver};
 
 static REQUIRED_MODULE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^(?P<module>[^\s]+)\s+(?P<version>v[^\s/]+)"));
 
@@ -28,6 +28,14 @@ impl Resolver for GoResolver {
 
     fn manifests(&self) -> &'static [&'static str] {
         &["go.mod"]
+    }
+
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        base == "go.sum"
+    }
+
+    fn declared(&self, _base: &str, _text: &str) -> Result<Declared, LockfileError> {
+        Ok(Declared::packages(Vec::new()))
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {

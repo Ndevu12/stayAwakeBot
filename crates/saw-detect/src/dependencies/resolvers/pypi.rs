@@ -1,5 +1,7 @@
 //! Reads the Python packages a project's requirements files and lockfiles pin.
 
+mod pyproject;
+
 use std::sync::LazyLock;
 
 use saw_utils::characters::is_space;
@@ -14,9 +16,10 @@ use crate::matchers::Target;
 use super::lockfiles::toml_packages;
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, text_of};
 use crate::dependencies::text::{from_points, is_filled, lowered, stripped, trimmed};
-use super::{ResolveError, Resolved, Resolver};
+use super::{Declared, ResolveError, Resolved, Resolver};
 
 const TOML_LOCKS: [&str; 2] = ["poetry.lock", "uv.lock"];
+const CONTINUED_ON_THE_NEXT_LINE: char = '\\';
 const NAME_SEPARATORS: [char; 3] = ['-', '_', '.'];
 
 static OPTION_AFTER_SPACE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"\s+--"));
@@ -37,12 +40,33 @@ impl Resolver for PyPiResolver {
     }
 
     fn manifests(&self) -> &'static [&'static str] {
-        &["pyproject.toml", "setup.py", "setup.cfg"]
+        &["pyproject.toml", "setup.py", "setup.cfg", "requirements*.txt"]
+    }
+
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        TOML_LOCKS.contains(&base) || base == "Pipfile.lock"
+    }
+
+    fn gives_versions_below(&self, folder: &str, base: &str) -> bool {
+        is_requirements_file(base) || self.is_lockfile(folder, base)
+    }
+
+    fn declared(&self, base: &str, text: &str) -> Result<Declared, LockfileError> {
+        let without_version = match base {
+            "pyproject.toml" => pyproject::declared_packages(text),
+            _ if is_requirements_file(base) => Some(requirements(text)?.without_version),
+            _ => None,
+        };
+        Ok(Declared { own_name: None, without_version: without_version.map(|names| names.iter().map(normalized_pypi_name).collect()) })
+    }
+
+    fn how_to_give_versions(&self, base: &str) -> &'static str {
+        if is_requirements_file(base) { "Pin each one with ==" } else { "Commit a lockfile" }
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         let mut found = read_each(target, self.ecosystem(), &|_, base| {
-            if base.starts_with("requirements") && base.ends_with(".txt") {
+            if is_requirements_file(base) {
                 Some(requirements_pins as LockfileReader)
             } else if TOML_LOCKS.contains(&base) {
                 Some(toml_packages as LockfileReader)
@@ -72,13 +96,28 @@ pub fn normalized_pypi_name(name: &SurrogateText) -> SurrogateText {
     lowered(&from_points(&joined))
 }
 
+fn is_requirements_file(base: &str) -> bool {
+    base.starts_with("requirements") && base.ends_with(".txt")
+}
+
+/// The packages a requirements file names.
+#[derive(Default)]
+struct Requirements {
+    pinned: Vec<Pinned>,
+    without_version: Vec<SurrogateText>,
+}
+
 /// Read each exact `name==version` pin of a requirements file, markers, comments and options cut.
-/// Takes its text. Returns the pins, or why a search stopped.
 fn requirements_pins(text: &str) -> Result<Vec<Pinned>, LockfileError> {
+    Ok(requirements(text)?.pinned)
+}
+
+/// Read the packages of a requirements file, those pinned with `==` and those not.
+fn requirements(text: &str) -> Result<Requirements, LockfileError> {
     let option = OPTION_AFTER_SPACE.as_ref().map_err(Clone::clone)?;
     let equals = SPACED_EQUALS.as_ref().map_err(Clone::clone)?;
     let exact = EXACT_PIN.as_ref().map_err(Clone::clone)?;
-    let mut pinned = Vec::new();
+    let mut found = Requirements::default();
     for raw in split_lines(text) {
         let line = raw.trim_matches(is_space);
         if line.is_empty() || line.starts_with(['#', '-']) {
@@ -86,12 +125,25 @@ fn requirements_pins(text: &str) -> Result<Vec<Pinned>, LockfileError> {
         }
         let line = line.split(';').next().unwrap_or_default().split('#').next().unwrap_or_default();
         let line = option.search(line)?.map_or(line, |found| &line[..found.start()]);
+        let line = line.trim_end_matches(is_space).trim_end_matches(CONTINUED_ON_THE_NEXT_LINE);
         let line = equals.replace_all(line, &mut |_| "==".to_string())?;
-        if let Some(found) = exact.match_at(line.trim_matches(is_space), 0)? {
-            pinned.push((SurrogateText::Text(found.group(1).unwrap_or_default().to_string()), SurrogateText::Text(found.group(2).unwrap_or_default().to_string())));
+        let line = line.trim_matches(is_space);
+        if let Some(pin) = exact.match_at(line, 0)? {
+            found.pinned.push((SurrogateText::Text(pin.group(1).unwrap_or_default().to_string()), SurrogateText::Text(pin.group(2).unwrap_or_default().to_string())));
+        } else {
+            found.without_version.extend(required_name(line).map(SurrogateText::from));
         }
     }
-    Ok(pinned)
+    Ok(found)
+}
+
+/// Name the package a requirement such as `django[bcrypt] >= 2.0` asks for, None for a path or an address.
+fn required_name(requirement: &str) -> Option<&str> {
+    let requirement = requirement.trim_matches(is_space);
+    let end = requirement.find(|ch: char| !ch.is_ascii_alphanumeric() && !NAME_SEPARATORS.contains(&ch)).unwrap_or(requirement.len());
+    let (name, rest) = requirement.split_at(end);
+    let ends_there = rest.is_empty() || rest.starts_with(['[', '<', '>', '=', '!', '~', ';', ',', '(', '@']) || rest.starts_with(is_space);
+    (name.starts_with(|ch: char| ch.is_ascii_alphanumeric()) && ends_there).then_some(name)
 }
 
 /// Read the version each default and development package of a `Pipfile.lock` pins, its leading
