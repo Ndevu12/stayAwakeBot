@@ -157,6 +157,14 @@ pub fn remember_clean(records: &Records, stores: &Stores, which: TreesRecord, ro
     Remembered { problem, written }
 }
 
+/// Record a clean reading of every file a working tree tracks, each named, under the key's policy.
+pub fn remember_tracked_files_clean(records: &Records, stores: &Stores, root: &Path, key: &CleanKey, judgement: &Judgement) -> Remembered {
+    if judgement.outcome() != Outcome::Clean || !judgement.coverage().is_complete() {
+        return Remembered { problem: None, written: Ok(false) };
+    }
+    remember(records, stores, TreesRecord::SettingsScans, root, Value::Text(key.as_text().to_string()))
+}
+
 /// Name the commit saw remembers a repository clean at under a policy, reading the hooks' scan
 /// cache and then the settings scans afresh, None when neither holds it clean under that policy.
 pub fn recorded_clean_commit(records: &Records, stores: &Stores, root: &Path, policy: &PolicyFingerprint) -> Option<String> {

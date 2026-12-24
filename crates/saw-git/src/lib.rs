@@ -149,6 +149,8 @@ pub struct Request<'a> {
     pub settings_file: Option<&'a Path>,
     /// The folder `--git-dir` names, byte for byte, given whole inside a repository.
     pub git_dir: Option<&'a Path>,
+    /// Whether the folder git runs in is the working tree, whatever tree the settings of the named git folder name.
+    pub in_its_working_tree: bool,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     /// Who a call that makes a commit names in it, empty when git decides.
@@ -169,7 +171,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, identity: Vec::new(), operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, in_its_working_tree: false, env: None, identity: Vec::new(), operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -274,6 +276,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         let mut option = OsString::from("--git-dir=");
         option.push(folder.as_os_str());
         leading_args.push(option);
+        leading_args.extend(request.in_its_working_tree.then(|| OsString::from("--work-tree=.")));
     }
     let Arguments { globals: mut args, subcommand, mut words } = arguments;
     if matches!(context, Context::Untrusted | Context::SawOwned) && DIFF_SUBCOMMANDS.contains(&subcommand.as_str()) {
