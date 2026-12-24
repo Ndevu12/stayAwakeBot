@@ -122,6 +122,9 @@ pub struct Finding {
     /// The text a matcher matched, kept to date the finding and never written out.
     #[serde(skip)]
     pub matched_text: Option<String>,
+    /// The files other than its own whose last change dates the finding, never written out.
+    #[serde(skip)]
+    pub dated_with: Vec<SurrogateText>,
     /// Whether the text that gave the finding is in git alone, another file having its place on disk.
     #[serde(skip)]
     pub only_in_git: bool,

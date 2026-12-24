@@ -86,6 +86,7 @@ fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &FilePath, j
                     finding.evidence = Some(evidence.finish());
                     finding.vector = Some(judging.signature.category());
                     finding.also_reads = vec![tasks_path.exact().clone()];
+                    finding.dated_with = vec![tasks_path.exact().clone()];
                     found.push(MatchedFinding { finding, matched_text: None });
                 }
                 if hops < MOST_HOPS {

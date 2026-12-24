@@ -270,6 +270,7 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         pre_existing: None,
         matched_text: None,
         test: signature.is_a_test(),
+        dated_with: Vec::new(),
         only_in_git: false,
     }
 }

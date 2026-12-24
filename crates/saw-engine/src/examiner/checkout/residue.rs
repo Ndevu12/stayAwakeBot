@@ -64,6 +64,7 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         pre_existing: None,
         matched_text: None,
         test: false,
+        dated_with: Vec::new(),
         only_in_git: false,
     })
 }

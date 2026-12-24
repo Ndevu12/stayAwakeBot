@@ -22,6 +22,7 @@ fn finding(path: &str, remediation: Remediation, description: &str) -> Finding {
         dependency_state: None, fix_command: None, package: None, package_name: None, reference: None, also_reads: Vec::new(), went_in: None,
         pre_existing: None, matched_text: None,
         test: false,
+        dated_with: Vec::new(),
         only_in_git: false,
     }
 }
