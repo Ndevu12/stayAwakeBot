@@ -3,36 +3,19 @@
 #[allow(dead_code)]
 mod support {
     pub mod judged_scans;
+    pub mod names_sharing_a_place;
     pub mod real_repositories;
 }
 
 use std::fs;
-use std::path::Path;
 
-use saw_engine::judge::Judgement;
 use saw_engine::planner::{HeldApart, PlannedTarget};
 use saw_engine::policy::Switches;
 use saw_model::judgement::Outcome;
 use saw_platform::sandbox::Isolated;
 use support::judged_scans::{judged_under, loader_line, repository, scanned, scanned_with};
+use support::names_sharing_a_place::{paths_found, stored_and_checked_out, takes_two_names_for_one};
 use support::real_repositories::{as_typed, git, stored};
-
-/// Commit files under names a disk may hold as one, then check the commit out over the folder.
-fn stored_and_checked_out(isolated: &Isolated, repo: &Path, files: &[(&str, &str)]) {
-    for (name, text) in files {
-        let object = stored(isolated, repo, text);
-        git(isolated, repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{object},{name}")]);
-    }
-    git(isolated, repo, &["commit", "-q", "-m", "stored"]);
-    git(isolated, repo, &["reset", "-q", "--hard"]);
-}
-
-fn paths_found(judged: &Judgement) -> Vec<String> {
-    let mut paths: Vec<String> = judged.findings().iter().map(|finding| finding.path.with_surrogates_replaced()).collect();
-    paths.sort();
-    paths.dedup();
-    paths
-}
 
 #[test]
 fn a_payload_is_found_under_its_own_name_where_the_disk_shows_another_file_there() {
@@ -53,11 +36,6 @@ fn a_payload_is_found_under_its_own_name_where_the_disk_shows_another_file_there
             }
         }
     }
-}
-
-/// Tell whether the folder a repository is in takes two names that differ in letter case for one.
-fn takes_two_names_for_one(repo: &Path) -> bool {
-    fs::symlink_metadata(repo.join("INDEX.JS")).is_ok()
 }
 
 #[test]
