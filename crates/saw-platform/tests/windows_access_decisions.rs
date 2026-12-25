@@ -53,9 +53,9 @@ fn a_process_that_is_not_elevated_owns_only_what_its_account_owns() {
 
 #[test]
 fn nothing_belongs_to_an_account_that_has_no_name() {
-    for account in [Some(""), None] {
+    for no_name in [Some(""), None] {
         for owner in [Some(ADMINISTRATORS), Some(ACTING), Some(""), None] {
-            assert!(!belongs_to_account(owner, account, true), "{owner:?} for {account:?}");
+            assert!(!belongs_to_account(owner, no_name, true), "{owner:?} for {no_name:?}");
         }
     }
 }
