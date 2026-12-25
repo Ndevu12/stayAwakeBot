@@ -111,7 +111,7 @@ fn answered(git: &Git, request: &Value) -> Value {
             let skip = |path: &SurrogateText, oid: &str| skipped.contains(&(path.with_surrogates_replaced(), oid.to_string()));
             let owned: BTreeSet<SurrogateText> = strings(&request["owned"]).iter().map(SurrogateText::from).collect();
             let mut out = HistoryPayloads::default();
-            read_past_commits(&reading, &placing, &skip, &owned, &mut out);
+            read_past_commits(&reading, &placing, &skip, &owned, &BTreeSet::new(), &mut out);
             payloads(&out)
         }
         "payload_left" => {

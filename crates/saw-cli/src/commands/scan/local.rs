@@ -57,7 +57,23 @@ pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, p
     if let Some(block) = dependency_block(&report.results) {
         writeln!(err, "{block}")?;
     }
+    (needs.verdict_heard)(run_verdict(&report), report.results.len());
     verdict(&report, err)
+}
+
+/// Name the run's verdict by its worst target, a target not scanned coming after a suspicious one.
+fn run_verdict(report: &ScanReport) -> &'static str {
+    if report.any_infected() {
+        "infected"
+    } else if report.any_suspicious() {
+        "suspicious"
+    } else if report.any_error() {
+        "not all scanned"
+    } else if report.any_residue() {
+        "residue"
+    } else {
+        "clean"
+    }
 }
 
 /// Find the targets the line, the config or a remote run names and scan them, giving their results or

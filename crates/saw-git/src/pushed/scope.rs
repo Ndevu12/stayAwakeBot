@@ -28,6 +28,8 @@ pub fn introduced(git: &Git, pass: Option<&Pass>, repo: &Path, updates: &[PushUp
             scope.tips.push((oid.clone(), update.local_ref.clone()));
         } else if kind == "blob" {
             scope.unnamed.push(oid.clone());
+        } else if kind == "tree" {
+            scope.trees.push(oid.clone());
         }
     }
     let mut found: Vec<(Listed, Role)> = Vec::new();
@@ -53,6 +55,7 @@ pub fn introduced(git: &Git, pass: Option<&Pass>, repo: &Path, updates: &[PushUp
         scope.merges = merges_among(&work);
         let raw = introduced_by(&view, &work)?;
         found.extend(diff_entries(&raw).into_iter().map(|entry| (entry, Role::NewWork)));
+        scope.work = work;
     }
     let mut served: Vec<(Listed, Role)> = Vec::new();
     for update in &live {

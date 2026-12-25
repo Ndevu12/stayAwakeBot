@@ -37,6 +37,7 @@ fn answer(request: &Json) -> Json {
         runner: &service_manager_runner(),
         clock: &|| seconds,
         own_program: Vec::new(),
+        verdict_heard: &|_, _| {},
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = audit::run(&parsed, &needs, &mut out, &mut err);

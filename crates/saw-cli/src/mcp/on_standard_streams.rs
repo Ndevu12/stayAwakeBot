@@ -16,8 +16,8 @@ use crate::in_process::{self, REFUSED};
 /// Answer through a session that scans, audits and governs with this system's environment and programs.
 pub fn with_session_needs(answer: impl FnOnce(&McpRun) -> ExitCode) -> ExitCode {
     let environment = Environment::from_process();
-    let scan = |parsed: &Parsed, out: &mut dyn Write| scan::scanned_into(parsed, out, false);
-    let audit = |parsed: &Parsed, out: &mut dyn Write| audit::audited_into(parsed, out, false);
+    let scan = |parsed: &Parsed, out: &mut dyn Write| scan::scanned_into(parsed, out, false, &|_, _| {});
+    let audit = |parsed: &Parsed, out: &mut dyn Write| audit::audited_into(parsed, out, false, &|_, _| {});
     let govern = |line: &[OsString]| in_process::govern_answer(line).document.map(|document| written(&document).into_bytes()).unwrap_or_default();
     answer(&McpRun { scan: &scan, audit: &audit, govern: &govern, environment: &environment, release: RELEASE })
 }

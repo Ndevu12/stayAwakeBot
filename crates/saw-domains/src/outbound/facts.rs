@@ -32,7 +32,7 @@ pub(super) fn facts_of(progress: &Progress, scope: &PushScope, kept: &Kept, show
     }
     let confirmed = !progress.confirmed.is_empty();
     let missing = kept.left.len() + kept.unread.len();
-    let verdict = if missing > 0 || !scope.complete || !progress.push_read {
+    let verdict = if missing > 0 || !scope.complete || !progress.push_read || progress.unjudged.iter().any(|(_, _, role)| !role.is_earlier()) {
         let later = if kept.saved && (missing > 0 || kept.unlisted > 0) && kept.dropped == 0 {
             FinishLater::NextPush
         } else if kept.dropped > 0 || !kept.saved {
@@ -41,7 +41,7 @@ pub(super) fn facts_of(progress: &Progress, scope: &PushScope, kept: &Kept, show
             FinishLater::Unsaid
         };
         let own: Vec<_> = progress.queue.iter().filter(|entry| matches!(entry.role, Role::NewWork | Role::Served)).collect();
-        let own_waiting = progress.unlisted_now.iter().any(|(_, _, role)| *role == Role::NewWork);
+        let own_waiting = progress.unlisted_now.iter().chain(&progress.unjudged).any(|(_, _, role)| matches!(role, Role::NewWork | Role::Served));
         let own_changes_clean = !own.is_empty()
             && !own_waiting
             && in_this_push.is_empty()
@@ -70,7 +70,7 @@ pub(super) fn facts_of(progress: &Progress, scope: &PushScope, kept: &Kept, show
         made_here,
         suspicious,
         verdict,
-        earlier_still_running: !kept.still.is_empty() || !progress.unlisted_earlier.is_empty(),
+        earlier_still_running: !kept.still.is_empty() || !progress.unlisted_earlier.is_empty() || progress.unjudged.iter().any(|(_, _, role)| role.is_earlier()),
         earlier_not_kept: kept.dropped > 0 || (earlier_waiting && !kept.saved) || shown.record_unreadable,
     }
 }

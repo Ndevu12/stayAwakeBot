@@ -5,6 +5,7 @@
 mod against_base;
 mod batches;
 mod branches;
+mod brought_together;
 mod commit_copy;
 mod copied_links;
 mod commit_payloads;
@@ -42,6 +43,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use against_base::{BaseName, compare_with_base};
 pub use batches::{PATHS_PER_BATCH, batches};
+pub use brought_together::CommitInRole;
 pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
 pub use held_together::HeldTogether;
