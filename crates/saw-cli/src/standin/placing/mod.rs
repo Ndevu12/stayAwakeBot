@@ -60,7 +60,7 @@ fn install(saw: Option<String>) -> i32 {
     }
     let tools = SHIM_NAMES.map(|tool| (tool, place(&me, &shim, tool)));
     if THROUGH_THE_USERS_PATH {
-        return on_users_path::turn_on(&shim, &tools);
+        return on_users_path::turn_on(&shim, &saw, &tools);
     }
     let placed: Vec<&str> = tools.into_iter().filter(|(_, placed)| *placed == Placed::Done).map(|(tool, _)| tool).collect();
     shell_files::turn_on(&shim, &saw, &placed)
