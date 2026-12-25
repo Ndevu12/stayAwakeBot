@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   typed, as `git archive` without `-o` does. A bundle written to a file is still left undone with
   the reason.
 
+### Fixed
+- In a terminal `saw govern install` covers, a gh command that brings in files, such as
+  `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed
