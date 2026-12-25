@@ -13,16 +13,14 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
 - Each `saw scan` and `saw audit` you type adds a line to a run history in your state folder, with
   its verdict, the names of the options you gave and how long it took, and never a path or an option
   value. `SAW_NO_HISTORY=1` turns it off.
-- `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell and Windows
-  Terminal windows check incoming updates to git and gh. Where a git installed for every account
-  comes first, saw says new terminals do not check updates yet and what to move. Git Bash always runs
-  its own git first.
 
 ### Changed
 - Under `saw govern`, `git bundle create -`, which writes the bundle to standard output, runs as
@@ -47,10 +45,6 @@ reader, not the mechanism or the weakness it closed.
   commit.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
-- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
-  reaches the real one. It ran again and again.
-- `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
-  check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
   that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 - `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
