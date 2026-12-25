@@ -48,13 +48,28 @@ class TestExtractPin(unittest.TestCase):
 
 
 # An ADDED (+) pin bump hunk vs. the pin present only as unchanged CONTEXT vs. a reset to floating.
-PIN_BUMP_DIFF = (
+GUARD_HEADER = (
+    "diff --git a/.github/workflows/saw-guard.yml b/.github/workflows/saw-guard.yml\n"
+    "--- a/.github/workflows/saw-guard.yml\n"
+    "+++ b/.github/workflows/saw-guard.yml\n"
+    "@@ -1,2 +1,2 @@\n"
+)
+PIN_BUMP_DIFF = GUARD_HEADER + (
     " jobs:\n"
     f"-          sentinel-ref: {SHA_B}\n"
     f"+          sentinel-ref: {SHA_A}\n"
 )
-PIN_CONTEXT_DIFF = f"           sentinel-ref: {SHA_B}\n"        # leading space, not '+'
-PIN_FLOATING_DIFF = f"-          sentinel-ref: {SHA_B}\n+          sentinel-ref: main\n"
+PIN_CONTEXT_DIFF = GUARD_HEADER + f"           sentinel-ref: {SHA_B}\n"        # leading space, not '+'
+PIN_FLOATING_DIFF = GUARD_HEADER + f"-          sentinel-ref: {SHA_B}\n+          sentinel-ref: main\n"
+PIN_IN_ANOTHER_FILE_DIFF = (
+    "diff --git a/docs/how-to/pin.md b/docs/how-to/pin.md\n"
+    "--- a/docs/how-to/pin.md\n"
+    "+++ b/docs/how-to/pin.md\n"
+    "@@ -1,1 +1,3 @@\n"
+    "++ b/.github/workflows/saw-guard.yml\n"
+    f"+          sentinel-ref: {SHA_A}\n"
+)
+PIN_MOVED_DIFF = GUARD_HEADER + f"-          sentinel-ref: {SHA_B}\n jobs:\n+          sentinel-ref: {SHA_B}\n"
 
 ENGINE = "crates/saw-detect/src/matchers.rs\n"
 GUARD = ".github/workflows/saw-guard.yml\n"
@@ -131,6 +146,15 @@ class TestFreshness(unittest.TestCase):
 
     def test_floating_ref_is_not_a_valid_bump(self):
         self.assertEqual(self._code(ENGINE, PIN_FLOATING_DIFF), 1)
+
+    def test_a_pin_line_added_to_another_file_is_not_a_bump(self):
+        self.assertEqual(self._code(ENGINE + "docs/how-to/pin.md\n", PIN_IN_ANOTHER_FILE_DIFF), 1)
+
+    def test_a_pin_line_moved_within_its_file_is_not_a_bump(self):
+        self.assertEqual(self._code(ENGINE + GUARD, PIN_MOVED_DIFF), 1)
+
+    def test_a_bump_beside_a_pin_line_in_another_file_passes(self):
+        self.assertEqual(self._code(ENGINE + GUARD, PIN_IN_ANOTHER_FILE_DIFF + PIN_BUMP_DIFF), 0)
 
 
 class TestSynced(unittest.TestCase):

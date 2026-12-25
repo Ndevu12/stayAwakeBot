@@ -47,7 +47,8 @@ PIN_FILES = [GUARD_FILE, RELEASE_FILE]
 # (`sentinel-ref: main`) violates the pin doctrine and must NEVER read as a valid pin.
 _PIN_RE = re.compile(r"sentinel-ref:\s*([0-9a-f]{40})")
 # An ADDED (+) pin line carrying a 40-char SHA = a deliberate bump (a floating ref doesn't count).
-_ADDED_PIN_RE = re.compile(r"^\+\s*sentinel-ref:\s*[0-9a-f]{40}")
+_ADDED_PIN_RE = re.compile(r"^\+\s*sentinel-ref:\s*([0-9a-f]{40})")
+_REMOVED_PIN_RE = re.compile(r"^-\s*sentinel-ref:\s*([0-9a-f]{40})")
 
 
 def extract_pin(text: str) -> str | None:
@@ -86,9 +87,17 @@ def is_engine_changed(changed_paths: list[str]) -> bool:
 
 
 def is_pin_bumped(diff_text: str) -> bool:
-    """True if the unified diff ADDS a `sentinel-ref` line with a 40-hex SHA. A pin line present only
-    as unchanged context (no leading '+'), or reset to a floating ref, does NOT count as a bump."""
-    return any(_ADDED_PIN_RE.match(line) for line in diff_text.splitlines())
+    """Tell whether the unified diff gives a pin carrier in PIN_FILES a 40-hex `sentinel-ref` SHA it did not hold."""
+    headers = {f"diff --git a/{name} b/{name}": name for name in PIN_FILES}
+    added: set[str] = set()
+    removed: set[str] = set()
+    in_a_carrier = False
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            in_a_carrier = line in headers
+        elif in_a_carrier and (pin := _ADDED_PIN_RE.match(line) or _REMOVED_PIN_RE.match(line)):
+            (added if line.startswith("+") else removed).add(pin.group(1))
+    return bool(added - removed)
 
 
 def freshness(changed: list[str], diff_text: str, deferred: bool) -> tuple[int, str]:
