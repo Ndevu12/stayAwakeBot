@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- Each `saw scan` and `saw audit` you type adds a line to a run history in your state folder, with
+  its verdict, the names of the options you gave and how long it took, and never a path or an option
+  value. `SAW_NO_HISTORY=1` turns it off.
+
 ### Changed
 - Under `saw govern`, `git bundle create -`, which writes the bundle to standard output, runs as
   typed, as `git archive` without `-o` does. A bundle written to a file is still left undone with

@@ -59,6 +59,7 @@ fn audit_of(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
         runner: &NoServiceManager,
         clock: &|| 1_797_336_000.0,
         own_program: Vec::new(),
+        verdict_heard: &|_, _| {},
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = audit::run(&parsed, &needs, &mut out, &mut err);
