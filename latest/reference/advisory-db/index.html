@@ -488,6 +488,8 @@
       
         
       
+        
+      
     
     
     
@@ -772,6 +774,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
   
 
     
@@ -1795,6 +1825,8 @@
       
         
       
+        
+      
     
     
     
@@ -1980,6 +2012,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2068,6 +2128,8 @@ entirely offline; downloading it is the only step that needs a network.</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw<span class="w"> </span>db<span class="w"> </span>update<span class="w"> </span>-e<span class="w"> </span>npm<span class="w"> </span>-e<span class="w"> </span>pypi<span class="w">      </span><span class="c1"># just these</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>saw<span class="w"> </span>db<span class="w"> </span>status<span class="w">                     </span><span class="c1"># fingerprint, age, per-ecosystem counts, integrity</span>
 </code></pre></div>
+<p>Updating some ecosystems keeps the others as they were saved. The age of the database is the age of
+its oldest ecosystem; <code>saw db update</code> refreshes them all.</p>
 <p>A database saved by an older saw can still report an advisory its publisher withdrew. A scan says
 so, and so does <code>saw db status</code>; <code>saw db update</code> rebuilds the database. MAL-2026-5187 is not
 reported from it, and every other known-malicious package in it still is.</p>
@@ -2142,6 +2204,11 @@ has, <code>saw</code> reads.</p>
 </tr>
 </tbody>
 </table>
+<p>A manifest that gives no exact version for a dependency, such as <code>"react": "^18.0.0"</code> with no
+lockfile, is named in the report's notes with what to do, and in <code>notes</code> with <code>--json</code>. A lockfile in
+its folder covers it. So does one in a folder above, as in a workspace, when it lists what the
+manifest asks for. The check of an update before it reaches your folder names a manifest when no
+lockfile is left in its folder or above it.</p>
 <p><code>saw db update -e &lt;ecosystem&gt;</code> limits a refresh to one of these; the default refreshes all of them.</p>
 <p>Two checks go further than the declared list, and both name their scope on their own page: the
 installed-tree comparison, which reads npm and PyPI trees as they exist on disk, and

@@ -488,6 +488,8 @@
       
         
       
+        
+      
     
     
     
@@ -772,6 +774,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
   
 
     
@@ -1738,6 +1768,8 @@
       
         
       
+        
+      
     
     
     
@@ -1923,6 +1955,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1975,8 +2035,8 @@
 
 <h1 id="saw-db"><code>saw db</code><a class="headerlink" href="#saw-db" title="Permanent link">&para;</a></h1>
 <p>Manage the <a href="../../advisory-db/">offline advisory database</a>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>saw db update [-e ECO ...] [--cache-dir DIR] [--no-stream]
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw db status [--cache-dir DIR] [--require-snapshot DIGEST] [--max-age-days N] [--no-stream]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>saw db update [-e ECO ...] [--cache-dir DIR] [--json] [--no-stream]
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw db status [--cache-dir DIR] [--require-snapshot DIGEST] [--max-age-days N] [--json] [--no-stream]
 </code></pre></div>
 <table>
 <thead>
@@ -2001,6 +2061,10 @@
 <tr>
 <td><code>--max-age-days N</code></td>
 <td><code>status</code> fails if the corpus is older than <code>N</code> days. Unknown age counts as stale.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td><code>update</code> prints what it did, ecosystem by ecosystem, and <code>status</code> prints the database's health, each as one JSON object for a program to read.</td>
 </tr>
 </tbody>
 </table>

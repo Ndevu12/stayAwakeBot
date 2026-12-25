@@ -490,6 +490,8 @@
       
         
       
+        
+      
     
     
     
@@ -784,6 +786,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
   
 
     
@@ -1736,6 +1766,8 @@
       
         
       
+        
+      
     
     
     
@@ -1921,6 +1953,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1989,6 +2049,8 @@ version it would publish, and reported, <em>before</em> the code leaves your mac
 <p>The hook warns and points at <a href="../fix-findings/"><code>saw fix</code></a>. It modifies nothing and can never break a
 git command. It is scanned against <em>your</em> allowlist, never the cloned repository's own config — see
 <a href="../../explanation/trust-model/">trust model</a>.</p>
+<p>Keep that config outside the repositories it judges. In a repository that holds it, and in that repository's
+submodules, the hook, <code>saw scan</code> and <code>saw fix</code> use saw's own settings and say so.</p>
 <p><strong>What you are installing.</strong> Hooks that git runs, unprompted, in your repositories. Each repository
 keeps them current on its own, and <a href="../audit-a-machine/"><code>saw audit</code></a> reports a hook saw did not
 install or one that has been changed. With git 2.54 or later, repositories you already have are

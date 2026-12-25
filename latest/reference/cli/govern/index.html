@@ -488,6 +488,8 @@
       
         
       
+        
+      
     
     
     
@@ -772,6 +774,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
   
 
     
@@ -1864,6 +1894,8 @@
       
         
       
+        
+      
     
     
     
@@ -2036,6 +2068,34 @@
     
   
     Credential hygiene: cached GitHub credentials
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
   
 
     
@@ -2461,9 +2521,10 @@ It answers whether the line could be read (<code>readable</code>), the subcomman
 acts on, whether it may bring files in (<code>brings_files</code>), and whether saw checks it before it runs
 (<code>checked</code>), exactly as saw's git stand-in decides in a terminal <code>saw govern</code> covers. A command the
 stand-in runs as typed answers <code>checked: false</code>; every other one, such as <code>git reset --hard</code> to a
-fetched commit or an alias, answers <code>checked: true</code>. An unreadable line, such as one with an
-unfamiliar option or an alias that runs a shell command, answers <code>readable: false</code> with the
-<code>reason</code>, and is checked. An editor uses it instead of reading git's options itself.</p>
+fetched commit or an alias, answers <code>checked: true</code>. One the stand-in leaves undone without a
+terminal, such as <code>git worktree add</code> or <code>git bundle create</code>, also carries the <code>reason</code>. An unreadable
+line, such as one with an unfamiliar option or an alias that runs a shell command, answers
+<code>readable: false</code> with the <code>reason</code>, and is checked. An editor uses it instead of reading git's options itself.</p>
 <p>A command runs as typed only when its options name no program to run, no file to write and no
 fetch. Programs and files named in your own environment, such as <code>GIT_EXTERNAL_DIFF</code>,
 <code>GIT_SSH_COMMAND</code>, <code>GIT_EDITOR</code>, <code>GIT_TRACE</code> or <code>GIT_INDEX_FILE</code>, are yours, and git uses them

@@ -581,6 +581,8 @@
       
         
       
+        
+      
     
     
     
@@ -865,6 +867,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
   
 
     
@@ -1817,6 +1847,8 @@
       
         
       
+        
+      
     
     
     
@@ -2002,6 +2034,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2107,13 +2167,15 @@
 <h1 id="your-first-scan">Your first scan<a class="headerlink" href="#your-first-scan" title="Permanent link">&para;</a></h1>
 <p>Install <code>saw</code>, scan a repository, read the verdict, act on it. About five minutes.</p>
 <h2 id="1-install">1. Install<a class="headerlink" href="#1-install" title="Permanent link">&para;</a></h2>
-<p>You need <strong>Python 3.11 or newer</strong> (3.11–3.14 are tested, and newer releases keep working).</p>
+<p>You need <strong>Python 3.11 or newer</strong> for pip to install saw.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>stayawakebot<span class="w">          </span><span class="c1"># or: pipx install stayawakebot</span>
 </code></pre></div>
 <p>The distribution is <code>stayawakebot</code>; the command it installs is <code>saw</code> (with <code>stayawake</code> as an
-identical long alias). If pip answers <code>No matching distribution found for stayawakebot</code>, your Python
-is older than 3.11 — that is how pip reports a version mismatch. Install a 3.11+ interpreter and try
-again.</p>
+identical long alias). pip installs a ready-built <code>saw</code> on macOS (Apple silicon and Intel), Linux
+(x86_64 and aarch64) and Windows (x86_64). Anywhere else it builds <code>saw</code> from source, which needs
+<a href="https://rustup.rs">Rust</a> 1.99 or newer.</p>
+<p>If pip answers <code>No matching distribution found for stayawakebot</code>, your Python is older than 3.11 —
+that is how pip reports a version mismatch. Install a 3.11+ interpreter and try again.</p>
 <p>No Python at all? The same code ships as a non-root image:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-v<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">:/repo:ro"</span><span class="w"> </span>ghcr.io/ndevu12/stayawakebot<span class="w"> </span>saw<span class="w"> </span>scan<span class="w"> </span>/repo
 </code></pre></div>

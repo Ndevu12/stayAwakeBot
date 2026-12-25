@@ -488,6 +488,8 @@
       
         
       
+        
+      
     
     
     
@@ -792,6 +794,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../how-to/rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../how-to/verify-a-release/" class="md-nav__link">
         
   
@@ -1010,6 +1040,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    saw scan
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -1026,6 +1074,47 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#every-branch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Every branch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-change-brings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a change brings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -1738,6 +1827,8 @@
       
         
       
+        
+      
     
     
     
@@ -1923,6 +2014,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1949,6 +2068,36 @@
   
     
   
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#every-branch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Every branch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-change-brings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a change brings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
   
 </nav>
                   </div>
@@ -1995,7 +2144,7 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 <tbody>
 <tr>
 <td><code>TARGETS...</code></td>
-<td>Local paths — a repository, a directory, or a single file — or <code>owner/repo</code> slugs under <code>--remote</code>. Omit to scan configured targets, else every repository under your home folder. <code>saw scan .</code> scans the folder you are in.</td>
+<td>Local paths — a repository, a directory, or a single file — or <code>owner/repo</code> slugs under <code>--remote</code>. A named folder is scanned with the repositories in it and the files none of them holds. Omit to scan configured targets, else every repository under your home folder. <code>saw scan .</code> scans the folder you are in.</td>
 </tr>
 <tr>
 <td><code>-p</code>, <code>--path PATH</code></td>
@@ -2023,7 +2172,7 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 </tr>
 <tr>
 <td><code>--deadline SECONDS</code></td>
-<td>Stop after SECONDS. The report keeps the targets it finished and marks the rest incomplete.</td>
+<td>Stop after SECONDS. The report keeps the targets it finished and marks the rest incomplete, each with what was found in it before the stop.</td>
 </tr>
 <tr>
 <td><code>--sarif FILE</code></td>
@@ -2031,7 +2180,7 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 </tr>
 <tr>
 <td><code>--alert</code></td>
-<td>In this pass, open/close a GitHub issue per infected repository and post a Slack summary. Bodies are evidence-free.</td>
+<td>In this pass, open/close a GitHub issue per infected repository and post a Slack summary. Bodies are evidence-free. <code>GITHUB_REPOSITORY</code> with a token, and <code>SLACK_WEBHOOK_URL</code>, say where they go; an <code>alerts:</code> section in a config has no effect.</td>
 </tr>
 <tr>
 <td><code>-d</code>, <code>--reports-dir DIR</code></td>
@@ -2070,6 +2219,14 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 <td>Also read what the repository still <strong>stores</strong> — other branches, tags, earlier commits, every stash entry and what each of its checkouts holds. A file cleaned from your folder is still there and one command away (<code>git show</code>, <code>git clone --branch</code>). A payload it still stores is shown under its own heading, <strong>Stored in history</strong>, and as <code>stored_payload</code> in <code>--json</code>; it never changes the verdict, because nothing stored there runs on clone or on build. Slow: it reads every stored version, not the current one.</td>
 </tr>
 <tr>
+<td><code>--branches</code></td>
+<td>Also judge the files of every branch this clone holds, each as if it were checked out. See <a href="#every-branch">every branch</a>.</td>
+</tr>
+<tr>
+<td><code>--base REF</code></td>
+<td>Say of each finding whether <code>REF</code> already has it or this change brings it. For a pull request check; see <a href="#what-a-change-brings">what a change brings</a>.</td>
+</tr>
+<tr>
 <td><code>--require-db</code></td>
 <td>Fail the run when the <a href="../../advisory-db/">advisory database</a> is absent, was saved by an older saw, or fails its integrity check, instead of continuing without it — for CI that must not lose advisory coverage silently.</td>
 </tr>
@@ -2085,6 +2242,11 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 (<code>on: main, dev</code>) and as <code>refs</code> in <code>--json</code>. When only saw's own fix branches carry it, the line
 reads <code>only on:</code> and gives the <code>saw discard --branch</code> command for that repository: once the base
 branch is clean, run it to remove them, and the finding goes with them.</p>
+<p>Findings your <a href="../../configuration/">allowlist</a> accepts are listed apart, under
+<code>Accepted by your allowlist</code>, with the <code>reason</code> each entry gives. They do not count in the verdict
+or in the number of findings. In <code>--json</code> they are each target's <code>accepted</code>, written like a finding
+with its <code>reason</code>. When every target is scanned whole, <code>unused_allowlist_rules</code> holds the entries
+that matched nothing in this run. An entry kept for another repository is one of them.</p>
 <p>In <code>--json</code>, each finding says when what it matched went in, as <code>went_in</code>: the <code>commit</code>, its
 committer <code>date</code> and <code>how</code> saw knows it.</p>
 <table>
@@ -2109,7 +2271,7 @@ committer <code>date</code> and <code>how</code> saw knows it.</p>
 </tr>
 <tr>
 <td><code>files</code></td>
-<td>The last commit that changed the finding's file, or any other file it reads (<code>also_reads</code>, <code>related_paths</code>, <code>payload_paths</code>).</td>
+<td>The last commit that changed the finding's file, one of its <code>related_paths</code> or <code>payload_paths</code>, or the tasks file that runs its script.</td>
 </tr>
 </tbody>
 </table>
@@ -2119,7 +2281,61 @@ the last commit or was never committed, a shallow clone (check out with full his
 in time. <code>line</code> and <code>files</code> name the last commit to touch the content, which may be a later edit.
 <code>went_in</code> says what the repository's stored history says. The <code>date</code> is the one recorded in the
 commit, which whoever made it can set, and history rewritten inside a local <code>.git</code> can name other
-commits: do not use either to decide whether a finding is new.</p>
+commits: do not use either to decide whether a finding is new. Use <code>--base</code> for that.</p>
+<h2 id="every-branch">Every branch<a class="headerlink" href="#every-branch" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>fetch
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>saw<span class="w"> </span>scan<span class="w"> </span>.<span class="w"> </span>--branches
+</code></pre></div>
+<p>Use this to ask whether any branch somebody could check out is unsafe today. Every check of a normal
+scan reads each branch, install scripts and folder-open tasks included, and what it finds counts in
+the verdict. Each version of a file is read once, so branches that share most of their files cost
+little.</p>
+<p>Each finding names the branches that have it: in the line <code>on: main, dev</code> under it, and as <code>refs</code> in
+<code>--json</code>. A finding with no branch is only in the files you have checked out. The last commits of your
+own branches and of the ones you fetched are read, so run <code>git fetch</code> first.</p>
+<p>A branch with anything that cannot be read is listed, and the result is then not clean. In <code>--json</code>, <code>branches</code>
+holds the names in <code>judged</code> and <code>unread</code>.</p>
+<p><code>--history</code> answers another question: what the repository still stores, in earlier commits too. It
+never changes the verdict. <code>--branches</code> does not go with <code>--base</code> or <code>--remote</code>.</p>
+<h2 id="what-a-change-brings">What a change brings<a class="headerlink" href="#what-a-change-brings" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>saw<span class="w"> </span>scan<span class="w"> </span>.<span class="w"> </span>--base<span class="w"> </span>refs/remotes/origin/main
+</code></pre></div>
+<p>Each finding then says <code>already in the base</code> or <code>brought by this change</code>, and holds <code>pre_existing</code>,
+<code>true</code> or <code>false</code>, in <code>--json</code>. The verdict covers the whole repository, with or without <code>--base</code>.
+Each result in <code>--json</code> also holds <code>base</code>: the <code>ref</code> you gave and the <code>commit</code> it was at.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>It is already in the base when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>In a commit</td>
+<td>The commit is in the history of the base, and the change does not put back a file it wrote.</td>
+</tr>
+<tr>
+<td>In a file</td>
+<td>The base has the same finding, and the change does not edit that file or another one the finding reads.</td>
+</tr>
+<tr>
+<td>In a dependency</td>
+<td>The base's lockfile names the same version of the package.</td>
+</tr>
+</tbody>
+</table>
+<p>Every other finding counts as brought by this change. That includes each finding when the repository
+does not hold <code>REF</code>, and each finding in a commit when the clone is shallow: check out the full
+history (<code>fetch-depth: 0</code> on GitHub Actions). A repository inside yours that your own commits hold,
+such as a submodule, counts as brought too: its branches are not your base.</p>
+<p>A payload the base already has stays <code>already in the base</code> when the change starts to run it. Clean
+your default branch first, so that nothing there is left to run. In a check, treat a result with an
+<code>error</code>, or with no <code>commit</code> in <code>base</code>, as one that brings something.</p>
+<p>Give the whole name of your default branch, <code>refs/remotes/origin/main</code>, or a whole commit id. A short
+name such as <code>main</code> is refused, because a pull request can bring a branch or a tag of that name. A
+pull request can also go into a branch that anyone with push access made, so compare with the
+default branch.</p>
 <p>On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on
 stderr — nothing is lost to scrollback, and you are never dropped into a pager. See

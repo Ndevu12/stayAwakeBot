@@ -18,7 +18,7 @@
         <link rel="prev" href="../harden-a-repo/">
       
       
-        <link rel="next" href="../verify-a-release/">
+        <link rel="next" href="../rehearse-a-response/">
       
       
         
@@ -490,6 +490,8 @@
       
         
       
+        
+      
     
     
     
@@ -875,6 +877,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In any other CI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stop-only-what-a-pull-request-brings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop only what a pull request brings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -897,6 +916,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rehearse-a-response/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rehearse your response
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1841,6 +1888,8 @@
       
         
       
+        
+      
     
     
     
@@ -2026,6 +2075,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/rust-build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What changes with the Rust build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2111,6 +2188,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In any other CI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stop-only-what-a-pull-request-brings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stop only what a pull request brings
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2187,6 +2281,13 @@ same logic.</p>
 </code></pre></div>
 <p>The last line of the report is the verdict. Upload findings to code scanning with <code>--sarif</code>, and
 pass <code>--require-db</code> when the job must not lose advisory coverage silently.</p>
+<h3 id="stop-only-what-a-pull-request-brings">Stop only what a pull request brings<a class="headerlink" href="#stop-only-what-a-pull-request-brings" title="Permanent link">&para;</a></h3>
+<p>A payload that is already in your default branch makes every later pull request fail, even one that
+did not bring it. <code>--base</code> says which findings the change brings:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>saw<span class="w"> </span>scan<span class="w"> </span>.<span class="w"> </span>--base<span class="w"> </span>refs/remotes/origin/main<span class="w"> </span>--json<span class="w"> </span>&gt;<span class="w"> </span>report.json
+</code></pre></div>
+<p>A finding with <code>"pre_existing": false</code> is brought by the change. Fail the check for a result with an
+<code>error</code>, or with no <code>commit</code> in <code>base</code>, too. The verdict stays that of the whole repository. See <a href="../../reference/cli/scan/#what-a-change-brings">what a change brings</a>.</p>
 <h2 id="prove-the-gate-is-enforced">Prove the gate is enforced<a class="headerlink" href="#prove-the-gate-is-enforced" title="Permanent link">&para;</a></h2>
 <p>A gate that neither branch protection nor a ruleset <strong>requires</strong> is decoration. <code>saw guard check</code> checks the
 requirement, not just the file; <code>saw audit --repo owner/name -f</code> reports it alongside the rest of a
