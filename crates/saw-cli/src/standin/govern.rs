@@ -14,7 +14,7 @@ use saw_utils::data_value::Value;
 use super::decisions::{attended, run_or_leave};
 use super::let_in::let_in_or_leave;
 use super::saw::Saw;
-use super::target_repo;
+use super::{on_in_terminals, target_repo};
 
 /// What became of a command sent to saw.
 enum Checked {
@@ -56,8 +56,8 @@ fn holding_dir(must_check: bool) -> Option<(PathBuf, bool)> {
     if let Some(given) = env::var_os("SAW_GOVERN_HOLDING") {
         return Some((PathBuf::from(given), false));
     }
-    if !must_check {
-        env::var_os("SAW_GOVERN_SYSTEM")?;
+    if !must_check && !on_in_terminals() {
+        return None;
     }
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_nanos()).unwrap_or(0);
     let temp = env::temp_dir();

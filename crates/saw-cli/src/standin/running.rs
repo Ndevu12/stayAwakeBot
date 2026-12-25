@@ -7,6 +7,8 @@ use std::path::Path;
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_git::folder_guard::{lands_where_judged, Pin, RunWith};
+use saw_git::handed_over::{HANDED_OVER_TO, handing_over_to};
+use saw_platform::env::Environment;
 use saw_platform::programs::in_place::run_in_place_of_this_process;
 use saw_present::standin_messages::{could_not_be_checked, could_not_run, program_not_found};
 
@@ -22,7 +24,7 @@ pub fn run_real_with(real: &Path, args: &[String], run_with: &RunWith) -> i32 {
         return refused();
     }
     let every: Vec<OsString> = run_with.arguments.iter().chain(args).map(OsString::from).collect();
-    could_not_start(real, run_in_place_of_this_process(real, &every, &run_with.environment))
+    start(real, &every, &run_with.environment)
 }
 
 /// Ask git, from the folder it is about to start in and without the folder's programs, whether it finds what was judged.
@@ -46,7 +48,7 @@ pub fn refused_for(tool: &str) -> i32 {
 /// Run the real program with these exact arguments. Gives the exit code of a program that could
 /// not start.
 pub fn run_real_bytes(real: &Path, args: &[OsString]) -> i32 {
-    could_not_start(real, run_in_place_of_this_process(real, args, &[]))
+    start(real, args, &[])
 }
 
 /// Run the program of the name the stand-in was run under with these exact arguments, found on
@@ -66,7 +68,7 @@ pub fn passthrough_bytes(argv: &[OsString]) -> i32 {
 /// Run the real program as typed. Gives the exit code of a program that could not start.
 pub fn run_real(real: &Path, args: &[String]) -> i32 {
     let every: Vec<OsString> = args.iter().map(OsString::from).collect();
-    could_not_start(real, run_in_place_of_this_process(real, &every, &[]))
+    start(real, &every, &[])
 }
 
 /// Run the program of the name the stand-in was run under, found on PATH outside the stand-in's
@@ -83,7 +85,15 @@ pub fn passthrough_raw(argv: &[String]) -> i32 {
     }
 }
 
-fn could_not_start(real: &Path, error: std::io::Error) -> i32 {
+/// Give the variables to set for the real program, with the scripts handed over to when it is one.
+pub fn variables_for(real: &Path, environment: &[(String, String)]) -> Vec<(String, OsString)> {
+    let handed_over = handing_over_to(real, Environment::from_process().os_variables());
+    let given = environment.iter().map(|(name, value)| (name.clone(), OsString::from(value)));
+    given.chain(handed_over.map(|scripts| (HANDED_OVER_TO.to_string(), scripts))).collect()
+}
+
+fn start(real: &Path, args: &[OsString], environment: &[(String, String)]) -> i32 {
+    let error = run_in_place_of_this_process(real, args, &variables_for(real, environment));
     eprintln!("{}", could_not_run(&real.display().to_string(), &error.to_string()));
     NOT_RUN
 }

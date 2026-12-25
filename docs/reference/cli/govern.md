@@ -140,10 +140,26 @@ or updates, a `git maintenance` that fetches or schedules runs, and a push into 
 files on this machine or one that names a program to run. A command that points git at files in a working tree to run, such as setting
 `core.hooksPath` on its command line or in a configuration file its environment names, that lets a push change your folder's files, or that copies hooks from a folder in
 a working tree into a new repository, asks you first too. A `gh` command that names its repository with `-R` is checked like any other. Open a new terminal, or
-source the file the command names, for it to take effect. It covers new bash, zsh and sh terminals. Where
-the file your shell reads is not there, such as `.zshrc` on a new Mac, saw makes it.
-On Windows, `saw govern install` does not cover terminals yet. An editor that puts saw's git
-stand-in in front of git gets the same checks there as on macOS and Linux.
+source the file the command names, for it to take effect. On macOS and Linux it covers new bash, zsh and sh terminals.
+Where the file your shell reads is not there, such as `.zshrc` on a new Mac, saw makes it.
+
+On Windows, `saw govern install` puts saw's git stand-in first on your own Path, so new cmd,
+PowerShell and Windows Terminal windows run it. Every other entry stays as it was, the system Path is
+not changed, and it needs no administrator.
+
+- Git installed for every account is on the system Path, which Windows searches first. New cmd and
+  PowerShell windows then keep running that git and the check stays off in them: `saw govern install`
+  and `saw govern status` say so and name its folder. To turn the check on, an administrator moves
+  that folder from the system Path to the end of your own Path. Other accounts on the computer then no
+  longer find git there.
+- Git Bash always runs its own git first, so the check is off there.
+- Programs that are already open, an editor and its terminals included, see the change after you
+  restart them.
+- Where Path lists a folder that is not written as a full name before saw's own, saw says it is not known
+  whether new terminals check updates, and names that entry.
+- After you update saw, `saw govern status` says when to run `saw govern install` again.
+
+An editor that puts the stand-in in front of git gets the same checks on every system.
 
 In a repository with no working tree, such as a bare repository or a mirror clone, git runs as
 typed: a fetch, `git fetch --prune`, `git remote update` or `git gc` there runs as it would without
@@ -229,7 +245,8 @@ any folder in the repository, or add `--repo <folder>` from outside it.
 
 `saw govern status` says whether your terminals are covered and whether the shell you are in is
 covered yet, and what to change when every check starts over. `saw govern uninstall` takes it back
-out, and your editor is unaffected. saw always falls back to your real git and gh.
+out, on Windows leaving your Path as it was, and your editor is unaffected. saw always falls back to
+your real git and gh.
 
 ## Asking how saw reads a command
 
