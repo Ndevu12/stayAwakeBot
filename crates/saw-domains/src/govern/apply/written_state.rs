@@ -3,6 +3,7 @@
 
 use saw_git::governed::apply::Written;
 use saw_git::governed::in_progress::{Arrived, Stopped};
+use saw_git::governed::upstreams::Upstream;
 use saw_git::governed::listings::IndexEntry;
 use saw_utils::data_value::Value;
 
@@ -41,6 +42,10 @@ pub fn written_of(state: &Value) -> Option<Written> {
             Some(found) => rows(&found)?.into_iter().map(|row| two(&row)).collect::<Option<_>>()?,
         },
         fetch_head,
+        upstreams: match state.get("upstreams") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(found) => rows(&found)?.into_iter().map(|row| three(&row).map(|(branch, remote, merge)| Upstream { branch, remote, merge })).collect::<Option<_>>()?,
+        },
     })
 }
 
