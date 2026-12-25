@@ -43,7 +43,7 @@ pub fn sent_for_what_it_names(git: &Git, folder: &Path, top: Option<&Path>, comm
 }
 
 /// Say why a command whose options name what saw checks cannot be checked.
-fn for_what_its_options_name(named: NamedByOptions) -> &'static str {
+pub(super) fn for_what_its_options_name(named: NamedByOptions) -> &'static str {
     match named {
         NamedByOptions::RunsAProgram => RUNS_A_PROGRAM,
         NamedByOptions::WritesAFile => WRITES_A_FILE,

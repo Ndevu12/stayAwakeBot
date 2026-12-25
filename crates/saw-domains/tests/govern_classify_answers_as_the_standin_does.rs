@@ -103,3 +103,39 @@ fn an_archive_that_writes_runs_or_fetches_and_a_bundle_create_are_checked_with_t
     let bundled = asked(&isolated, &top, &["bundle", "create", "../saved.bundle", "--all"]);
     assert_eq!(bundled.reason.as_deref(), Some("the command writes a file saw does not check"));
 }
+
+#[test]
+fn a_bundle_written_to_the_output_runs_with_saws_settings() {
+    let isolated = Isolated::new("classify-bundle-output").unwrap();
+    let top = repository(&isolated);
+    let to_the_output: [&[&str]; 4] = [
+        &["bundle", "create", "-", "--all"],
+        &["bundle", "create", "-q", "-", "main"],
+        &["bundle", "create", "--version=3", "--progress", "-", "--branches", "--since=2.weeks"],
+        &["bundle", "create", "--", "-", "--all"],
+    ];
+    for args in to_the_output {
+        let answer = asked(&isolated, &top, args);
+        assert!(answer.readable && !answer.brings_files && !answer.checked, "{args:?}: {answer:?}");
+        assert!(answer.run_with.is_some(), "{args:?}: {answer:?}");
+    }
+}
+
+#[test]
+fn a_bundle_whose_revisions_write_a_file_or_that_names_one_is_checked_with_the_reason() {
+    let isolated = Isolated::new("classify-bundle-output-checked").unwrap();
+    let top = repository(&isolated);
+    let writes: [&[&str]; 4] = [
+        &["bundle", "create", "-", "--output=../opened", "--all"],
+        &["bundle", "create", "-", "--outp=../opened", "--all"],
+        &["bundle", "create", "./-", "--all"],
+        &["bundle", "create", "--version", "-", "../saved.bundle", "--all"],
+    ];
+    for args in writes {
+        let answer = asked(&isolated, &top, args);
+        assert!(answer.checked && answer.run_with.is_none(), "{args:?}: {answer:?}");
+        assert_eq!(answer.reason.as_deref(), Some("the command writes a file saw does not check"), "{args:?}");
+    }
+    let unlisted = asked(&isolated, &top, &["bundle", "create", "-", "--an-option-git-does-not-list", "--all"]);
+    assert!(unlisted.checked && unlisted.run_with.is_none() && unlisted.reason.is_some(), "{unlisted:?}");
+}

@@ -27,6 +27,8 @@ struct Options {
     lists_every_option: bool,
     /// Whether git passes an option it does not take through as output.
     echoes: bool,
+    /// Whether git reads no option after the first word.
+    stops_at_the_first_word: bool,
 }
 
 /// The option table: each subcommand's options, and the options every subcommand takes.
@@ -55,6 +57,7 @@ fn option_table() -> &'static OptionTable {
                 fetches: list(&entry, "fetches"),
                 lists_every_option: !matches!(entry.get("takes_no_word"), Some(Value::Null)),
                 echoes: matches!(entry.get("echoes_options_it_does_not_take"), Some(Value::Bool(true))),
+                stops_at_the_first_word: matches!(entry.get("stops_at_the_first_word"), Some(Value::Bool(true))),
                 ..Options::default()
             };
             let own: Vec<String> = [&options.next_word, &options.rest_of_word, &options.no_word].into_iter().flatten().cloned().collect();
@@ -176,6 +179,10 @@ pub fn resolve(sub: &str, args: &[&str]) -> Option<Resolved> {
             }
             word_seen = true;
             words.push(arg.to_string());
+            if options.stops_at_the_first_word {
+                words.extend(args[index..].iter().map(|word| word.to_string()));
+                break;
+            }
             continue;
         }
         if options.echoes || table.every_subcommand_takes.iter().any(|name| name == arg) {
