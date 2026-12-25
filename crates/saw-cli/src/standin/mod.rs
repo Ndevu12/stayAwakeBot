@@ -24,6 +24,7 @@ use saw_git::command_typing::runs_directly::{decide, folder_acted_on, read_git_l
 use saw_git::command_typing::text_environment::environment_as_text;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_platform::env::environment_key;
+use saw_platform::programs::placed_copy::this_copy_is_turned_on;
 use saw_present::standin_messages::real_program_not_found;
 
 use saw::{InThisProcess, Saw};
@@ -104,9 +105,14 @@ fn sent_to_saw(tool: &str, args: &[String], real: &Path, environ: &HashMap<Strin
     decide(tool, args, &folder, environ, &Reads::new(&left).running(real))
 }
 
-/// Tell whether a placer or a system install turned the stand-in on.
+/// Tell whether a placer or `saw govern install` turned the stand-in on.
 fn governing() -> bool {
-    env::var_os("SAW_GOVERN_HOLDING").is_some() || env::var_os("SAW_GOVERN_SYSTEM").is_some()
+    env::var_os("SAW_GOVERN_HOLDING").is_some() || on_in_terminals()
+}
+
+/// Tell whether `saw govern install` turned the stand-in on: in this shell, or beside this copy.
+fn on_in_terminals() -> bool {
+    env::var_os("SAW_GOVERN_SYSTEM").is_some() || this_copy_is_turned_on()
 }
 
 /// Read this process's environment, each name spelled the way this system compares names, or say
