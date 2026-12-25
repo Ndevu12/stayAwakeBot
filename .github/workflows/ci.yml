@@ -101,8 +101,11 @@ jobs:
             if ($key.GetValueNames() -notcontains 'Path') { return 'no Path' }
             "$($key.GetValueKind('Path')) $($key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames'))"
           }
+          $bash = 'C:\Program Files\Git\bin\bash.exe'
+          function GitBashRuns($kind) { & $bash $kind 'cygpath -w "$(type -P git)"' 2>$null | Select-Object -Last 1 }
           $saw = (Get-Command saw).Source
           $before = UsersPath
+          $gitBashRan = GitBashRuns '-lic'
           Assert ((& $saw govern status | Out-String).Contains('not installed')) 'covered before the install'
 
           $said = & $saw govern install | Out-String
@@ -116,6 +119,17 @@ jobs:
           $status = & $saw govern status | Out-String
           Write-Host $status
           Assert ($status.Contains('another git comes first') -and $status.Contains('this terminal: off')) 'status calls terminals covered'
+
+          # A new Git Bash window, the first of which writes the login file that reads .bashrc.
+          Assert ($said.Contains('Git Bash: on') -and $status.Contains('Git Bash: on')) 'Git Bash is not said to be covered'
+          foreach ($kind in '-lic', '-lic', '-ic') {
+            $runs = GitBashRuns $kind
+            Assert ($runs -like "$folder\git*") "Git Bash ($kind) runs $runs"
+          }
+          $clone = & $bash -lic 'git clone nothing-is-here arrived 2>&1' | Out-String
+          Assert ($clone.Contains('git did not run')) "the stand-in did not check a clone in Git Bash: $clone"
+          $inside = & $bash -lic 'saw govern status' 2>$null | Out-String
+          Assert ($inside.Contains('this terminal: on')) "status in Git Bash says: $inside"
 
           # A terminal whose system Path holds no git, as saw advises.
           $actions = $env:Path
@@ -138,6 +152,8 @@ jobs:
           & $saw govern uninstall
           Assert ((UsersPath) -ceq $before) "the user's Path did not come back: $(UsersPath)"
           Assert (-not (Test-Path $folder)) 'the stand-in is still in place'
+          Assert ((GitBashRuns '-lic') -eq $gitBashRan) 'Git Bash does not run its own git again'
+          Assert (-not (Select-String -Quiet 'saw govern' "$HOME\.bashrc")) 'saw left lines in .bashrc'
           Assert ((& $saw govern uninstall | Out-String).Contains('not installed')) 'a second uninstall took something out'
           exit 0
 

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::shell_files::home;
 
 const ZSHRC: &str = ".zshrc";
-const BASHRC: &str = ".bashrc";
+pub const BASHRC: &str = ".bashrc";
 const PROFILE: &str = ".profile";
 /// The files a bash login shell looks for, in its order: it reads the first one present.
 const BASH_LOGIN: [&str; 3] = [".bash_profile", ".bash_login", PROFILE];
@@ -47,6 +47,7 @@ fn read_in_a_new_terminal(none_present: bool) -> Vec<PathBuf> {
     let Some(home) = home() else { return Vec::new() };
     match operators_shell().as_deref() {
         Some("zsh") => vec![zshrc(&home)],
+        Some("bash") if cfg!(windows) => vec![home.join(BASHRC)],
         Some("bash") => vec![home.join(BASHRC), read_by_a_bash_login(&home)],
         Some(shell) if PROFILE_SHELLS.contains(&shell) => vec![home.join(PROFILE)],
         _ if none_present => vec![home.join(PROFILE)],
@@ -64,8 +65,11 @@ fn zshrc(home: &Path) -> PathBuf {
     env::var_os("ZDOTDIR").map(PathBuf::from).filter(|folder| folder.is_absolute()).unwrap_or_else(|| home.to_path_buf()).join(ZSHRC)
 }
 
-/// Give the name of the shell the operator uses.
+/// Give the name of the shell the operator uses. On Windows that is Git Bash, which makes a login file that reads `.bashrc`.
 fn operators_shell() -> Option<String> {
+    if cfg!(windows) {
+        return Some("bash".into());
+    }
     let shell: OsString = env::var_os("SHELL")?;
     Some(Path::new(&shell).file_name()?.to_string_lossy().into_owned())
 }

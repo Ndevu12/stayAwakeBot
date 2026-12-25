@@ -11,14 +11,16 @@ use saw_platform::programs::placed_copy::{remove_copy, same_contents, turn_off_i
 use saw_platform::registry_value::{RegistryValue, announce_environment_change};
 use saw_present::standin_messages::placing::{could_not_remove, could_not_write, not_installed, now_checking};
 use saw_present::standin_messages::users_path::{
-    change_not_announced, folder_not_for_path, git_bash_off, new_terminals_check, new_terminals_not_known, open_programs_need_a_restart,
+    change_not_announced, folder_not_for_path, git_bash, new_terminals_check, new_terminals_not_known, open_programs_need_a_restart,
     path_changed_meanwhile, path_is_not_text, path_not_read, path_not_read_back, path_not_written, path_reads_back_differently, path_too_long,
     standin_not_in_place, standin_out_of_date, systems_path_comes_first, taken_off_path, this_terminal, this_terminal_not_known,
     tool_not_known, undo_any_time, users_path_comes_first,
 };
 
+use super::shell_files;
 use super::stored_paths::{StoredPaths, Variables, this_terminal_runs};
 use super::{NOT_PLACED, Placed, SHIM_NAMES, placed_at};
+use crate::standin::found_programs::real_tool;
 
 /// Tell whether a stand-in for a tool belongs in saw's folder: a new terminal finds the tool, or one
 /// is in place and what a new terminal finds is not known.
@@ -33,7 +35,7 @@ fn in_place(shim: &Path, tool: &str) -> bool {
 
 /// Turn the check on for the placed copies and put their folder first on the user's PATH, then say
 /// what new terminals run. Gives the exit code, zero when they check every tool they find.
-pub fn turn_on(shim: &Path, tools: &[(&str, Placed)]) -> i32 {
+pub fn turn_on(shim: &Path, saw: &str, tools: &[(&str, Placed)]) -> i32 {
     let which = |placed: Placed| tools.iter().filter(|(_, found)| *found == placed).map(|(tool, _)| *tool).collect::<Vec<_>>();
     let (placed, not_written) = (which(Placed::Done), which(Placed::NotWritten));
     if placed.is_empty() {
@@ -55,8 +57,22 @@ pub fn turn_on(shim: &Path, tools: &[(&str, Placed)]) -> i32 {
         }
     }
     let covered = say_new_terminals(shim, &not_written);
-    println!("{}\n{}\n{}", open_programs_need_a_restart(), git_bash_off(), undo_any_time());
-    if covered { 0 } else { NOT_PLACED }
+    let git_bash_covered = has_git_bash().then(|| shell_files::turn_on_in_git_bash(shim, saw));
+    say_git_bash(git_bash_covered);
+    println!("{}\n{}", open_programs_need_a_restart(), undo_any_time());
+    if covered && git_bash_covered != Some(false) { 0 } else { NOT_PLACED }
+}
+
+/// Tell whether Git Bash is on this machine, beside the git that commands run.
+fn has_git_bash() -> bool {
+    real_tool("git").is_some_and(|git| git.ancestors().skip(2).take(2).any(|folder| folder.join("bin").join("bash.exe").is_file()))
+}
+
+/// Say whether new Git Bash windows check updates, where there is one.
+fn say_git_bash(covered: Option<bool>) {
+    if let Some(on) = covered {
+        println!("{}", git_bash(on));
+    }
 }
 
 fn put_first_on_the_users_path(folder: &str) -> Result<bool, NotDone> {
@@ -77,7 +93,8 @@ pub fn turn_off(shim: &Path) -> i32 {
         }
     };
     announce(off_path);
-    let was_on = turned_on_in(shim);
+    let (cleaned, every_file) = shell_files::take_out();
+    let was_on = turned_on_in(shim) || cleaned > 0;
     let removals = SHIM_NAMES.map(|tool| remove_copy(&placed_at(shim, tool)));
     let mut left: Vec<&Path> = removals.iter().flat_map(|removal| removal.left.iter().map(AsRef::as_ref)).collect();
     if turn_off_in(shim).is_err() {
@@ -89,13 +106,14 @@ pub fn turn_off(shim: &Path) -> i32 {
     let _ = fs::remove_dir(shim);
     let there_was_one = off_path || was_on || removals.iter().any(|removal| removal.there_was_one);
     println!("{}", if there_was_one { taken_off_path() } else { not_installed() });
-    if left.is_empty() { 0 } else { NOT_PLACED }
+    if left.is_empty() && every_file { 0 } else { NOT_PLACED }
 }
 
 /// Say what new terminals and this one run, and whether the placed copies are this saw's.
 pub fn say_status(shim: &Path) {
     say_new_terminals(shim, &[]);
-    println!("{}\n{}", say_this_terminal(shim), git_bash_off());
+    println!("{}", say_this_terminal(shim));
+    say_git_bash(has_git_bash().then(shell_files::is_on_in_git_bash));
     if env::current_exe().is_ok_and(|me| SHIM_NAMES.iter().any(|tool| in_place(shim, tool) && !same_contents(&me, &placed_at(shim, tool)))) {
         println!("{}", standin_out_of_date());
     }
