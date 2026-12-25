@@ -91,7 +91,8 @@ fn settings_a_checked_update_changes_stay_kept_and_emptied_ones_are_forgotten() 
     assert!(is_kept(&environment, &read(&environment, &top)));
     let changed = kept_before(&environment, &top).expect("the settings kept after the update");
     fs::remove_file(top.join(".git/hooks/pre-commit")).unwrap();
-    assert!(read(&environment, &top).is_empty());
+    let left = read(&environment, &top);
+    assert!(left.is_empty(), "{left:?}");
     assert!(keep_after_a_governed_change(&environment, &top, Some(&changed)));
     assert!(!forget(&environment, &changed.repository), "emptied settings were still kept");
 }

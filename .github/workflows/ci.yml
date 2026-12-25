@@ -129,7 +129,7 @@ jobs:
       - name: Test these crates
         env:
           PACKAGES: ${{ matrix.packages }}
-        run: cargo test --locked $PACKAGES
+        run: cargo test --locked --no-fail-fast $PACKAGES
 
   builds:
     name: builds (${{ matrix.system }})
