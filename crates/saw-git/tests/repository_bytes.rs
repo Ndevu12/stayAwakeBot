@@ -1,0 +1,106 @@
+//! Tests that a repository, and saw's hooks folder, whose names are not UTF-8 reach git unchanged,
+//! that a repository named like an option stays a folder, and that an empty repository path is
+//! refused.
+
+#![cfg(unix)]
+
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+
+use saw_git::calls::{CONFIG_MATCHING, INIT, REV_PARSE_TOP_LEVEL};
+use saw_git::{self as git, own, Call, Folders, Git, GitError, Pass, Request};
+
+mod support;
+use saw_platform::sandbox::Isolated;
+
+const NOT_UTF8_NAME: &[u8] = b"caf\xe9-\xff-repo";
+
+struct Places {
+    _isolated: Isolated,
+    git: Git,
+    repo: PathBuf,
+}
+
+impl Places {
+    fn new(name: &str) -> Places {
+        let isolated = Isolated::new(name).unwrap();
+        let hooks = isolated.folder("hooks").unwrap().join(OsStr::from_bytes(b"hooks-\xfe"));
+        fs::create_dir_all(&hooks).unwrap();
+        let folders = Folders { empty_hooks: hooks, neutral: isolated.folder("neutral/dir").unwrap() };
+        let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
+        let repo = isolated.folder("repos").unwrap().join(OsStr::from_bytes(NOT_UTF8_NAME));
+        fs::create_dir_all(&repo).unwrap();
+        let places = Places { _isolated: isolated, git, repo };
+        for args in [&["init", "-q"][..], &["config", "saw.marker", "reached"], &["commit", "-q", "--allow-empty", "-m", "one"]] {
+            support::fixture_git(&places.git.inherited, &places.repo, args, &[]);
+        }
+        own(&places.repo);
+        places
+    }
+
+    fn answer(&self, call: Call) -> Vec<u8> {
+        let request = Request::new(Some(&self.repo), call);
+        let done = self.git.run_in(&Pass::default(), &request).unwrap();
+        assert!(done.succeeded(), "{}", String::from_utf8_lossy(&done.stderr));
+        done.stdout
+    }
+}
+
+fn first_line(output: &[u8]) -> &[u8] {
+    output.split(|byte| *byte == b'\n').next().unwrap_or_default()
+}
+
+#[test]
+fn the_repository_reaches_git_as_its_own_bytes_after_a_separate_dash_c() {
+    let places = Places::new("repository-bytes-prepared");
+    let request = Request::new(Some(&places.repo), REV_PARSE_TOP_LEVEL.call());
+    let invocation = git::prepare(&request, places.git.program.as_deref(), &places.git.folders, &places.git.inherited).unwrap();
+    assert_eq!(invocation.leading_args[..2], [OsString::from("-C"), places.repo.as_os_str().to_os_string()]);
+}
+
+#[test]
+fn a_repository_whose_name_is_not_utf8_answers_init_rev_parse_and_config() {
+    let places = Places::new("repository-bytes-answers");
+    assert_eq!(first_line(&places.answer(REV_PARSE_TOP_LEVEL.call())), places.repo.as_os_str().as_bytes());
+    assert_eq!(places.answer(INIT.call()), b"");
+    assert_eq!(first_line(&places.answer(CONFIG_MATCHING.with(&[r"^saw\.marker$"]))), b"saw.marker reached");
+}
+
+#[test]
+fn a_hooks_folder_whose_name_is_not_utf8_reaches_git_unchanged() {
+    let places = Places::new("repository-bytes-hooks");
+    let request = Request::new(Some(&places.repo), REV_PARSE_TOP_LEVEL.call());
+    let invocation = git::prepare(&request, places.git.program.as_deref(), &places.git.folders, &places.git.inherited).unwrap();
+    let mut hooks_setting = b"core.hooksPath=".to_vec();
+    hooks_setting.extend_from_slice(places.git.folders.empty_hooks.as_os_str().as_bytes());
+    assert_eq!(invocation.leading_args[2..4], [OsString::from("-c"), OsStr::from_bytes(&hooks_setting).to_os_string()]);
+    assert_eq!(first_line(&places.answer(REV_PARSE_TOP_LEVEL.call())), places.repo.as_os_str().as_bytes());
+}
+
+#[test]
+fn a_repository_named_like_an_option_stays_a_folder() {
+    let places = Places::new("repository-like-an-option");
+    let like_an_option = Path::new("--version");
+    let request = Request::new(Some(like_an_option), REV_PARSE_TOP_LEVEL.call());
+    let invocation = git::prepare(&request, places.git.program.as_deref(), &places.git.folders, &BTreeMap::new()).unwrap();
+    assert_eq!(invocation.leading_args[..2], [OsString::from("-C"), OsString::from("--version")]);
+    match places.git.run(&request) {
+        Ok(done) => {
+            assert!(!done.succeeded());
+            assert!(!String::from_utf8_lossy(&done.stdout).contains("git version"));
+        }
+        Err(error) => assert!(matches!(error, GitError::NotRun(_)), "{error}"),
+    }
+}
+
+#[test]
+fn an_empty_repository_path_is_refused() {
+    let places = Places::new("repository-empty");
+    let request = Request::new(Some(Path::new("")), REV_PARSE_TOP_LEVEL.call());
+    let prepared = git::prepare(&request, places.git.program.as_deref(), &places.git.folders, &BTreeMap::new());
+    assert!(matches!(prepared, Err(GitError::Refused(_))), "{prepared:?}");
+    assert!(matches!(places.git.run(&request), Err(GitError::Refused(_))));
+}

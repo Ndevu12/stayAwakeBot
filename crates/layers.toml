@@ -1,0 +1,31 @@
+# The layer of each crate, lowest first.
+
+unsafe_allowed_in = "saw-platform"
+
+[layer]
+saw-data = 0
+saw-utils = 1
+saw-model = 2
+saw-ui = 2
+saw-platform = 3
+saw-git = 4
+saw-detect = 5
+saw-engine = 6
+saw-domains = 7
+saw-act = 7
+saw-present = 7
+saw-cli = 8
+
+# The one place each capability may be used.
+[home]
+external_programs = "crates/saw-platform/src/programs"
+git_commands = "crates/saw-git"
+program_runs = ["crates/saw-platform", "crates/saw-git"]
+network = ["crates/saw-platform/src/network", "crates/saw-platform/tests/support"]
+regex = "crates/saw-utils/src/patterns"
+signature_loading = ["crates/saw-engine/src/policy", "crates/saw-detect/src/signatures", "crates/saw-detect/examples", "crates/saw-detect/tests"]
+
+# The crates each crate may never depend on.
+[never_depends_on]
+saw-cli = ["saw-detect"]
+saw-present = ["saw-detect", "saw-engine", "saw-domains", "saw-act"]

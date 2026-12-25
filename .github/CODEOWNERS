@@ -1,11 +1,25 @@
 # Code owners. Rationale for each rule is kept in the private engineering repository.
 /config/security.yml                              @Ndevu12
 
-/src/stayawake/bots/security/data/signatures.yml  @Ndevu12
+/crates/saw-data/                                 @Ndevu12
 
 /.github/workflows/saw-guard.yml                 @Ndevu12
 /.github/workflows/release.yml                    @Ndevu12
 /.github/workflows/security-sentinel.yml          @Ndevu12
 /.github/actions/worm-scan/                       @Ndevu12
+
+/Cargo.toml                                       @Ndevu12
+/Cargo.lock                                       @Ndevu12
+/crates/dependencies.toml                         @Ndevu12
+/crates/layers.toml                               @Ndevu12
+/tests/test_rust_workspace.py                     @Ndevu12
+/tests/test_rust_source_homes.py                  @Ndevu12
+/tests/test_rust_locked_crates_advisories.py      @Ndevu12
+
+/crates/saw-detect/                               @Ndevu12
+/crates/saw-git/                                  @Ndevu12
+/crates/saw-engine/                               @Ndevu12
+/crates/saw-domains/                              @Ndevu12
+/crates/saw-act/                                  @Ndevu12
 
 /.github/CODEOWNERS                               @Ndevu12

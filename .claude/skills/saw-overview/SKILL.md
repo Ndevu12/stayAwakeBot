@@ -30,6 +30,9 @@ maintainer rather than working around it.
   lives here and in the code, **never in operator documentation**.
 - **Heuristic/SUSPECT findings are never auto-fixed**, and a compromised *host* is never
   "auto-cleaned".
+- **saw never runs commands or repository code in the operator's folder** — not through a runner,
+  not through a stand-in. Work on an update happens in saw's own copy, and saw's own writers carry
+  the checked result into the folder.
 - **Fail closed.** A target that could not be fully scanned (unreadable file, failed clone, malformed
   config) must never read as clean — the run fails. Warn loudly; never fail silently.
 - **Nothing saw leaves in a scanned tree is trusted unless it is proven.** A scan never skips saw's
@@ -122,6 +125,8 @@ Each of these was crossed in real work, and each crossing changed what a user wa
   in the user's terms ("this repository, not this machine"). It never adds how saw decides, a map of
   where it looks, or commentary on the tool. Promotional copy kept elsewhere follows its own rules
   and never flows into the tool's own text.
+- **Say "sign in to GitHub so saw can …" and name the command.** Operator text never says
+  "credential", "token" or "scope".
 - **`saw` may say what its own actions will destroy. It may not say what you can restore.** Advice
   to back up or preserve costs nothing; enumerating or auditing recovery tooling is someone else's
   capability, and out of scope.

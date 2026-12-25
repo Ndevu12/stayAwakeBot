@@ -1,0 +1,80 @@
+name: SAW Guard — block infected merges
+
+on:
+  pull_request:
+  push:
+    branches: [<branches>]
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  saw-guard:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    outputs:
+      verdict: ${{ steps.scan.outputs.verdict }}
+      infected: ${{ steps.scan.outputs.infected }}
+    steps:
+      - uses: <checkout>
+        with:
+          fetch-depth: 0
+      - id: scan
+        uses: <gate>
+        with:
+          remediate: 'off'
+          github-token: ${{ github.token }}
+          upload-sarif: true
+          upload-artifact: true
+
+  remediate:
+    needs: saw-guard
+    if: ${{ !cancelled() && (needs.saw-guard.outputs.verdict == 'infected' || (needs.saw-guard.outputs.infected != '' && needs.saw-guard.outputs.infected != '0')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: <checkout>
+        with:
+          fetch-depth: 0
+      - uses: <gate>
+        with:
+          remediate: pr
+          github-token: ${{ secrets.GH_SECURITY_TOKEN || github.token }}
+          fail-on: never
+          upload-artifact: true
+
+  pin-drift:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: <checkout>
+      - uses: <python>
+        with:
+          python-version: '3.13'
+      - name: Install saw from the hash lock of SAW Guard
+        env:
+          SAW_GUARD_COMMIT: <commit>
+          PYTHONSAFEPATH: '1'
+        run: |
+          guard="$RUNNER_TEMP/saw-guard"
+          git init -q "$guard"
+          git -C "$guard" fetch -q --depth 1 https://github.com/Ndevu12/SAW_GUARD "$SAW_GUARD_COMMIT"
+          git -C "$guard" checkout -q FETCH_HEAD
+          lock="$(PYTHONPATH="$guard" python3 -m guard.scanner_lock)"
+          python3 -I -m venv "$RUNNER_TEMP/saw"
+          PIP_CONFIG_FILE=/dev/null "$RUNNER_TEMP/saw/bin/python" -I -m pip install --disable-pip-version-check \
+            --require-hashes --no-deps --only-binary :all: -r "$lock"
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/saw/bin/saw" guard drift'

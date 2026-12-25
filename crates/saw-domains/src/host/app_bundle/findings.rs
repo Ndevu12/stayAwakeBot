@@ -1,0 +1,131 @@
+//! The findings the application-bundle check reports: a modified module, and what it could not
+//! read or clear.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::{joined, SurrogateText};
+
+use super::marker_scan::MarkerScan;
+use crate::host::models::{HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUNDLE_SCAN_BLOCKED_ID, WIPER_NOTE};
+
+const LONGEST_SHOWN: usize = 160;
+const MOST_NAMED: usize = 10;
+
+/// Build the finding for a module that looks modified. Takes the module and what a content scan of
+/// its folder established. Returns the finding: a payload when the scan confirmed markers.
+pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
+    if !scan.markers.is_empty() {
+        return HygieneIssue::new(
+            "app-bundle-payload",
+            "warning",
+            "Worm markers inside an installed application's own JavaScript",
+            joined([path_text(module).view(), format!(" looks modified, and a scan of its directory is CONFIRMED: {}.", scan.markers.join(", ")).as_str().into()], ""),
+            format!(
+                "Treat as a LIVE compromise: run `saw harden`, reinstall the application, rotate credentials LAST — {WIPER_NOTE}."
+            ),
+        );
+    }
+    HygieneIssue::new(
+        "app-bundle-appended-module",
+        "info",
+        "An application module looks modified",
+        joined([path_text(module).view(), format!(" carries content its build would not have produced. {}", corroboration(scan)).as_str().into()], ""),
+        "Compare it against the vendor's published copy, or reinstall the application. If it is not theirs, run `saw harden`.",
+    )
+}
+
+fn corroboration(scan: &MarkerScan) -> &'static str {
+    if scan.blocked() {
+        return "The scan that would clear it did not complete.";
+    }
+    if scan.ran() {
+        return "A scan of its directory found no confirmed markers, which does not clear it.";
+    }
+    "`saw audit --verify` looks harder at it."
+}
+
+/// Build the note that some application files were not checked in full. Takes the count of files
+/// whose tail starts too far back, the count of trees cut short, and the folders never entered.
+/// Returns the note, or none when every file was checked.
+pub fn unexamined_note(unbounded: usize, truncated: usize, never_entered: &[PathBuf]) -> Option<HygieneIssue> {
+    if unbounded == 0 && truncated == 0 && never_entered.is_empty() {
+        return None;
+    }
+    Some(HygieneIssue::new(
+        "app-bundle-partly-examined",
+        "info",
+        "Some application files were not checked in full",
+        "This result does not cover every file of the applications installed here.",
+        "Reinstall any application you do not recognise.",
+    ))
+}
+
+/// Build the finding that names what the host would not let this read. Takes the locations.
+/// Returns the finding, or none when there are none.
+pub fn unreadable_note(locations: &[PathBuf]) -> Option<HygieneIssue> {
+    if locations.is_empty() {
+        return None;
+    }
+    Some(HygieneIssue::new(
+        APP_BUNDLE_MODULE_UNREADABLE_ID,
+        "unknown",
+        "Part of an application could not be read",
+        joined(
+            [
+                "These could not be read, so nothing about what they hold was established, and they are UNKNOWN rather than clean: ".into(),
+                named(locations).view(),
+                ".".into(),
+            ],
+            "",
+        ),
+        format!("Read them yourself, or reinstall the applications they belong to. Do not rotate credentials yet: {WIPER_NOTE}."),
+    ))
+}
+
+/// Build the finding that `--verify` did not clear some modules. Takes what stopped each scan,
+/// each named once. Returns the finding, or none when every scan cleared.
+pub fn unscanned_note(reasons: &[String]) -> Option<HygieneIssue> {
+    if reasons.is_empty() {
+        return None;
+    }
+    Some(HygieneIssue::new(
+        APP_BUNDLE_SCAN_BLOCKED_ID,
+        "unknown",
+        "A module that looks modified was not cleared",
+        format!("`--verify` was asked for and the scan did not clear these modules: {}. They are UNKNOWN, not clean.", reasons.join("; ")),
+        format!(
+            "Resolve what stopped it and re-run, or compare each module against the vendor's copy. Do not rotate credentials yet: {WIPER_NOTE}."
+        ),
+    ))
+}
+
+/// Name locations once each, how many there were said first, each long one cut in the middle.
+/// Takes the locations. Returns the text, each path as main's text for it.
+pub fn named(locations: &[PathBuf]) -> SurrogateText {
+    let mut seen = HashSet::new();
+    let unique: Vec<SurrogateText> = locations.iter().map(|location| path_text(location)).filter(|text| seen.insert(text.clone())).collect();
+    let shown = joined(unique.iter().take(MOST_NAMED).map(elided).collect::<Vec<_>>().iter().map(SurrogateText::view), "; ");
+    let count = unique.len();
+    let lead = if count > MOST_NAMED {
+        format!("{count} of them, the first {MOST_NAMED} being — ")
+    } else if count > 1 {
+        format!("{count} of them — ")
+    } else {
+        String::new()
+    };
+    joined([lead.as_str().into(), shown.view()], "")
+}
+
+fn elided(path: &SurrogateText) -> SurrogateText {
+    let points = path.code_points();
+    if points.len() <= LONGEST_SHOWN {
+        return path.clone();
+    }
+    let keep = (LONGEST_SHOWN - 3) / 2;
+    let mut cut = points[..keep].to_vec();
+    cut.extend("...".chars().map(u32::from));
+    cut.extend_from_slice(&points[points.len() - keep..]);
+    SurrogateText::from_code_points(cut)
+}

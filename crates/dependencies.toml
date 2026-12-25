@@ -1,0 +1,77 @@
+# The outside crates saw may use.
+
+# Licences an outside crate may be used under.
+licences = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "CDLA-Permissive-2.0"]
+licence_exceptions = ["LLVM-exception"]
+
+# Crates that compile C or link a system library when they build.
+c_build_crates = ["cc", "cmake", "bindgen", "pkg-config", "vcpkg", "autotools", "openssl-src"]
+# "-sys" crates that build no C.
+sys_crates_without_c = ["windows-sys", "js-sys", "core-foundation-sys", "linux-raw-sys"]
+
+[c_build_exceptions]
+cc = "Locked only through iana-time-zone-haiku, which is built on Haiku alone."
+
+# The crates a manifest may name, and what each is fixed to.
+[direct.serde]
+review = "after the YAML review"
+[direct.serde_json]
+review = "after the YAML review"
+features = ["raw_value"]
+[direct.roxmltree]
+review = "M5"
+[direct.flate2]
+review = "M8"
+[direct.toml]
+review = "M8"
+default_features = false
+features = ["std", "parse"]
+[direct.unicode-properties]
+review = "M2"
+version = "=0.1.4"
+[direct.unicode-normalization]
+review = "M2"
+version = "=0.1.25"
+[direct.sha2]
+review = "kept: cryptography is never hand-written"
+[direct.libc]
+review = "M1"
+[direct.windows-sys]
+review = "M1"
+
+# Every outside crate in saw's lock files.
+[locked]
+crates = [
+  "adler2",
+  "block-buffer",
+  "cfg-if",
+  "const-oid",
+  "cpufeatures",
+  "crc32fast",
+  "crypto-common",
+  "digest",
+  "flate2",
+  "hybrid-array",
+  "itoa",
+  "libc",
+  "memchr",
+  "miniz_oxide",
+  "proc-macro2",
+  "quote",
+  "roxmltree",
+  "serde",
+  "serde_core",
+  "serde_derive",
+  "serde_json",
+  "sha2",
+  "simd-adler32",
+  "syn",
+  "tinyvec",
+  "typenum",
+  "unicode-ident",
+  "unicode-normalization",
+  "windows-link",
+  "windows-sys",
+  "zlib-rs",
+  "zmij",
+]

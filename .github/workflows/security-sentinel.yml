@@ -21,7 +21,7 @@ permissions:
   security-events: write           # upload SARIF to the code-scanning / Security tab (when available)
   actions: read                    # private repos: codeql-action/upload-sarif reads run metadata
 
-# Shared with the availability sentinel so the two never push to main concurrently.
+# One run at a time pushes to main.
 concurrency:
   group: stayawake-main-writer
   cancel-in-progress: false

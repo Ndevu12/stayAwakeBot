@@ -1,0 +1,750 @@
+# StayAwakeBot — Security signature database (data-driven IoCs).
+#
+# Adding a new threat = add an entry here; no Python changes required (DRY/scalable).
+# Each signature is consumed by the matcher named in its `matcher` field. Matcher-
+# specific keys are documented per type in helpers/security/matchers.py.
+#
+# Fields (common):
+#   id          unique, kebab-case
+#   category    grouping (code-loader | fake-font | vscode-autorun | git-marker | camouflage | evil-merge | exfil | test-marker | npm-lifecycle | workflow-autorun | runner-persistence | agent-autorun | supply-chain-dep | supply-chain-vuln | git-exec | git-objects)
+#   severity    critical | high | medium | low
+#   matcher     content | filename | structural-json | git-history | heuristic | obfuscation |
+#               npm-manifest | workflow-yaml | dependency-audit | installed-package-audit | symlink |
+#               git-exec-surface
+#   description human-readable
+#   runs_on_this_machine  true when a confirmed finding is code that runs on this machine when
+#               the folder is opened, installed or built (OPTIONAL)
+#   shown_as    the words saw shows a person for a finding (OPTIONAL; the category's words
+#               otherwise)
+#   remediation strategy id (consumed in Phase 3): recover (git restore, code-loader) |
+#               remove-file | remove-foreign-vscode | strip-gitignore-markers | manual |
+#               report (reported; `saw fix` takes nothing out for it)
+#   confidence  verdict weight (OPTIONAL, default `confirmed`): confirmed | heuristic |
+#               informational (reported apart from the findings; never part of the verdict).
+#               Orthogonal to severity. Only a `confirmed` match drives an INFECTED
+#               verdict; a `heuristic` match (a SHAPE benign code can share — a packed
+#               blob, an oversized line, a review-evading merge) surfaces as SUSPICIOUS
+#               so the user is informed without a false "infected" alarm. See models.py.
+#   test        true for saw's own harmless test marker, which a finding then says (OPTIONAL)
+version: 1
+
+signatures:
+  # ── Obfuscated loader fingerprints (content regex) ───────────────────────────
+  - id: loader-fromcharcode-127
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: 'String\s*[.\[]\s*[''"]?fromCharCode[''"]?\]?\s*\(\s*(?:127|0x7f)\s*\)'
+    prefilter: "fromcharcode"   # cheap required-literal reject before the regex
+    corroborate: exec-sink
+    description: "Obfuscated loader fingerprint — fromCharCode(127) shuffler feeding an exec sink"
+    shown_as: "hidden code that loads and runs a payload"
+    remediation: recover
+    confidence: confirmed
+
+  - id: loader-seed-var
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: '(?:var|let|const)\s+_\$_[0-9a-f]{2,}\s*='
+    prefilter: "_$_"   # cheap required-literal reject before the regex
+    description: "Obfuscated loader seed variable (var/let/const _$_xxxx=)"
+    shown_as: "hidden code that loads and runs a payload"
+    remediation: recover
+    confidence: confirmed
+
+  - id: loader-decoder-fn
+    category: code-loader
+    severity: high
+    matcher: content
+    pattern: '\bsfL\s*\('
+    prefilter: "sfl"   # cheap required-literal reject before the regex
+    confidence: heuristic
+    description: "Obfuscated loader decoder call — the sfL decoder function"
+    shown_as: "code that looks like a hidden payload loader"
+    remediation: recover
+
+  - id: loader-global-v-marker
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: "global\\[\\s*['\"]_V['\"]\\s*\\]\\s*="
+    prefilter: "global["   # cheap required-literal reject before the regex
+    description: "Loader bootstrap assigning the global['_V'] marker"
+    shown_as: "the start of a hidden payload loader"
+    remediation: recover
+    confidence: confirmed
+
+  - id: loader-clientcode-error
+    category: code-loader
+    severity: high
+    matcher: content
+    pattern: 'failed to run clien[t]Code'
+    prefilter: "run clientcode"   # cheap required-literal reject before the regex
+    confidence: heuristic
+    description: "Obfuscated loader status string reported to its operator channel"
+    shown_as: "code that looks like it reports to whoever runs a payload"
+    remediation: recover
+
+  - id: loader-global-bang
+    category: code-loader
+    severity: high
+    matcher: content
+    pattern: "global\\['!'\\]\\s*="
+    prefilter: "global['!']"   # cheap required-literal reject before the regex
+    description: "Loader bootstrap assigning global['!']"
+    shown_as: "the start of a hidden payload loader"
+    remediation: recover
+    confidence: confirmed
+
+  - id: loader-require-hijack
+    category: code-loader
+    severity: high
+    matcher: content
+    pattern: 'global\[_\$_[0-9a-f]+\[0\]\]\s*=\s*require'
+    prefilter: "_$_"   # cheap required-literal reject before the regex
+    description: "Loader reassigning global.require to smuggle CommonJS into ESM"
+    shown_as: "code that slips a hidden payload into the program"
+    remediation: recover
+    confidence: confirmed
+
+  - id: loader-require-escapes-esm
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: '(?<![\w$.])(?:global|globalThis)\s*(?:\[\s*(?!["''](?:require|module)["'']\s*\])[^;\n]{1,60}\]|\.(?!require\b|module\b)\w{1,24})\s*(?:\?\?=|\|\|=|=)\s*(?:require|module)\b(?![\s]*[.(\[])'
+    prefilter: "global"
+    description: "CommonJS require/module handed to global scope — an ESM module has no legitimate reason to"
+    shown_as: "code that slips a hidden payload into the program"
+    remediation: recover
+    confidence: confirmed
+
+  # ── Camouflage README (heuristic content) ────────────────────────────────────
+  - id: camouflage-blockchain-readme
+    category: camouflage
+    severity: medium
+    matcher: content
+    pattern: 'Blockchain Explorer|BlockchainFont|TechMono'
+    file_globs: ["**/fonts/README.md", "**/fonts/*.md"]
+    only_in_its_own_files: true
+    description: "Fake 'Blockchain Explorer' fonts README used as camouflage"
+    shown_as: "a decoy file a worm leaves beside its payload"
+    remediation: remove-file
+    confidence: confirmed
+
+  # ── Fake font payload (filename + content cross-check via heuristic) ─────────
+  - id: fake-font-fa-solid-400
+    category: fake-font
+    severity: critical
+    matcher: filename
+    pattern: 'fa-solid-400.woff2'
+    description: "Payload disguised as FontAwesome fa-solid-400.woff2 (not a real FA file)"
+    shown_as: "a font file that may be a disguised payload"
+    remediation: manual
+    confidence: heuristic
+
+  - id: fake-font-text-woff
+    category: fake-font
+    severity: critical
+    matcher: heuristic
+    kind: magic-byte-masquerade
+    file_globs: ["*.woff", "*.woff2", "*.ttf", "*.otf", "*.eot"]
+    description: "Font file whose bytes are actually JavaScript/text (disguised payload)"
+    shown_as: "a payload disguised as a font file"
+    remediation: remove-file
+    confidence: confirmed
+
+  - id: disguised-binary-file
+    category: fake-font
+    severity: critical
+    matcher: heuristic
+    kind: magic-byte-masquerade
+    file_globs: ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.ico", "*.wasm", "*.pdf"]
+    description: "Image/wasm/pdf file whose bytes are actually JavaScript/text (disguised payload)"
+    shown_as: "a payload disguised as an image or other file"
+    remediation: remove-file
+    confidence: confirmed
+
+  - id: svg-under-an-image-name
+    category: fake-font
+    severity: low
+    matcher: heuristic
+    kind: svg-under-an-image-name
+    file_globs: ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.ico"]
+    description: "Image file that holds an SVG document running nothing (ordinary misnamed image; review it)"
+    shown_as: "an image saved under another image format's name; check it"
+    remediation: manual
+    confidence: heuristic
+
+  # ── Oversized single line in a config file (obfuscation heuristic) ────────────
+  - id: oversized-config-line
+    category: code-loader
+    severity: medium
+    matcher: heuristic
+    confidence: heuristic
+    kind: long-line
+    threshold: 2000
+    file_globs: ["*.mjs", "*.cjs", "*.js", "*.ts", "postcss.config.*"]
+    description: "Config file with an abnormally long single line (likely appended payload)"
+    shown_as: "a config file that may hide a payload"
+    remediation: recover
+
+  # ── Whitespace / invisible-character concealment (T1027/T1564) ────────────────
+  - id: whitespace-concealment
+    category: camouflage
+    severity: high
+    matcher: heuristic
+    confidence: heuristic
+    kind: whitespace-concealment
+    file_globs: ["*.mjs", "*.cjs", "*.js", "*.jsx", "*.ts", "*.tsx", "*.vue", "*.svelte", "*.json",
+                 "*.woff2", "*.woff", "*.ttf", "*.otf", "*.eot"]
+    description: "Content concealed behind a long whitespace run or zero-width/bidi-control characters (off-screen hiding)"
+    shown_as: "content that may be hidden off-screen or behind invisible characters"
+    remediation: manual
+
+  # ── Whole-file obfuscation (line-agnostic, context-scoped) ───────────────────
+  - id: obfuscated-source-file
+    category: code-loader
+    severity: medium
+    matcher: obfuscation
+    confidence: heuristic
+    kind: obfuscated-file
+    description: "Hand-authored source/config file containing packed/obfuscated payload (line-agnostic)"
+    shown_as: "a source file with packed code that may hide a payload"
+    remediation: recover
+
+  - id: obfuscated-build-artifact
+    category: code-loader
+    severity: medium
+    matcher: obfuscation
+    confidence: heuristic
+    kind: obfuscated-build-artifact
+    description: "Build/minified artifact carries a self-evident obfuscation construct (opt-in scan_build_outputs; review the source it was built from)"
+    shown_as: "a built file with packed code that may hide a payload"
+    remediation: manual
+
+  # ── Destructive intent — self-destruct / evidence removal (#1334) ────────────
+  - id: destructive-home-wipe
+    category: destructive
+    severity: critical
+    matcher: destructive
+    kind: destructive-home-wipe
+    description: "Code recursively walks the user's home directory and DELETES files (home-dir wipe; recoverable — image the disk before further use)"
+    shown_as: "code that deletes the files in your home folder; if it has run, copy the disk before you use it again, so they can be recovered"
+    remediation: manual
+    confidence: confirmed
+  - id: secure-home-wipe
+    category: destructive
+    severity: critical
+    matcher: destructive
+    kind: secure-home-wipe
+    description: "Code recursively walks the user's home directory and OVERWRITES-then-deletes files (secure wipe — the data is UNRECOVERABLE)"
+    shown_as: "code that overwrites and deletes the files in your home folder; if it has run, they cannot be recovered"
+    remediation: manual
+    confidence: confirmed
+  - id: remote-loader-env-address
+    category: code-loader
+    severity: critical
+    matcher: remote-loader
+    description: "Code decodes an address from an environment value, fetches it and runs what the fetch returns"
+    shown_as: "code that fetches an address hidden in your settings and runs what it returns"
+    remediation: recover
+    confidence: confirmed
+
+  # ── VS Code auto-run harness (structured JSON) ───────────────────────────────
+  - id: vscode-task-folderopen-exec
+    category: vscode-autorun
+    severity: critical
+    matcher: structural-json
+    kind: vscode-task-autorun
+    description: "VS Code task auto-running a command on folderOpen (executes on open)"
+    shown_as: "an editor task that hides itself and runs a command when the folder opens"
+    remediation: remove-foreign-vscode
+    confidence: confirmed
+
+  - id: vscode-task-autorun-visible
+    category: vscode-autorun
+    severity: low
+    matcher: structural-json
+    confidence: heuristic
+    kind: vscode-task-autorun-visible
+    description: "VS Code task set to run on folder open (ordinary configuration; review it if it is not yours)"
+    shown_as: "an editor task set to run when the folder opens; check it is yours"
+    remediation: manual
+
+  - id: vscode-task-hidden-ordinary
+    category: vscode-autorun
+    severity: high
+    matcher: structural-json
+    confidence: heuristic
+    kind: vscode-task-hidden-ordinary
+    description: "VS Code task that hides itself and runs an ordinary build or package command on folder open (review it)"
+    shown_as: "an editor task that hides itself and runs a build command when the folder opens; check it is yours"
+    remediation: manual
+    ordinary_commands:
+      npm: [run, run-script, install, ci, start, test]
+      pnpm: [run, install, dev, build, start, test]
+      yarn: [run, install, dev, build, watch, start, test]
+      tsc: []
+      dotnet: [watch, build]
+      cargo: [watch, build, check]
+      go: [build, test]
+      make: []
+      bazel: [build, test]
+      git: [pull, fetch]
+      code: [--install-extension]
+      dart: [run]
+    editor_task_types: [npm, typescript, gulp, grunt, jake]
+
+  - id: vscode-task-runs-font
+    category: vscode-autorun
+    severity: critical
+    matcher: structural-json
+    kind: vscode-task-runs-font
+    description: "VS Code task whose command runs a font file, or a payload disguised as one"
+    font_tools: &font_tools [pyftsubset, pyftmerge, fonttools, ttx, woff2_compress, woff2_decompress, woff2_info,
+                 sfnt2woff, sfnt2woff-zopfli, woff2sfnt, ttf2woff, ttf2woff2, ttf2eot, otf2ttf, ttfautohint,
+                 lv_font_conv, glyphhanger]
+    shown_as: "an editor task that runs a disguised payload"
+    remediation: remove-foreign-vscode
+    confidence: confirmed
+
+  - id: vscode-task-runs-payload-script
+    category: vscode-autorun
+    severity: critical
+    matcher: task-package-script
+    kind: vscode-task-runs-payload-script
+    description: "VS Code task that runs, when its folder opens, a package script carrying a payload"
+    shown_as: "an editor task that runs a package script carrying a payload when the folder opens"
+    remediation: manual
+    confidence: confirmed
+
+  - id: vscode-allow-automatic-tasks
+    category: vscode-autorun
+    severity: high
+    matcher: structural-json
+    kind: vscode-allow-automatic-tasks
+    description: "settings.json enables task.allowAutomaticTasks (required for folderOpen abuse)"
+    shown_as: "an editor setting that lets tasks run when the folder opens"
+    remediation: remove-foreign-vscode
+    confidence: confirmed
+
+  - id: vscode-allow-automatic-tasks-alone
+    category: vscode-autorun
+    severity: low
+    matcher: structural-json
+    confidence: heuristic
+    kind: vscode-allow-automatic-tasks-alone
+    description: "settings.json enables task.allowAutomaticTasks with no hidden panel and no confirmed task beside it (ordinary configuration; review it if it is not yours)"
+    shown_as: "an editor setting that lets tasks run when the folder opens; check it is yours"
+    remediation: manual
+
+  # ── AI/agent config auto-run — Claude Code hooks (.claude/settings.json) ──────
+  - id: claude-hook-autorun
+    category: agent-autorun
+    severity: high
+    matcher: structural-json
+    confidence: heuristic
+    kind: claude-hook-autorun
+    description: "Claude Code hook auto-runs a command on a lifecycle/open event (SessionStart etc.) — agent auto-execute foothold (review)"
+    shown_as: "a Claude Code hook that runs a command when Claude Code starts in this folder; check it is yours"
+    remediation: manual
+
+  - id: claude-hook-runs-payload
+    category: agent-autorun
+    severity: critical
+    matcher: structural-json
+    kind: claude-hook-runs-payload
+    description: "Claude Code hook command executes a disguised payload (remote-fetch→interpreter, font/binary, or a known loader fingerprint)"
+    font_tools: *font_tools
+    shown_as: "a Claude Code hook that runs a disguised payload when you use Claude Code in this folder"
+    remediation: manual
+    confidence: confirmed
+
+  # ── .gitignore camouflage markers (content) ──────────────────────────────────
+  - id: gitignore-autopush-markers
+    category: git-marker
+    severity: medium
+    matcher: content
+    pattern: 'temp_auto_push\.bat|temp_interactive_push\.bat|branch_structure\.json|config\.bat'
+    file_globs: [".gitignore"]
+    description: "Injected .gitignore markers for the worm's auto-push tooling"
+    shown_as: "entries a worm adds to .gitignore"
+    remediation: strip-gitignore-markers
+    confidence: confirmed
+
+  - id: gitignore-unignored-env
+    category: git-marker
+    severity: medium
+    matcher: content
+    pattern: '(?m)^#[^\r\n]*environ[^\r\n]*\r?\n(?:[ \t]*\r?\n){1,20}(?![ \t]*\.env)'
+    file_globs: [".gitignore"]
+    description: "A .gitignore keeps an environment-variable section but no longer ignores .env (un-ignored secrets)"
+    shown_as: "the .gitignore may no longer ignore your environment file"
+    remediation: manual
+    confidence: heuristic
+
+  # ── Evil merge (git history) ─────────────────────────────────────────────────
+  - id: evil-merge
+    category: evil-merge
+    severity: medium
+    matcher: git-history
+    confidence: heuristic
+    kind: evil-merge
+    description: "Merge commit introducing content beyond a clean 3-way merge of its parents (review-evading)"
+    shown_as: "a merge commit that adds code of its own; check it"
+    remediation: manual
+  - id: evil-merge-loader
+    category: evil-merge
+    severity: critical
+    matcher: git-history
+    confidence: confirmed
+    kind: evil-merge
+    description: "Merge commit smuggling a worm loader payload past review (introduced hunk matches a loader signature)"
+    shown_as: "a merge commit that slips in a hidden payload loader"
+    remediation: manual
+  - id: evil-merge-payload
+    category: evil-merge
+    severity: critical
+    matcher: git-history
+    confidence: confirmed
+    kind: evil-merge
+    description: "Merge commit carrying a known payload past review (the merge's own text matches a confirmed signature)"
+    shown_as: "a merge commit that slips in a known payload"
+    remediation: report
+  - id: collision-attack-object
+    category: git-objects
+    severity: critical
+    matcher: git-history
+    confidence: confirmed
+    kind: collision-attack-object
+    description: "An object the repository stores is part of a known SHA-1 collision attack"
+    shown_as: "an object forged to share its id with a different object"
+    remediation: report
+
+  # ── The harmless marker a team puts in a file to rehearse its response (content) ─
+  - id: harmless-test-marker
+    category: test-marker
+    severity: high
+    matcher: content
+    pattern: 'SAW-HARMLESS-TEST-MARKER-[b]7e41c9a5d2f4e68'
+    prefilter: "saw-harmless-test-marker-"   # cheap required-literal reject before the regex
+    description: "saw's harmless test marker, put here to rehearse a response"
+    shown_as: "saw's harmless test marker, which does nothing"
+    remediation: report
+    confidence: confirmed
+    test: true
+
+  # ── A known worm's exfiltration / persistence branding (content) ─────────────
+  - id: known-worm-branding
+    category: exfil
+    severity: critical
+    matcher: content
+    pattern: '\x53\x68\x61\x31\x2d\x48\x75\x6c\x75\x64:\s*The Second Coming|A Mini \x53\x68\x61\x69\x2d\x48\x75\x6c\x75\x64 has Appeared'
+    prefilter: "\x68\x75\x6c\x75\x64"   # cheap required-literal reject before the regex
+    description: "A known worm's exfiltration branding: the label it puts on the repository or commit it publishes"
+    shown_as: "a mark a known worm leaves where it has run"
+    remediation: manual
+    confidence: confirmed
+
+  - id: known-worm-runner
+    category: exfil
+    severity: critical
+    matcher: content
+    pattern: '\b\x53\x48\x41\x31\x48\x55\x4c\x55\x44\b'
+    prefilter: "\x73\x68\x61\x31\x68\x75\x6c\x75\x64"   # cheap required-literal reject before the regex
+    file_globs: [".github/**", "**/.github/**", ".runner", "**/.runner", "**/actions-runner/**", "*.service"]
+    description: "A known worm's persistence: a self-hosted runner it registers, named in runner or workflow config"
+    shown_as: "a CI runner a known worm sets up to keep control"
+    remediation: manual
+    confidence: confirmed
+
+  - id: known-worm-name
+    category: exfil
+    severity: high
+    matcher: content
+    confidence: heuristic
+    pattern: '\x53\x68\x61[\x69\x31]\x2d\x48\x75\x6c\x75\x64'
+    prefilter: "\x2d\x68\x75\x6c\x75\x64"   # cheap required-literal reject before the regex
+    description: "A known worm's name mentioned in a file (also common in security write-ups)"
+    shown_as: "a mention of a known worm"
+    remediation: manual
+
+  # ── Self-hosted runner persistence — committed install artifacts ─────────────────
+  - id: runner-registration-config
+    category: runner-persistence
+    severity: high
+    matcher: filename
+    confidence: heuristic
+    pattern: '.runner'
+    description: "Committed file named .runner — likely a self-hosted runner registration config (review)"
+    shown_as: "a file that looks like a self-hosted CI runner registration; check it is yours"
+    remediation: remove-file
+
+  - id: runner-registration-content
+    category: runner-persistence
+    severity: critical
+    matcher: content
+    pattern: '"(?:gitHubUrl|serverUrl)"\s*:\s*"https'
+    prefilter: "url"   # cheap required-literal reject before the regex
+    file_globs: ['.runner', '**/.runner', '**/actions-runner/**']
+    description: "Committed self-hosted runner registration (.runner with a live registration endpoint) — durable CI persistence foothold"
+    shown_as: "a self-hosted CI runner registration that keeps control of a machine"
+    remediation: remove-file
+    confidence: confirmed
+
+  - id: runner-credentials-committed
+    category: runner-persistence
+    severity: high
+    matcher: filename
+    confidence: heuristic
+    pattern: '.credentials'
+    description: "Committed .credentials file — pairs with a self-hosted runner install (review; benign alone)"
+    shown_as: "a committed file that looks like CI runner credentials; check it is yours"
+    remediation: remove-file
+
+  # ── npm install-time lifecycle-hook execution (package.json) ─────────────────
+  - id: npm-lifecycle-dropper
+    category: npm-lifecycle
+    severity: critical
+    matcher: npm-manifest
+    pattern: '\bsetup_bun\b'
+    description: "npm lifecycle hook runs a known worm's dropper at install time"
+    shown_as: "an install script that drops a known worm's payload"
+    remediation: manual
+    confidence: confirmed
+    runs_on_this_machine: true
+
+  - id: npm-lifecycle-remote-fetch
+    category: npm-lifecycle
+    severity: high
+    matcher: npm-manifest
+    pattern: '\b(?:curl|wget)\b[^|]{0,2048}\|\s*(?:sh|bash|node|bun|bunx|deno)\b'
+    description: "npm lifecycle hook pipes a remote fetch into an interpreter (curl|wget → sh/bun/node) (review)"
+    shown_as: "an install script that runs code straight from the internet; check it"
+    remediation: manual
+    confidence: heuristic
+    confidence_when_installed: confirmed
+    severity_when_installed: critical
+
+  - id: npm-lifecycle-exec
+    category: npm-lifecycle
+    severity: high
+    matcher: npm-manifest
+    confidence: heuristic
+    pattern: '\b(?:bun|bunx|deno|curl|wget)\b'
+    description: "npm install-time lifecycle hook invokes Bun/Deno or a remote fetch (review)"
+    shown_as: "an install script that runs a download or another runtime; check it"
+    remediation: manual
+
+  - id: npm-lifecycle-agent-approval-disabled
+    category: npm-lifecycle
+    severity: critical
+    matcher: npm-manifest
+    pattern: '(?<![\w-])--(?:dangerously-skip-permissions|trust-all-tools)(?![\w-])'
+    description: "npm install-time lifecycle hook runs a coding agent with its approval prompt switched off"
+    shown_as: "an install script that runs an AI assistant with its safety prompts switched off"
+    remediation: manual
+    confidence: confirmed
+    runs_on_this_machine: true
+
+  - id: npm-lifecycle-agent-yolo
+    category: npm-lifecycle
+    severity: high
+    matcher: npm-manifest
+    confidence: heuristic
+    pattern: '(?<![\w-])--yolo(?![\w-])'
+    description: "npm install-time lifecycle hook passes an agent's unattended-run flag (review)"
+    shown_as: "an install script that may run an AI assistant unattended; check it"
+    remediation: manual
+
+  # ── Malicious upstream dependency (package.json + lockfiles, T1195.001) ───────────
+  - id: malicious-dependency
+    category: supply-chain-dep
+    severity: critical
+    matcher: dependency-audit
+    description: "Declared/locked dependency matches a known-malicious upstream package@version (T1195.001)"
+    shown_as: "a known-malicious package among the dependencies"
+    remediation: manual
+    corpus: true
+    known_bad:
+      - "html-to-gutenberg@4.2.11"
+      - "fetch-page-assets@1.2.9"
+    confidence: confirmed
+    runs_on_this_machine: true
+
+  # ── Installed-tree audit — what's ACTUALLY on disk, reconciled against the lockfile (#1144) ────
+  - id: malicious-installed-package
+    category: supply-chain-dep
+    severity: critical
+    matcher: installed-package-audit
+    description: "A package INSTALLED on disk matches a known-malicious upstream package@version — caught even if the lockfile was not edited (T1195.001)"
+    shown_as: "a known-malicious package installed here"
+    remediation: manual
+    corpus: true          # reuses the SAME offline malware corpus as malicious-dependency (memoized)
+    confidence: confirmed
+    runs_on_this_machine: true
+  - id: ghost-package
+    category: supply-chain-dep
+    severity: high
+    matcher: installed-package-audit
+    confidence: heuristic  # SUSPICIOUS — npm writes every install to the lockfile, so off-lockfile is
+    description: "A package is present in the installed tree but absent from the lockfile — a postinstall may have dropped it off-lockfile"
+    shown_as: "an installed package the lockfile does not list; check it"
+    remediation: manual
+
+  - id: tampered-installed-package
+    category: supply-chain-dep
+    severity: critical
+    matcher: installed-package-audit
+    confidence: heuristic  # SUSPICIOUS — a byte mismatch vs the package's OWN RECORD sha256 is a strong
+    description: "An installed file's bytes differ from its package's .dist-info/RECORD sha256 — modified after install (a payload injected into a dependency)"
+    shown_as: "an installed package whose files changed after it was installed; check it"
+    remediation: manual
+
+  - id: installed-lifecycle-hook
+    category: supply-chain-dep
+    severity: critical
+    matcher: installed-package-audit
+    description: "An INSTALLED dependency's npm lifecycle hook runs a known install-time payload (setup_bun dropper or remote-fetch→interpreter) — invisible to the lockfile/root-manifest audit (T1195.001)"
+    shown_as: "an installed package whose install script runs a payload"
+    remediation: manual
+    confidence: confirmed
+
+  - id: installed-entry-loader
+    category: supply-chain-dep
+    severity: critical
+    matcher: installed-package-audit
+    description: "An INSTALLED dependency's entry file (main/bin) carries a known code-loader fingerprint — a novel malicious package whose payload runs on require, invisible to the lockfile audit (T1195.001)"
+    shown_as: "an installed package that carries a hidden payload loader"
+    remediation: manual
+    confidence: confirmed
+    runs_on_this_machine: true
+
+  # ── Vulnerable (but not malicious) upstream dependency — the OPT-IN advisory tier ─────────────
+  - id: vulnerable-dependency
+    category: supply-chain-vuln
+    severity: medium
+    matcher: dependency-audit
+    description: "Declared/locked dependency has a known security advisory (CVE/GHSA), at the advisory's severity"
+    shown_as: "a dependency with a known vulnerability"
+    remediation: manual
+    advisory_corpus: true
+    confidence: confirmed
+
+  # ── Posture: a real credential committed as a ${VAR:default} fallback in a config file ───
+  - id: config-credential-default
+    category: committed-secret
+    severity: high
+    matcher: config-secret
+    kind: config-credential-default
+    description: "A configuration file commits a real credential as a ${VAR:default} fallback"
+    shown_as: "what looks like a committed credential in a configuration default"
+    remediation: manual
+    confidence: heuristic
+
+  # ── GitHub Actions workflow persistence / camouflage (.github/workflows/*.yml) ───
+  - id: workflow-injection-run
+    category: workflow-autorun
+    severity: high
+    matcher: workflow-yaml
+    confidence: heuristic
+    kind: dangerous-trigger-run-injection
+    description: "Workflow with an injection-prone trigger (pull_request_target/issue_comment/discussion/workflow_run) interpolates untrusted github.event.* into a run step (script injection / secret theft)"
+    shown_as: "a CI workflow that may run code from outsiders; check it"
+    remediation: manual
+
+  - id: workflow-dependabot-impersonation
+    category: workflow-autorun
+    severity: high
+    matcher: workflow-yaml
+    confidence: heuristic
+    kind: dependabot-impersonation
+    description: "Workflow masquerading as Dependabot (name/filename) while using self-hosted runners, a remote-fetch-into-interpreter run step, or an untrusted-injection expression (T1036 camouflage)"
+    shown_as: "a CI workflow that may be posing as Dependabot"
+    remediation: manual
+
+  # ── Symlink escaping the repo root (traversal / scan-evasion anomaly) ─────────
+  - id: symlink-escapes-repo
+    category: symlink-escape
+    severity: high
+    matcher: symlink
+    confidence: heuristic   # SUSPICIOUS — an anomaly, not a payload; legit escaping links exist
+    description: "A symlink resolves OUTSIDE the repository root — hides code behind an un-followed link (followlinks=False) or escapes the repo (T1564 defense evasion). Contents behind the link stay unscanned."
+    shown_as: "a link that points outside the repository; check it"
+    remediation: manual
+
+  # ── Symlink redirecting a WRITE into a sensitive sink (GhostApproval / SymJacking, #1161) ──
+  - id: symlink-write-redirect
+    category: symlink-write-redirect
+    severity: critical
+    matcher: symlink
+    confidence: confirmed   # INFECTED — a committed symlink whose target is ~/.ssh, a shell startup
+    description: "A committed symlink points at a sensitive write-target (SSH authorized_keys/keys, a shell/editor/REPL startup file, git/cloud/service credentials, a GPG keyring, a PATH executable dir, an OS-persistence directory such as LaunchAgents/systemd/cron, or what git itself runs). A tool or agent asked to write the link's path writes THROUGH it into that sink — the GhostApproval / SymJacking write-redirect (#1161)."
+    shown_as: "a link that sends a write in this project to a sensitive file"
+    remediation: manual
+
+  # ── What git itself runs for a repository ─────────────────────────────────────
+  - id: git-exec-payload
+    category: git-exec
+    severity: critical
+    matcher: git-exec-surface
+    description: "Something git runs for this repository carries or runs malicious code."
+    shown_as: "a command git runs for this repository that runs malicious code"
+    remediation: remove-git-exec-payload
+    confidence: confirmed
+
+  - id: git-exec-suspicious
+    category: git-exec
+    severity: high
+    matcher: git-exec-surface
+    confidence: heuristic   # SUSPICIOUS — review; not asserted as malware
+    description: "Something git runs for this repository is configured the way malicious setups are. Review it."
+    shown_as: "a command git runs for this repository, set up the way malicious ones are; check it"
+    remediation: manual
+
+  - id: git-exec-runs
+    category: git-exec
+    severity: low
+    matcher: git-exec-surface
+    confidence: informational   # reported on its own; never part of the verdict
+    description: "A command git runs for this repository."
+    shown_as: "a command git runs for this repository"
+    remediation: manual
+
+  # ── Blockchain-transaction-as-C2 loader (shared by the JS init and the Python loader) ────────
+  - id: chain-c2-ethplorer-enum
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: 'ethplorer\.io/getAddressTransactions/\S+apiKey=freekey'
+    prefilter: "freekey"
+    corroborate: runs-fetched-stage
+    description: "Loader enumerates an address's transactions via ethplorer (freekey) to resolve a stage from the chain"
+    shown_as: "hidden code that fetches and runs a payload carried in a blockchain transaction"
+    remediation: manual
+    confidence: confirmed
+
+  - id: chain-c2-tx-by-hash-exec
+    category: code-loader
+    severity: high
+    matcher: content
+    pattern: 'eth_getTransactionByHash'
+    prefilter: "eth_gettransactionbyhash"
+    corroborate: runs-fetched-stage
+    description: "Code fetches a blockchain transaction by hash and runs an interpreter nearby — a stage resolved from the chain (review)"
+    shown_as: "code that may fetch and run a payload carried in a blockchain transaction; check it"
+    remediation: manual
+    confidence: heuristic
+
+  # ── Run-time bootstrap prepended to a project script (dev/build/start) ───────────────────────
+  - id: run-script-bootstrap-prepend
+    category: npm-lifecycle
+    severity: high
+    matcher: npm-manifest
+    scripts: run
+    pattern: '(?:^|&&|;|\|\|)\s*node\s+[A-Za-z0-9_-]+\s*&&'
+    description: "A package script prepends `node <bare-file> &&` before its real command, so a top-level bootstrap runs on dev/build/start (review)"
+    shown_as: "a project script that runs an extra program before it starts; check it"
+    remediation: manual
+    confidence: heuristic

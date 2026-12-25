@@ -20,8 +20,9 @@ settings:
   # `-d DIR` overrides it for one run, as does STAYAWAKE_REPORTS_DIR. Unset by all three, a
   # scan writes nothing.
   # reports_dir: reports/security
-  # Optional: path to a custom signature DB (default: the one packaged with stayawake).
-  # signatures_path: config/my-signatures.yml
+  # Optional: path to a custom signature DB (default: the one packaged with stayawake). A relative
+  # path is read from this file's folder.
+  # signatures_path: my-signatures.yml
 
 targets:
   # Local clone paths or globs (expanded with ~ and shell-style wildcards).
@@ -69,12 +70,3 @@ allowlist:
   - {signature: claude-hook-autorun, path_glob: "tests/**"}
   - {signature: claude-hook-runs-payload, path_glob: "tests/**"}
   - {signature: whitespace-concealment, path_glob: "tests/**"}
-
-# Alerting. Channels read their secrets from env (SLACK_WEBHOOK_URL, GH_SECURITY_TOKEN).
-alerts:
-  slack: false
-  github_issues: false
-  # Minimum severity that triggers an alert.
-  min_severity: "high"
-
-# See config/urls.yml for the uptime sentinel configuration.

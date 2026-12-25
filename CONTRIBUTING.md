@@ -39,6 +39,27 @@ pip-compile pyproject.toml --generate-hashes --strip-extras -o requirements.lock
 
 Commit the result. The diff shows exactly which versions moved, which is the point.
 
+## How the code is laid out
+
+`saw` is one Rust program built from the workspace under `crates/`. Each crate has one layer, and a
+crate depends only on crates in lower layers. `crates/layers.toml` holds the layers and the one
+place each capability may be used, and a test enforces both.
+
+| Layer | Crates | What they hold |
+|---|---|---|
+| 0 | `saw-utils` | text, encodings and patterns every crate shares |
+| 1 | `saw-model`, `saw-ui` | the documents saw writes, and terminal output |
+| 2 | `saw-platform` | the operating system: files, programs, the network, the sandbox |
+| 3 | `saw-git` | every git command saw runs, and governed git |
+| 4 | `saw-detect` | the signatures and the checks that read content |
+| 5 | `saw-engine` | one engine: policy, planning, reading, judging and the records of what was judged |
+| 6 | `saw-domains`, `saw-act`, `saw-present` | the machine checks, the fixes, and the reports |
+| 7 | `saw-cli` | the commands, and the programs `saw`, `saw-git-standin` and `saw-mcp` |
+
+Every command runs on the same engine, so a change to what saw reads or judges is made once, in
+`saw-engine` or `saw-detect`, and reaches every command. A crate's tests live in its own `tests/`
+folder and use its public interface. Run one crate's tests with `cargo test -p <crate>`.
+
 ## Running the tests
 
 ```

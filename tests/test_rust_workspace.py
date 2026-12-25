@@ -1,0 +1,333 @@
+"""The Rust workspace keeps the rebuild's rules."""
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.support.rust_workspace import (REPO_ROOT, copy_manifests, declared_dependencies, load_toml,
+                                          member_manifests, separate_manifests, workspace_table)
+
+
+def layering_problems(root: Path) -> list[str]:
+    layers = load_toml(root / "crates" / "layers.toml")["layer"]
+    members = member_manifests(root)
+    problems = [f"{name} has no layer in crates/layers.toml" for name in members if name not in layers]
+    for name, path in members.items():
+        for dependency, spec in declared_dependencies(root, load_toml(path)):
+            if "path" not in spec or name not in layers or dependency not in layers:
+                continue
+            if layers[dependency] >= layers[name]:
+                problems.append(f"{name} (layer {layers[name]}) depends on {dependency} "
+                                f"(layer {layers[dependency]}); a crate depends only on lower layers")
+    return problems
+
+
+def direct_dependency_problems(root: Path) -> list[str]:
+    record = load_toml(root / "crates" / "dependencies.toml")["direct"]
+    problems = []
+    manifests = {**member_manifests(root), **separate_manifests(root)}
+    for name, path in manifests.items():
+        for dependency, spec in declared_dependencies(root, load_toml(path)):
+            if "path" in spec:
+                continue
+            entry = record.get(dependency)
+            if entry is None:
+                problems.append(f"{name} uses {dependency}, which the dependency record does not name")
+                continue
+            if name not in entry.get("scope", [name]):
+                problems.append(f"{name} uses {dependency}, which is recorded only for {entry['scope']}")
+            if "version" in entry and spec.get("version") != entry["version"]:
+                problems.append(f"{name} asks for {dependency} {spec.get('version')!r}; "
+                                f"the record fixes {entry['version']!r}")
+            if "default_features" in entry:
+                chosen = spec.get("default-features", spec.get("default_features", True))
+                if chosen != entry["default_features"]:
+                    problems.append(f"{name} sets default features of {dependency} to {chosen}; "
+                                    f"the record fixes {entry['default_features']}")
+            if "features" in entry:
+                for feature in spec.get("features", []):
+                    if feature not in entry["features"]:
+                        problems.append(f"{name} enables {dependency} feature {feature!r}, "
+                                        "which the record does not allow")
+    return problems
+
+
+def locked_outside_crates(root: Path) -> set[str]:
+    """Return the names of every outside crate in saw's lock files."""
+    locks = [root / "Cargo.lock"] + [path.parent / "Cargo.lock" for path in separate_manifests(root).values()]
+    names = set()
+    for lock in locks:
+        if lock.is_file():
+            names |= {package["name"] for package in load_toml(lock).get("package", []) if "source" in package}
+    return names
+
+
+def locked_set_problems(root: Path) -> list[str]:
+    recorded = set(load_toml(root / "crates" / "dependencies.toml")["locked"]["crates"])
+    locked = locked_outside_crates(root)
+    problems = [f"{name} is locked but not in the dependency record" for name in sorted(locked - recorded)]
+    problems += [f"{name} is no longer locked; remove it from the record so the count goes down"
+                 for name in sorted(recorded - locked)]
+    return problems
+
+
+def c_build_problems(root: Path) -> list[str]:
+    record = load_toml(root / "crates" / "dependencies.toml")
+    problems = []
+    for name, path in member_manifests(root).items():
+        package = load_toml(path)["package"]
+        if (path.parent / "build.rs").exists() or "build" in package or "links" in package:
+            problems.append(f"{name} has a build script or links a system library")
+    for name in sorted(locked_outside_crates(root)):
+        builds_c = name in record["c_build_crates"] or (
+            name.endswith("-sys") and name not in record["sys_crates_without_c"])
+        if builds_c and name not in record.get("c_build_exceptions", {}):
+            problems.append(f"{name} builds C or links a system library")
+    return problems
+
+
+def unsafe_problems(root: Path) -> list[str]:
+    allowed_in = load_toml(root / "crates" / "layers.toml")["unsafe_allowed_in"]
+    problems = []
+    if workspace_table(root).get("lints", {}).get("rust", {}).get("unsafe_code") != "forbid":
+        problems.append("the workspace does not forbid unsafe code")
+    for name, path in member_manifests(root).items():
+        lints = load_toml(path).get("lints", {})
+        if name == allowed_in:
+            if lints.get("rust", {}).get("unsafe_code") != "deny":
+                problems.append(f"{name} must deny unsafe code outside the places it allows it")
+        elif lints.get("workspace") is not True:
+            problems.append(f"{name} does not take the workspace lints, so unsafe code is not forbidden")
+    return problems
+
+
+def version_problems(root: Path) -> list[str]:
+    problems = []
+    if "version" in workspace_table(root).get("package", {}):
+        problems.append("the workspace declares a version; the version is only the git tag")
+    for name, path in member_manifests(root).items():
+        if "version" in load_toml(path)["package"]:
+            problems.append(f"{name} declares a version; the version is only the git tag")
+    return problems
+
+
+def licence_allowed(expression: str, licences: set[str], exceptions: set[str]) -> bool:
+    """Return whether an SPDX licence expression is satisfied by the allowed licences."""
+    tokens = re.findall(r"\(|\)|[^\s()]+", expression.replace("/", " OR "))
+    position = 0
+
+    def term() -> bool:
+        nonlocal position
+        token = tokens[position]
+        position += 1
+        if token == "(":
+            allowed = either()
+            position += 1
+        else:
+            allowed = token in licences
+        if position < len(tokens) and tokens[position] == "WITH":
+            allowed = allowed and tokens[position + 1] in exceptions
+            position += 2
+        return allowed
+
+    def both() -> bool:
+        nonlocal position
+        allowed = term()
+        while position < len(tokens) and tokens[position] == "AND":
+            position += 1
+            allowed = term() and allowed
+        return allowed
+
+    def either() -> bool:
+        nonlocal position
+        allowed = both()
+        while position < len(tokens) and tokens[position] == "OR":
+            position += 1
+            allowed = both() or allowed
+        return allowed
+
+    return bool(tokens) and either()
+
+
+def _outside_packages(manifest: Path) -> list[dict]:
+    result = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline", "--manifest-path", str(manifest)],
+        capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise unittest.SkipTest(
+            f"cargo could not read the locked crates of {manifest.parent} offline; run "
+            f"`cargo fetch --locked --manifest-path {manifest}` first. Error: {result.stderr.strip()[-300:]}")
+    return [package for package in json.loads(result.stdout)["packages"] if package["source"]]
+
+
+def licence_problems(root: Path) -> list[str]:
+    record = load_toml(root / "crates" / "dependencies.toml")
+    licences, exceptions = set(record["licences"]), set(record["licence_exceptions"])
+    problems = []
+    for manifest in [root / "Cargo.toml", *separate_manifests(root).values()]:
+        for package in _outside_packages(manifest):
+            if not licence_allowed(package.get("license") or "", licences, exceptions):
+                problems.append(f"{package['name']} {package['version']} is licensed "
+                                f"{package.get('license')!r}, which the record does not allow")
+    return problems
+
+
+class TheWorkspaceKeepsTheRules(unittest.TestCase):
+
+    def test_crates_depend_only_on_lower_layers(self):
+        self.assertEqual(layering_problems(REPO_ROOT), [])
+
+    def test_only_recorded_outside_crates_are_used(self):
+        self.assertEqual(direct_dependency_problems(REPO_ROOT), [])
+
+    def test_the_locked_crates_match_the_record(self):
+        self.assertEqual(locked_set_problems(REPO_ROOT), [])
+
+    def test_nothing_builds_c(self):
+        self.assertEqual(c_build_problems(REPO_ROOT), [])
+
+    def test_unsafe_code_stays_in_the_platform_crate(self):
+        self.assertEqual(unsafe_problems(REPO_ROOT), [])
+
+    def test_no_crate_carries_a_version(self):
+        self.assertEqual(version_problems(REPO_ROOT), [])
+
+    def test_outside_crates_use_recorded_licences(self):
+        if shutil.which("cargo") is None:
+            self.skipTest("cargo is not installed, so the licences of the locked crates cannot be read")
+        self.assertEqual(licence_problems(REPO_ROOT), [])
+
+
+class EachRuleCatchesItsViolation(unittest.TestCase):
+    """Each rule, broken in a copy of the workspace, is reported."""
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        copy_manifests(self.root)
+
+    def _edit(self, relative: str, old: str, new: str) -> None:
+        path = self.root / relative
+        text = path.read_text()
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1))
+
+    def test_the_copy_starts_clean(self):
+        for check in (layering_problems, direct_dependency_problems, locked_set_problems,
+                      c_build_problems, unsafe_problems, version_problems):
+            self.assertEqual(check(self.root), [], check.__name__)
+
+    def test_an_upward_dependency_is_reported(self):
+        self._edit("crates/saw-model/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\nsaw-engine = { path = "../saw-engine" }\n')
+        self.assertEqual(layering_problems(self.root),
+                         ["saw-model (layer 2) depends on saw-engine (layer 6); a crate depends only on lower layers"])
+
+    def test_a_same_layer_dependency_is_reported(self):
+        self._edit("crates/saw-act/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\nsaw-present = { path = "../saw-present" }\n')
+        self.assertEqual(len(layering_problems(self.root)), 1)
+
+    def test_a_crate_without_a_layer_is_reported(self):
+        self._edit("crates/layers.toml", "saw-act = 7\n", "")
+        self.assertIn("saw-act has no layer in crates/layers.toml", layering_problems(self.root))
+
+    def test_an_unrecorded_crate_is_reported(self):
+        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n", '[dependencies]\nfancy-regex = "0.14"\n')
+        self.assertEqual(direct_dependency_problems(self.root),
+                         ["saw-detect uses fancy-regex, which the dependency record does not name"])
+
+    def test_a_renamed_unrecorded_crate_is_reported(self):
+        self._edit("crates/saw-engine/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\nregex = { package = "fancy-regex", version = "0.14" }\n')
+        self.assertEqual(len(direct_dependency_problems(self.root)), 1)
+
+    def test_a_crate_outside_its_scope_is_reported(self):
+        self._edit("crates/saw-engine/Cargo.toml", "[dependencies]\n", '[dependencies]\ntokio = "1"\n')
+        self.assertEqual(len(direct_dependency_problems(self.root)), 1)
+
+    def test_a_forbidden_feature_is_reported(self):
+        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\ntoml = { version = "1", default-features = false, features = ["std", "parse", "display"] }\n')
+        self.assertEqual(direct_dependency_problems(self.root),
+                         ["saw-detect enables toml feature 'display', which the record does not allow"])
+
+    def test_default_features_left_on_are_reported(self):
+        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\ntoml = { version = "1", features = ["std", "parse"] }\n')
+        self.assertEqual(len(direct_dependency_problems(self.root)), 1)
+
+    def test_an_unpinned_unicode_version_is_reported(self):
+        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
+                   '[dependencies]\nunicode-properties = "0.1"\n')
+        self.assertEqual(len(direct_dependency_problems(self.root)), 1)
+
+    def test_a_workspace_inherited_crate_is_checked(self):
+        self._edit("Cargo.toml", "[workspace.package]", '[workspace.dependencies]\nureq = "3"\n\n[workspace.package]')
+        self._edit("crates/saw-act/Cargo.toml", "[dependencies]\n", "[dependencies]\nureq.workspace = true\n")
+        self.assertEqual(direct_dependency_problems(self.root),
+                         ["saw-act uses ureq, which the dependency record does not name"])
+
+    def test_a_new_locked_crate_is_reported(self):
+        self._append("Cargo.lock", '\n[[package]]\nname = "ring"\nversion = "0.17.14"\n'
+                     'source = "registry+https://github.com/rust-lang/crates.io-index"\n')
+        self.assertEqual(locked_set_problems(self.root), ["ring is locked but not in the dependency record"])
+
+    def test_a_crate_that_left_the_lock_must_leave_the_record(self):
+        self._edit("crates/dependencies.toml", "crates = [\n", 'crates = [\n  "aaa-gone",\n')
+        self.assertEqual(locked_set_problems(self.root),
+                         ["aaa-gone is no longer locked; remove it from the record so the count goes down"])
+
+    def test_a_c_building_crate_is_reported(self):
+        self._append("Cargo.lock", '\n[[package]]\nname = "openssl-sys"\nversion = "0.9.0"\n'
+                     'source = "registry+https://github.com/rust-lang/crates.io-index"\n')
+        self.assertIn("openssl-sys builds C or links a system library", c_build_problems(self.root))
+
+    def test_a_build_script_is_reported(self):
+        (self.root / "crates" / "saw-model" / "build.rs").write_text("fn main() {}\n")
+        self.assertEqual(c_build_problems(self.root), ["saw-model has a build script or links a system library"])
+
+    def test_a_crate_that_drops_the_workspace_lints_is_reported(self):
+        self._edit("crates/saw-detect/Cargo.toml", "[lints]\nworkspace = true\n", "")
+        self.assertEqual(len(unsafe_problems(self.root)), 1)
+
+    def test_a_workspace_that_stops_forbidding_unsafe_is_reported(self):
+        self._edit("Cargo.toml", 'unsafe_code = "forbid"', 'unsafe_code = "warn"')
+        self.assertEqual(unsafe_problems(self.root), ["the workspace does not forbid unsafe code"])
+
+    def test_a_crate_version_is_reported(self):
+        self._edit("crates/saw-cli/Cargo.toml", 'name = "saw-cli"\n', 'name = "saw-cli"\nversion = "1.0.0"\n')
+        self.assertEqual(version_problems(self.root),
+                         ["saw-cli declares a version; the version is only the git tag"])
+
+    def _append(self, relative: str, text: str) -> None:
+        path = self.root / relative
+        path.write_text(path.read_text() + text)
+
+
+class LicenceExpressions(unittest.TestCase):
+    LICENCES = {"MIT", "Apache-2.0", "Unicode-3.0"}
+
+    def test_expressions(self):
+        cases = {
+            "MIT": True,
+            "MIT/Apache-2.0": True,
+            "Unlicense OR MIT": True,
+            "(MIT OR Apache-2.0) AND Unicode-3.0": True,
+            "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": True,
+            "MIT AND GPL-3.0-only": False,
+            "LGPL-2.1-or-later": False,
+            "Apache-2.0 WITH Classpath-exception-2.0": False,
+            "": False,
+        }
+        for expression, expected in cases.items():
+            self.assertEqual(licence_allowed(expression, self.LICENCES, {"LLVM-exception"}), expected, expression)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,14 +1,14 @@
 name: CI — install & test
 
-# Validation gate that runs BEFORE code is trusted: install the package and run the
-# test suite on every pull request and on pushes to main. Doc/report-only commits
+# Validation gate that runs BEFORE code is trusted: build and install saw and run its tests on
+# every pull request and on pushes to main and the rebuild branch. Doc/report-only commits
 # (reports/**, README.md) are skipped so the per-run sentinel pushes don't trigger
 # a full test run. Mark this as a required status check in branch protection so
 # nothing merges to main without it passing.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, rebuild/one-engine]
     paths-ignore:
       - 'reports/**'
       - 'README.md'
@@ -22,61 +22,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  writing-rules:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false   # report every minor's result, not just the first to fail
-      matrix:
-        python-version: ['3.11', '3.12', '3.13', '3.14']   # the supported range (see requires-python)
-        share: [1, 2, 3]   # parallel parts of the suite; keep SHARES below equal to its length
     env:
-      SHARES: 3
+      CHECK: .claude/skills/before-publishing/doc_rules_check.py
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-
-      - name: Set up toolchain
-        uses: ./.github/actions/setup
         with:
-          python-version: ${{ matrix.python-version }}
+          fetch-depth: 0
 
-      - name: Run test suite (share ${{ matrix.share }})
-        run: python -m tests.support.shard run ${{ matrix.share }} "$SHARES" "share-${{ matrix.share }}.json"
+      - name: Take the checker and the pull request from the base branch and the event
+        run: |
+          base=$(python3 -c 'import json, os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["base"]["sha"])')
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          python3 -c 'import json, os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["body"] or "")' > "$RUNNER_TEMP/body.md"
+          git show "$base:$CHECK" > "$RUNNER_TEMP/check.py" 2>/dev/null || cp "$CHECK" "$RUNNER_TEMP/check.py"
 
-      - name: Keep what this share ran
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
-        with:
-          name: tests-${{ matrix.python-version }}-share-${{ matrix.share }}
-          path: share-${{ matrix.share }}.json
-          if-no-files-found: error
-          retention-days: 3
-
-  every-test-ran-once:
-    needs: test
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-
-      - name: Set up toolchain
-        uses: ./.github/actions/setup
-
-      - name: Collect what each share ran
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
-        with:
-          pattern: tests-*-share-*
-          path: shares
-
-      - name: Every test ran in exactly one share, on every Python version
+      - name: The pull request body and every commit message follow the writing rules
         run: |
           status=0
-          for version in $(ls shares | sed -E 's/^tests-(.*)-share-[0-9]+$/\1/' | sort -u); do
-            echo "Python $version:"
-            python -m tests.support.shard verify shares/tests-"$version"-share-*/share-*.json || status=1
+          python3 "$RUNNER_TEMP/check.py" /dev/null --pr "$RUNNER_TEMP/body.md" || status=1
+          # A commit already on the rebuild branch was checked by the pull request that brought it there.
+          rebuild=$(git rev-parse --verify --quiet origin/rebuild/one-engine) || rebuild=$BASE
+          for commit in $(git rev-list --no-merges HEAD --not "$BASE" "$rebuild"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message.txt"
+            echo "commit $commit"
+            python3 "$RUNNER_TEMP/check.py" /dev/null --commit "$RUNNER_TEMP/message.txt" || status=1
           done
           exit $status
+
+      - name: Doc comments the change adds follow the writing rules
+        run: |
+          git diff "$BASE...HEAD" > "$RUNNER_TEMP/change.diff"
+          python3 "$RUNNER_TEMP/check.py" "$RUNNER_TEMP/change.diff" | while IFS= read -r line; do
+            case "$line" in *" problem(s)") echo "$line" ;; *) echo "::warning::$line" ;; esac
+          done
 
   windows:
     runs-on: windows-latest
@@ -89,13 +71,23 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build saw's Rust programs as the Windows wheel does
-        working-directory: src/stayawake/bots/mcp/session
-        run: cargo build --locked --release --bin saw-mcp --bin saw-git-standin
+      - name: Run the Rust workspace's tests that run on Windows
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine
+
+      - name: Run harden's and the fix folders' tests that run on Windows
+        run: cargo test --locked -p saw-act --test harden_on_windows --test fix_folder_holds_what_is_stored
+
+      - name: Run the engine's tests that run on Windows
+        run: cargo test --locked -p saw-engine --test a_place_windows_may_open_elsewhere_keeps_no_record --test scan_judges_names_a_disk_holds_as_one
+
+      - name: Run the build folders' test where a disk ignores letter case
+        run: cargo test --locked -p saw-act --test a_build_folder_is_cleared_by_its_own_name
+
+      - name: Run the tests that git takes the paths saw gives it
+        run: cargo test --locked -p saw-git --test a_tree_holds_its_commit --test a_resolved_folder_is_put_back
 
       - name: Run the git stand-in's tests that run on Windows
-        working-directory: src/stayawake/bots/mcp/session
-        run: cargo test --locked --release --test standin_runs_the_real_git_on_every_system --test platform_names_files_and_owners_alike
+        run: cargo test --locked -p saw-cli --test standin_platform_names_files_and_owners_alike --test standin_runs_the_real_git_on_every_system
 
       - name: Scan a folder
         shell: bash
@@ -105,20 +97,6 @@ jobs:
           dir="$(mktemp -d)"
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
-
-      - name: Check every file an update brings on a case-insensitive disk
-        run: python -m unittest -v tests.bots.security.test_govern_checks_every_name
-
-      - name: Save saw's own files and harden on Windows
-        if: ${{ !cancelled() }}
-        run: >-
-          python -m unittest -v
-          tests.utils.test_saws_files_are_written_on_windows
-          tests.bots.security.test_harden_removes_a_kit_on_windows
-          tests.bots.security.test_harden_holds_on_windows
-          tests.utils.test_reading_without_following_on_windows
-          tests.utils.test_windows_denial
-          tests.utils.test_programs_are_never_found_in_the_working_directory
 
   session:
     runs-on: ubuntu-latest
@@ -131,5 +109,51 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Test the editor session
-        run: cargo test --manifest-path src/stayawake/bots/mcp/session/Cargo.toml --locked
+      - name: Test the Rust workspace
+        run: cargo test --workspace --locked
+
+      - name: Install llvm-mingw for the Windows builds
+        env:
+          LLVM_MINGW: llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
+          LLVM_MINGW_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/$LLVM_MINGW.tar.xz"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum --check --strict
+          tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$LLVM_MINGW/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Rust workspace for every platform
+        run: |
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+            aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+              x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm; do
+            cargo build --workspace --locked --release --target "$target"
+          done
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo check --workspace --locked --target "$target"
+          done
+
+      - name: Windows binaries need only what Windows provides
+        run: |
+          status=0
+          for exe in target/*-pc-windows-gnullvm/release/*.exe; do
+            extra=$(llvm-objdump -p "$exe" | sed -n 's/.*DLL Name: //p' \
+              | grep -viE '^(kernel32|ntdll|advapi32|bcrypt|bcryptprimitives|shell32|user32|ws2_32|userenv|ole32|combase)\.dll$|^api-ms-win-' || true)
+            if [ -n "$extra" ]; then echo "::error::$exe needs DLLs Windows does not provide: $extra"; status=1; fi
+          done
+          exit $status
+
+      - name: Set up saw
+        uses: ./.github/actions/setup
+
+      - name: Check the Rust workspace rules and the repository's own checks
+        env:
+          SAW_ADVISORY_CACHE_DIR: ${{ runner.temp }}/saw-advisories
+        run: |
+          git fetch --no-tags --depth=1 origin "$(cat tests/parity/main.pin)"
+          cargo fetch --locked
+          pip install -r requirements-tests.txt
+          saw db update -e cargo --no-stream
+          python -m unittest discover -s tests

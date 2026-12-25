@@ -8,16 +8,19 @@ Install `saw`, scan a repository, read the verdict, act on it. About five minute
 
 ## 1. Install
 
-You need **Python 3.11 or newer** (3.11–3.14 are tested, and newer releases keep working).
+You need **Python 3.11 or newer** for pip to install saw.
 
 ```bash
 pip install stayawakebot          # or: pipx install stayawakebot
 ```
 
 The distribution is `stayawakebot`; the command it installs is `saw` (with `stayawake` as an
-identical long alias). If pip answers `No matching distribution found for stayawakebot`, your Python
-is older than 3.11 — that is how pip reports a version mismatch. Install a 3.11+ interpreter and try
-again.
+identical long alias). pip installs a ready-built `saw` on macOS (Apple silicon and Intel), Linux
+(x86_64 and aarch64) and Windows (x86_64). Anywhere else it builds `saw` from source, which needs
+[Rust](https://rustup.rs) 1.99 or newer.
+
+If pip answers `No matching distribution found for stayawakebot`, your Python is older than 3.11 —
+that is how pip reports a version mismatch. Install a 3.11+ interpreter and try again.
 
 No Python at all? The same code ships as a non-root image:
 
