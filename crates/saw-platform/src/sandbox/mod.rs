@@ -2,12 +2,11 @@
 //! writes there.
 
 pub mod paths;
-mod planted_program;
 pub mod scratch;
 pub mod stores;
 pub mod write;
 
-pub use planted_program::plant_program;
+pub use crate::programs::planted_program::plant_program;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
