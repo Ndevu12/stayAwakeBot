@@ -19,6 +19,10 @@ reader, not the mechanism or the weakness it closed.
   the reason.
 
 ### Fixed
+- In a terminal `saw govern install` covers, a gh command that brings in files, such as
+  `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
+- A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
+  keeps the upstream it was given when that upstream is a remote the folder already has.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 - `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
