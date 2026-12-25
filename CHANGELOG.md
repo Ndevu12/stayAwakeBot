@@ -22,6 +22,10 @@ reader, not the mechanism or the weakness it closed.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 
+### Fixed
+- `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
+  that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed

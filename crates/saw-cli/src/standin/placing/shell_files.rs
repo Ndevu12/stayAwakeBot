@@ -3,13 +3,14 @@
 
 use std::env;
 use std::fs;
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// The shell startup files saw turns the check on in, those present first.
 const RC_NAMES: [&str; 3] = [".zshrc", ".bashrc", ".profile"];
 const DEFAULT_RC: &str = ".profile";
-const BLOCK_BEGIN: &str = "# >>> saw govern >>>";
-const BLOCK_END: &str = "# <<< saw govern <<<";
+const BLOCK_BEGIN: &[u8] = b"# >>> saw govern >>>";
+const BLOCK_END: &[u8] = b"# <<< saw govern <<<";
 
 /// Give the home folder `HOME` names, none when it is unset or empty.
 pub fn home() -> Option<PathBuf> {
@@ -50,31 +51,36 @@ pub fn activate_text(shim: &Path, saw: &str) -> String {
     )
 }
 
-/// Give a shell startup file's text with saw's block, and nothing else of saw's, at its end.
-pub fn with_block(text: &str, activate: &Path) -> String {
-    let mut kept = without_block(text);
-    if !kept.is_empty() && !kept.ends_with('\n') {
-        kept.push('\n');
+/// Give a shell startup file's content with saw's block, and nothing else of saw's, at its end.
+pub fn with_block(content: &[u8], activate: &Path) -> Vec<u8> {
+    let mut kept = without_block(content);
+    if !kept.is_empty() && !kept.ends_with(b"\n") {
+        kept.push(b'\n');
     }
     let quoted = single_quoted(&activate.to_string_lossy());
-    kept.push_str(&format!("{BLOCK_BEGIN}\n[ -f {quoted} ] && . {quoted}\n{BLOCK_END}\n"));
+    let turned_on = format!("[ -f {quoted} ] && . {quoted}");
+    kept.extend([BLOCK_BEGIN, turned_on.as_bytes(), BLOCK_END, b""].join(&b'\n'));
     kept
 }
 
-/// Give a shell startup file's text with every saw block taken out.
-pub fn without_block(text: &str) -> String {
-    let mut kept = String::new();
-    let mut skipping = false;
-    for line in text.split_inclusive('\n') {
-        let bare = line.trim_end_matches(['\n', '\r']);
+/// Give a shell startup file's content with every whole saw block taken out.
+pub fn without_block(content: &[u8]) -> Vec<u8> {
+    let (mut kept, mut block) = (Vec::new(), Vec::new());
+    for line in content.split_inclusive(|byte| *byte == b'\n') {
+        let bare = line.strip_suffix(b"\n").unwrap_or(line);
+        let bare = bare.strip_suffix(b"\r").unwrap_or(bare);
         if bare == BLOCK_BEGIN {
-            skipping = true;
-        } else if skipping {
-            skipping = bare != BLOCK_END;
+            kept.append(&mut block);
+            block.extend(line);
+        } else if block.is_empty() {
+            kept.extend(line);
+        } else if bare == BLOCK_END {
+            block.clear();
         } else {
-            kept.push_str(line);
+            block.extend(line);
         }
     }
+    kept.append(&mut block);
     kept
 }
 
@@ -95,10 +101,30 @@ pub fn every_rc() -> Vec<PathBuf> {
     home().map(|home| RC_NAMES.iter().map(|name| home.join(name)).collect()).unwrap_or_default()
 }
 
-/// Write a shell startup file's new text over its old in place, through a link at its name,
-/// keeping the file, its owner and its mode.
-pub fn rewrite_in_place(rc: &Path, text: &str) -> std::io::Result<()> {
-    fs::write(rc, text)
+/// Change a shell startup file in place, through a link at its name, keeping the file, its owner and its mode. Tells whether it
+/// changed, and gives an error for one saw could not read or write.
+pub fn change_in_place(rc: &Path, changed: impl Fn(&[u8]) -> Vec<u8>) -> std::io::Result<bool> {
+    let mut old = Vec::new();
+    match fs::File::open(rc) {
+        Ok(mut file) => drop(file.read_to_end(&mut old)?),
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let new = changed(&old);
+    if new == old {
+        return Ok(false);
+    }
+    let same = old.iter().zip(&new).take_while(|(here, there)| here == there).count();
+    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(false).open(rc)?;
+    write_from(&mut file, same, &new).inspect_err(|_| drop(write_from(&mut file, same, &old)))?;
+    Ok(true)
+}
+
+/// Make a file hold some content, given how many of its first bytes it holds already.
+fn write_from(file: &mut fs::File, same: usize, content: &[u8]) -> std::io::Result<()> {
+    file.seek(SeekFrom::Start(same as u64))?;
+    file.write_all(&content[same..])?;
+    file.set_len(content.len() as u64)
 }
 
 fn single_quoted(word: &str) -> String {
