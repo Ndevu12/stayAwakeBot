@@ -6,6 +6,7 @@ use std::path::Path;
 
 use super::listings::{IndexEntry, index_entries, refs_listed};
 use super::reproduce::{BRANCH_NOT_TEXT, Holding, tree_of_files};
+use super::upstreams::{Upstream, upstreams_of_new_branches};
 use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, output_of, small_text, small_utf8_text, state_bytes};
 use crate::calls::{COMMIT_TREE_FILES_IN_A_COPY, DIFF_TREE_FILES_IN_A_COPY, FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY, LS_FILES_ENTRIES_IN_A_COPY};
 use crate::{Git, Request};
@@ -57,6 +58,8 @@ pub struct Replayed {
     pub files_after: String,
     pub index: Vec<IndexChange>,
     pub refs: Vec<RefChange>,
+    /// The upstream the command gave each branch it created.
+    pub upstreams: Vec<Upstream>,
     /// What the copy's HEAD file holds after, trimmed.
     pub head: String,
     /// The operation state files and folders the command left or changed.
@@ -111,6 +114,7 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
     let files = files_changed(&listed);
     let (refs_after, _) = refs_listed(&output_of(git, &Request::new(Some(bare), FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY.call())).unwrap_or_default());
     let refs = changed_refs(&holding.refs, &refs_after);
+    let upstreams = upstreams_of_new_branches(git, bare, &refs);
     let head = small_utf8_text(&bare.join("HEAD"));
     let pseudo_refs = PSEUDO_REFS.iter().filter_map(|name| {
         let held = String::from_utf8_lossy(holding.state_of(name).unwrap_or_default()).into_owned();
@@ -129,7 +133,7 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
     let Ending { finished, output, fetch_head, exit_code } = ending;
     let said = last_characters(if output.1.is_empty() { &output.0 } else { &output.1 });
     Replayed {
-        holding: holding.clone(), finished, said, files, files_after, index, refs, head, state_left, state_removed,
+        holding: holding.clone(), finished, said, files, files_after, index, refs, upstreams, head, state_left, state_removed,
         stash_log: if stash_log != stash_before { stash_log } else { None }, pseudo_refs, output, fetch_head, exit_code,
     }
 }
