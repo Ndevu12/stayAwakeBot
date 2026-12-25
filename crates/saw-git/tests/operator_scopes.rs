@@ -17,8 +17,10 @@ use saw_platform::sandbox::Isolated;
 
 const HELPER: &[u8] = b"[credential]\n\thelper = store\n";
 
+/// Give a git with the sandbox's environment and no system settings file, then the `added` variables.
 fn git_with(isolated: &Isolated, added: &[(&str, &str)]) -> Git {
     let mut variables: BTreeMap<OsString, OsString> = isolated.sandbox().env().os_variables().clone();
+    variables.insert("GIT_CONFIG_SYSTEM".into(), "/dev/null".into());
     for (name, value) in added {
         variables.insert(name.into(), value.into());
     }

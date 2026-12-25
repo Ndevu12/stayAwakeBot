@@ -117,6 +117,7 @@ fn the_tips_name_each_stash_entry_and_each_checkout() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_checkout_whose_git_folder_name_is_not_utf8_keeps_its_own_refs_listed() {
     use std::os::unix::ffi::OsStrExt;
     let isolated = Isolated::new("history-store-tips-bytes").unwrap();

@@ -101,6 +101,7 @@ fn run_git(git: &Git, repo: &Path, args: &[&str], paths: &[&[u8]]) {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn every_byte_of_each_path_git_reports_is_kept() {
     let isolated = Isolated::new("exec-surface-bytes").unwrap();
     let git = git_in(&isolated);

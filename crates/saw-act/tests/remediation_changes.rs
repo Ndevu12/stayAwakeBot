@@ -103,6 +103,7 @@ fn a_recovery_is_written_back_with_the_original_kept() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_payload_whose_name_is_not_utf8_is_planned_and_removed_by_its_exact_name() {
     use std::os::unix::ffi::OsStrExt;
     let sandbox = Isolated::new("remediation-changes-raw-name").unwrap();

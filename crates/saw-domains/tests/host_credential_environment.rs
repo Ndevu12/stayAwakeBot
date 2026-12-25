@@ -51,8 +51,11 @@ fn with_host<T>(isolated: &Isolated, given: Vec<(OsString, OsString)>, question:
     question(&host)
 }
 
+/// Give the sandbox's environment with no system settings file.
 fn sandbox_entries(isolated: &Isolated) -> Vec<(OsString, OsString)> {
-    isolated.sandbox().env().os_variables().clone().into_iter().collect()
+    let mut entries: Vec<(OsString, OsString)> = isolated.sandbox().env().os_variables().clone().into_iter().collect();
+    entries.push(("GIT_CONFIG_SYSTEM".into(), "/dev/null".into()));
+    entries
 }
 
 fn secret_store_use(host: &CredentialHost) -> Option<bool> {
@@ -149,6 +152,7 @@ fn include_through_process_folder(isolated: &Isolated, name: &[u8]) {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn an_operator_include_whose_path_is_not_text_leaves_https_use_unknown() {
     for name in [&b"p\xff"[..], b"a\rb"] {
         let isolated = Isolated::new("operator-include-bytes").unwrap();
@@ -158,6 +162,7 @@ fn an_operator_include_whose_path_is_not_text_leaves_https_use_unknown() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn an_operator_include_under_a_home_that_is_not_text_is_followed_exactly() {
     let isolated = Isolated::new("operator-home-bytes").unwrap();
     let home = isolated.root().join(OsStr::from_bytes(b"h\xfe"));
@@ -171,6 +176,7 @@ fn an_operator_include_under_a_home_that_is_not_text_is_followed_exactly() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_secret_store_kept_under_a_data_folder_that_is_not_text_is_unread_not_absent() {
     let isolated = Isolated::new("secret-store-data-bytes").unwrap();
     let data = isolated.root().join(OsStr::from_bytes(b"data\xff"));

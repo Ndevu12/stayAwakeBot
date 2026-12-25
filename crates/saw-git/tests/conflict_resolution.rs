@@ -29,6 +29,7 @@ fn write_and_commit(git: &Git, repo: &Path, names: &[&[u8]], text: &str, message
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn conflicted_names_that_differ_in_one_byte_stay_apart_and_are_found_in_each_parent() {
     let isolated = Isolated::new("merge-replay-names").unwrap();
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
@@ -113,6 +114,7 @@ fn flagged_resolution(resolution: &str) -> BTreeMap<SurrogateText, String> {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_resolution_from_what_the_sides_wrote_is_clean_whatever_the_name() {
     assert_eq!(flagged_resolution("feat side\nmain side\n"), BTreeMap::new());
 }
@@ -124,17 +126,20 @@ fn flagged_everywhere(resolution: &str, reason: &str) {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_resolution_that_writes_text_no_version_holds_is_flagged_whatever_the_name() {
     flagged_everywhere("feat side\nmain side\nconst stolen = readSecrets();\n", "text no version of the conflict holds: const, readSecrets, stolen");
     flagged_everywhere("feat side\nmain side\nconst isAdmin = true;\n", "text no version of the conflict holds: const, isAdmin, true");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_resolution_that_recombines_its_versions_text_is_flagged_whatever_the_name() {
     flagged_everywhere("side feat\n", "a line no version of the conflict holds: side feat");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_resolution_that_takes_one_side_or_drops_both_is_clean_whatever_the_name() {
     assert_eq!(flagged_resolution("feat side\n"), BTreeMap::new());
     assert_eq!(flagged_resolution(""), BTreeMap::new());
@@ -152,6 +157,7 @@ impl PayloadCheck for EveryFile {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn files_a_merge_brings_in_under_names_that_differ_in_one_byte_are_each_flagged_and_checked() {
     let isolated = Isolated::new("merge-replay-born").unwrap();
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };

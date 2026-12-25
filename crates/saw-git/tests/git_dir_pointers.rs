@@ -234,6 +234,7 @@ fn per_process_targets(held: i32) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "there is no /proc")]
 fn a_gitfile_reaching_a_per_process_path_names_no_git_directory() {
     let isolated = Isolated::new("pointer-gitfile-own").unwrap();
     isolated.folder("real.git").unwrap();

@@ -89,6 +89,7 @@ fn a_payload_a_link_in_the_linked_folder_leads_to_is_named() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the socket path is longer than the system allows")]
 fn a_linked_folder_that_leads_to_no_file_leaves_no_confirmed_finding() {
     let place = |named: &str| -> (Home, PathBuf, PathBuf) {
         let (home, repo, outside) = infected(named);

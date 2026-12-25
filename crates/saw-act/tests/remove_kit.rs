@@ -38,7 +38,8 @@ fn a_kit_is_removed_and_its_facts_recorded() {
     assert!(done.removed && done.left.is_none() && !done.mismatch);
     assert!(!kit.exists());
     let record = fs::read_to_string(captured.join("staging-kit-20261216T102030Z.json")).unwrap();
-    assert!(record.starts_with("{\n  \"found_at\": \"2026-12-16T10:20:30.123456+00:00\",\n  \"created\": null,"), "{record}");
+    let created = if cfg!(target_os = "macos") { "\n  \"created\": \"" } else { "\n  \"created\": null," };
+    assert!(record.starts_with(&format!("{{\n  \"found_at\": \"2026-12-16T10:20:30.123456+00:00\",{created}")), "{record}");
 }
 
 #[test]

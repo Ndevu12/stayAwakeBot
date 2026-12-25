@@ -54,6 +54,7 @@ fn first_line(output: &[u8]) -> &[u8] {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn the_repository_reaches_git_as_its_own_bytes_after_a_separate_dash_c() {
     let places = Places::new("repository-bytes-prepared");
     let request = Request::new(Some(&places.repo), REV_PARSE_TOP_LEVEL.call());
@@ -62,6 +63,7 @@ fn the_repository_reaches_git_as_its_own_bytes_after_a_separate_dash_c() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_repository_whose_name_is_not_utf8_answers_init_rev_parse_and_config() {
     let places = Places::new("repository-bytes-answers");
     assert_eq!(first_line(&places.answer(REV_PARSE_TOP_LEVEL.call())), places.repo.as_os_str().as_bytes());
@@ -70,6 +72,7 @@ fn a_repository_whose_name_is_not_utf8_answers_init_rev_parse_and_config() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_hooks_folder_whose_name_is_not_utf8_reaches_git_unchanged() {
     let places = Places::new("repository-bytes-hooks");
     let request = Request::new(Some(&places.repo), REV_PARSE_TOP_LEVEL.call());
@@ -81,6 +84,7 @@ fn a_hooks_folder_whose_name_is_not_utf8_reaches_git_unchanged() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_repository_named_like_an_option_stays_a_folder() {
     let places = Places::new("repository-like-an-option");
     let like_an_option = Path::new("--version");
@@ -97,6 +101,7 @@ fn a_repository_named_like_an_option_stays_a_folder() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn an_empty_repository_path_is_refused() {
     let places = Places::new("repository-empty");
     let request = Request::new(Some(Path::new("")), REV_PARSE_TOP_LEVEL.call());

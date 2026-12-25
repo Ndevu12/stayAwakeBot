@@ -23,6 +23,15 @@ const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_sec
 /// The finding about the programs this machine happens to run.
 const ABOUT_RUNNING_PROGRAMS: &str = "live-obfuscated-process";
 
+/// The start of the findings about the macOS login keychain, which belongs to the account and not
+/// to the home folder.
+const ABOUT_THE_LOGIN_KEYCHAIN: &str = "cached-github-keychain";
+
+/// Tell whether a finding is about the home folder, and not about this machine or its account.
+fn about_the_home(id: &str) -> bool {
+    id != ABOUT_RUNNING_PROGRAMS && !(cfg!(target_os = "macos") && id.starts_with(ABOUT_THE_LOGIN_KEYCHAIN))
+}
+
 /// A service manager that knows no service.
 struct NoServiceManager;
 
@@ -75,7 +84,7 @@ fn an_empty_home_withholds_the_all_clear_under_progress_events() {
     let document: Json = serde_json::from_str(&out).unwrap();
     assert_eq!(document["schema_version"], 1);
     assert_eq!(document["rotation"]["verdict"], "unsafe");
-    let about_the_home: Vec<&str> = ids_of(&document).into_iter().filter(|id| *id != ABOUT_RUNNING_PROGRAMS).collect();
+    let about_the_home: Vec<&str> = ids_of(&document).into_iter().filter(|id| about_the_home(id)).collect();
     assert_eq!(about_the_home, ["persistence-surface-not-established"]);
     let events: Vec<Json> = err.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(events[0], serde_json::json!({"event": "start", "command": "audit", "steps": 16}));
@@ -164,6 +173,7 @@ fn a_global_template_whose_name_ends_in_a_space_has_its_hooks_checked() {
 
 #[cfg(unix)]
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_global_template_whose_name_is_not_utf8_has_its_hooks_checked() {
     let isolated = Isolated::new("audit-template-bytes").unwrap();
     with_a_global_template_named(&isolated, b"template-\xff");
