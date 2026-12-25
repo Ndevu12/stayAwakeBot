@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   typed, as `git archive` without `-o` does. A bundle written to a file is still left undone with
   the reason.
 
+### Fixed
+- On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
+  terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed
