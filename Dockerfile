@@ -39,24 +39,18 @@ RUN set -eux; \
            /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.*
 ENV PATH=/opt/venv/bin:$PATH
 
-# Dependencies come from the lock, verified by hash, NOT resolved fresh at build time. Without
-# this the image installs whatever PyPI serves that minute: two builds of one commit differ, and a
-# poisoned release of any dependency enters the image unnoticed — the exact attack this tool exists
-# to detect. --require-hashes makes pip refuse anything whose SHA-256 does not match the lock.
-COPY --chown=sentinel:sentinel requirements.lock /tmp/
 # saw itself is the release's own Linux wheel, placed in dist/ by whoever builds the image: the
 # release pipeline passes the wheel it built and attested, the drift check the latest release.
 COPY --chown=sentinel:sentinel dist/ /tmp/wheels/
 
 USER sentinel
-# --no-deps on the wheel is load-bearing: dependencies are the lock's job, and the wheel must not be
-# able to pull in anything unpinned alongside it.
+# saw has no Python dependencies, and --no-deps keeps it that way: the wheel cannot pull in anything
+# resolved at build time alongside it.
 RUN set -eux; \
-    pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock; \
     wheel="$(ls /tmp/wheels/stayawakebot-*-manylinux_*_"$(uname -m)".whl)"; \
     test "$(printf '%s\n' "$wheel" | wc -l)" -eq 1; \
     pip install --no-cache-dir --no-deps "$wheel"; \
-    rm -rf /tmp/wheels /tmp/requirements.lock; \
+    rm -rf /tmp/wheels; \
     venv_site="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
     test -d "$venv_site/pip"; \
     rm -rf "$venv_site/pip" "$venv_site"/pip-*.dist-info \

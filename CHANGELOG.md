@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- The container image holds saw alone. The Python packages it installed from before saw became a Rust
+  program, which saw never used, are no longer in it.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
