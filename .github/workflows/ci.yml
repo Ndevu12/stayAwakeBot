@@ -98,14 +98,21 @@ jobs:
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
 
-  # The last part takes every crate the others leave out, a new one included.
+  # Each part runs on Linux and on macOS. The last part takes every crate the others leave out, a
+  # new one included.
   tests:
-    name: tests (${{ matrix.part }})
-    runs-on: ubuntu-latest
+    name: ${{ matrix.system == 'macOS' && format('tests on macOS ({0})', matrix.part) || format('tests ({0})', matrix.part) }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        system: [Linux, macOS]
+        part: [the program, git and detection, every other crate]
         include:
+          - system: Linux
+            runner: ubuntu-latest
+          - system: macOS
+            runner: macos-latest
           - part: the program
             packages: -p saw-cli
           - part: git and detection
