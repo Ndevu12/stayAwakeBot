@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_detect::matchers::FilePath;
+use saw_detect::signatures::Signatures;
 use saw_detect::tool_names::{file_is_named, in_the_same_folder};
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::entries_at;
@@ -13,6 +14,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::invocation::folder_of;
 
 use super::{LocalRun, ScanSession};
+use crate::examiner::matchers::MatcherSet;
 use crate::policy::Policy;
 
 /// The versions commits hold side by side, and the paths git could not answer about.
@@ -26,15 +28,7 @@ pub struct HeldTogether {
 impl ScanSession {
     /// Pair each version whose finding depends on a file beside it with every version of that file one of the commits holds with it.
     pub fn held_together(&self, policy: &Policy, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
-        let objects = GitRepo::new(repo, self.git(), None);
-        let mut held = HeldTogether::default();
-        let mut paired: BTreeSet<&SurrogateText> = BTreeSet::new();
-        for version in versions.iter().filter(|version| paired.insert(&version.path)) {
-            for beside in self.read_beside(policy, &version.path, listed) {
-                pair(&objects, (&version.path, &beside), versions, commits, &mut held);
-            }
-        }
-        held
+        self.local_run(policy, false).held_together(repo, versions, listed, commits)
     }
 
     /// Name the files the matchers read to judge a file, and each listed one of such a name in other letter case.
@@ -44,17 +38,44 @@ impl ScanSession {
 }
 
 impl LocalRun<'_> {
-    fn files_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
-        let file = FilePath::new(path.clone());
-        let mut found: BTreeSet<SurrogateText> = BTreeSet::new();
-        for beside in self.signatures.groups().iter().filter_map(|(name, _)| self.matchers.get(name)?.reads_beside(&file)) {
-            let name = beside.shown().rsplit('/').next().unwrap_or_default();
-            let is_read = |other: &str| in_the_same_folder(other, beside.shown()) && file_is_named(other, name);
-            found.extend(listed.iter().filter(|other| is_read(FilePath::new((*other).clone()).shown())).cloned());
-            found.insert(beside.exact().clone());
-        }
-        found
+    /// Pair each version whose finding depends on a file beside it with every version of that file one of the commits holds with it.
+    pub fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
+        held_together(&GitRepo::new(repo, self.git, None), |path| self.files_beside(path, listed), versions, commits)
     }
+
+    /// Tell whether a file's finding depends on a file beside it.
+    pub fn is_judged_beside(&self, path: &SurrogateText) -> bool {
+        !self.files_beside(path, &BTreeSet::new()).is_empty()
+    }
+
+    fn files_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+        files_beside(self.signatures, self.matchers, path, listed)
+    }
+}
+
+/// Name the files the matchers read to judge a file, and each listed one of such a name in other letter case.
+pub(super) fn files_beside(signatures: &Signatures, matchers: &MatcherSet, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+    let file = FilePath::new(path.clone());
+    let mut found: BTreeSet<SurrogateText> = BTreeSet::new();
+    for beside in signatures.groups().iter().filter_map(|(name, _)| matchers.get(name)?.reads_beside(&file)) {
+        let name = beside.shown().rsplit('/').next().unwrap_or_default();
+        let is_read = |other: &str| in_the_same_folder(other, beside.shown()) && file_is_named(other, name);
+        found.extend(listed.iter().filter(|other| is_read(FilePath::new((*other).clone()).shown())).cloned());
+        found.insert(beside.exact().clone());
+    }
+    found
+}
+
+/// Pair each version with every version of each file `beside` names that one of the commits holds with it.
+pub(super) fn held_together(objects: &GitRepo<'_>, beside: impl Fn(&SurrogateText) -> BTreeSet<SurrogateText>, versions: &[Introduced], commits: &[String]) -> HeldTogether {
+    let mut held = HeldTogether::default();
+    let mut paired: BTreeSet<&SurrogateText> = BTreeSet::new();
+    for version in versions.iter().filter(|version| paired.insert(&version.path)) {
+        for other in beside(&version.path) {
+            pair(objects, (&version.path, &other), versions, commits, &mut held);
+        }
+    }
+    held
 }
 
 /// Pair the versions of two paths in each commit that holds both.

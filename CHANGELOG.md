@@ -115,6 +115,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` confirms code that decodes an address from an environment value, fetches it and runs what comes back,
   however its names are spelled, in the files checked out and with `--history`, and the check before a push stops it.
   A decoded credential sent along with a request stays clean.
+- A payload that shows only when two files are read together, such as an editor setting that lets tasks run beside a task
+  that hides itself, is confirmed in every version a commit held the two side by side, also after one of them changed later.
+  The check before a push reports it as a worm, and `saw scan --history` names the file still stored with the payload.
 - `saw audit` counts a git hook an earlier saw installed, unchanged, as saw's own, so it no longer reports saw's hooks as an unattributed autorun foothold after an upgrade, nor asks you to hold off rotating credentials because of them.
 - On the Rust build, the branch `saw fix` saves your uncommitted work on leaves out a file whose place on a disk that ignores
   letter case holds exactly the text git has for another name, such as `package.json` in the place of `Package.json`. It saved

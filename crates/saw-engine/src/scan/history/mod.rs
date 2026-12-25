@@ -1,6 +1,7 @@
 //! Reads what a repository still stores beyond the files checked out, as main's history read does:
 //! one stored version of each path per round, judged, and the sentence the rounds come to.
 
+mod beside_another;
 mod sentences;
 mod stored_rounds;
 
@@ -61,6 +62,7 @@ impl LocalScan<'_> {
             tally.unread.extend(round.unread.iter().cloned());
             tally.elsewhere.extend(round.elsewhere.iter().cloned());
         }
+        self.read_beside_another(root, stored, &mut tally);
         let covered = Covered {
             scanned: tally.scanned,
             paths: versions.len(),
