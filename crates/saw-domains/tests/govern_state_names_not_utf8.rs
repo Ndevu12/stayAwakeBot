@@ -50,6 +50,7 @@ fn replayed(into: &Path, top: &Path, names: &[&[u8]]) -> Replayed {
         files_after: BLOB.into(),
         index: names.iter().map(|name| IndexChange { path: name.to_vec(), before: Vec::new(), after: vec![entry.clone()] }).collect(),
         refs: vec![RefChange { name: [b"refs/heads/".as_slice(), names[0]].concat(), new: BLOB.into(), old: String::new() }],
+        upstreams: Vec::new(),
         head: "ref: refs/heads/main".into(), state_left: Vec::new(), state_removed: Vec::new(), stash_log: None,
         pseudo_refs: Vec::new(), output: (String::new(), String::new()), fetch_head: None, exit_code: None,
     }

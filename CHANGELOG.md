@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   typed, as `git archive` without `-o` does. A bundle written to a file is still left undone with
   the reason.
 
+### Fixed
+- A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
+  keeps the upstream it was given when that upstream is a remote the folder already has.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed
