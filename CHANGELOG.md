@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-25
+
 ### Added
 - Governed git no longer stops on a file name that is not text: such a command runs with its exact name when saw is not checking it, and is refused with a message when saw is.
 - When what `saw watch` has recorded cannot be read, `saw watch status`, `saw audit` and the shell reminder say so, and no longer report the watcher as in place.
@@ -2662,7 +2664,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...v1.0.0
 [0.20.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.3...v0.19.0
