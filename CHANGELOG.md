@@ -13,9 +13,18 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell, Windows Terminal and Git Bash
+  windows check incoming updates to git and gh. Where a git installed for every account comes first in cmd and
+  PowerShell, saw says new terminals do not check updates yet and what to move.
+
 ### Fixed
+- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
+  reaches the real one. It ran again and again.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
+- `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
+  check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 
 ## [1.1.0] - 2026-12-26
 

@@ -1,10 +1,5 @@
 //! What `saw govern install`, `status` and `uninstall` say about the stand-in placed for terminals.
 
-/// Say turning the check on for terminals is not available on this system.
-pub fn terminals_not_available() -> &'static str {
-    "saw govern: turning the check on for every terminal is not available on this system yet; nothing changed."
-}
-
 /// Say the stand-in cannot tell where saw is installed.
 pub fn saw_not_found() -> &'static str {
     "saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH."
@@ -25,9 +20,9 @@ pub fn standin_not_found() -> &'static str {
     "saw govern: could not find the stand-in to place."
 }
 
-/// Say there is no home folder to install in.
-pub fn nowhere_to_install() -> &'static str {
-    "saw govern: HOME is not set, so there is nowhere to install."
+/// Say there is no home folder to install in, naming the variable that gives it.
+pub fn nowhere_to_install(variable: &str) -> String {
+    format!("saw govern: {variable} is not set, so there is nowhere to install.")
 }
 
 /// Say a folder could not be made.
@@ -43,6 +38,11 @@ pub fn could_not_write(file: &str) -> String {
 /// Say a shell file could not be changed, and why.
 pub fn could_not_change(file: &str, why: &str) -> String {
     format!("saw govern: could not change {file}, and left it as it was: {why}")
+}
+
+/// Say a file could not be removed, and what to do.
+pub fn could_not_remove(file: &str) -> String {
+    format!("saw govern: could not remove {file}. Close the terminals and editors that use it, then run `saw govern uninstall` again.")
 }
 
 /// Say which tools are now checked, or that none was found.
@@ -79,8 +79,22 @@ pub fn not_installed() -> &'static str {
     "saw govern: not installed for terminals.\n  turn it on with: saw govern install"
 }
 
-/// Say which tools are checked in terminals, and whether this shell is.
-pub fn checking_in_terminals(tools: &[&str], this_shell_on: bool) -> String {
-    let this_shell = if this_shell_on { "on" } else { "off — open a new terminal, or source the activate file" };
-    format!("saw govern: checking updates to {} in terminals.\n  this shell: {this_shell}", tools.join(" and "))
+/// Say which tools are checked in terminals.
+pub fn checking_in_terminals(tools: &[&str]) -> String {
+    format!("saw govern: checking updates to {} in terminals.", tools.join(" and "))
+}
+
+/// Say this shell checks no tool, and how to turn it on.
+pub fn this_shell_is_off() -> &'static str {
+    "  this shell: off — open a new terminal, or source the activate file"
+}
+
+/// Say which tools this shell checks, all of them or only some.
+pub fn this_shell_is_on(checked: &[&str], every_tool: bool) -> String {
+    if every_tool { "  this shell: on".to_string() } else { format!("  this shell: on for {}", checked.join(" and ")) }
+}
+
+/// Name the program this shell runs for a tool in place of saw's, and say how to turn the check on.
+pub fn this_shell_runs_another(tool: &str, program: &str) -> String {
+    format!("  this shell: off for {tool}, it runs {program}\n    run `saw govern install` again, then open a new terminal")
 }

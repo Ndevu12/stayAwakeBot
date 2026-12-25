@@ -8,7 +8,7 @@ use std::process::Command;
 
 /// Run a program in place of this process with its arguments and the variables to set. Gives
 /// back only why it could not start.
-pub fn run_in_place_of_this_process(program: &Path, args: &[OsString], set: &[(String, String)]) -> io::Error {
+pub fn run_in_place_of_this_process(program: &Path, args: &[OsString], set: &[(String, OsString)]) -> io::Error {
     let mut command = Command::new(program);
     command.args(args).envs(set.iter().map(|(name, value)| (name, value)));
     replaced_by(&mut command)
