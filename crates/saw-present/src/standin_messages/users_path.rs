@@ -54,9 +54,9 @@ pub fn this_terminal(on: bool) -> &'static str {
     if on { "  this terminal: on" } else { "  this terminal: off" }
 }
 
-/// Say Git Bash runs its own git.
-pub fn git_bash_off() -> &'static str {
-    "  Git Bash: off, it always runs its own git first."
+/// Say whether new Git Bash windows check updates.
+pub fn git_bash(on: bool) -> &'static str {
+    if on { "  Git Bash: on in new windows" } else { "  Git Bash: off. To cover it: saw govern install" }
 }
 
 /// Say how to undo the install.
