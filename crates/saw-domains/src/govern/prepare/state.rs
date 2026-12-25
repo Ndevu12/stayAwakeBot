@@ -72,6 +72,7 @@ pub fn write_replayed_state(into: &Path, result: &Replayed, state_id: &str, judg
         ("base", Value::plain_text(&holding.base)),
         ("pseudo_refs", Value::list(result.pseudo_refs.iter().map(|(ref_name, value)| texts(&[ref_name, value])).collect())),
         ("fetch_head", hex(&result.fetch_head)),
+        ("upstreams", Value::list(result.upstreams.iter().map(|upstream| texts(&[&upstream.branch, &upstream.remote, &upstream.merge])).collect())),
         ("clean_mark", optional(&judged.clean_mark)),
         ("applied_mark", optional(&judged.applied_mark)),
         ("written", Value::map(judged.written.iter().map(|(path, digest)| (name_value(path), Value::plain_text(digest))).collect())),
