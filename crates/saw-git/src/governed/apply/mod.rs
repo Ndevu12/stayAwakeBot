@@ -12,6 +12,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 use crate::Git;
 use crate::governed::listings::{IndexEntries, IndexEntry, index_lines};
+use crate::governed::upstreams::Upstream;
 use crate::transfer::{Carry, adopt_objects, missing_objects};
 use crate::working_tree::index_lock::IndexLock;
 use crate::working_tree::write_files::write_files;
@@ -45,6 +46,7 @@ pub struct Written {
     pub base: String,
     pub pseudo_refs: Vec<(String, String)>,
     pub fetch_head: Option<Vec<u8>>,
+    pub upstreams: Vec<Upstream>,
 }
 
 /// Write a replayed result into the folder. Gives nothing once the folder holds it, else a

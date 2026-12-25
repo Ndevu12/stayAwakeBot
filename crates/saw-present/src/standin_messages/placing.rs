@@ -40,6 +40,11 @@ pub fn could_not_write(file: &str) -> String {
     format!("saw govern: could not write {file}")
 }
 
+/// Say a shell file could not be changed, and why.
+pub fn could_not_change(file: &str, why: &str) -> String {
+    format!("saw govern: could not change {file}, and left it as it was: {why}")
+}
+
 /// Say which tools are now checked, or that none was found.
 pub fn now_checking(tools: &[&str]) -> String {
     if tools.is_empty() {
