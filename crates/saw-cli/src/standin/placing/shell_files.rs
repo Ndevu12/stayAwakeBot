@@ -6,9 +6,15 @@ use std::fs;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use saw_git::is_standin;
 use saw_platform::env::{Environment, SAW_GOVERN_SYSTEM};
 use saw_platform::sandbox::write::{AtALink, Mode, remove_file, replace};
-use saw_present::standin_messages::placing::{checking_in_terminals, could_not_change, could_not_write, not_on_for_your_shell, now_checking, nowhere_to_install, on_for_new_shells, taken_back, turn_on_now};
+use saw_platform::search_paths::PATH;
+use saw_platform::system_programs::is_runnable;
+use saw_present::standin_messages::placing::{
+    checking_in_terminals, could_not_change, could_not_write, not_on_for_your_shell, now_checking, nowhere_to_install, on_for_new_shells, taken_back, this_shell_is_off,
+    this_shell_is_on, this_shell_runs_another, turn_on_now,
+};
 
 use super::{HOME_VARIABLE, NOT_PLACED, startup_files};
 
@@ -63,9 +69,31 @@ pub fn turn_off() -> i32 {
     code
 }
 
-/// Say which tools terminals check, and whether this shell has the check on.
+/// Say which tools terminals check, and which of them this shell checks.
 pub fn say_status(placed: &[&str]) {
-    println!("{}", checking_in_terminals(placed, env::var_os(SAW_GOVERN_SYSTEM).is_some()));
+    println!("{}", checking_in_terminals(placed));
+    if env::var_os(SAW_GOVERN_SYSTEM).is_none() {
+        println!("{}", this_shell_is_off());
+        return;
+    }
+    let others: Vec<(&str, PathBuf)> = placed.iter().filter_map(|tool| Some((*tool, first_on_path(tool)?))).filter(|(_, found)| !is_saws(found)).collect();
+    let checked: Vec<&str> = placed.iter().copied().filter(|tool| !others.iter().any(|(other, _)| other == tool)).collect();
+    if !checked.is_empty() {
+        println!("{}", this_shell_is_on(&checked, others.is_empty()));
+    }
+    for (tool, found) in &others {
+        println!("{}", this_shell_runs_another(tool, &found.display().to_string()));
+    }
+}
+
+/// Find the program this shell runs for a name.
+fn first_on_path(tool: &str) -> Option<PathBuf> {
+    env::split_paths(&env::var_os(PATH)?).map(|folder| folder.join(tool)).find(|program| is_runnable(program))
+}
+
+/// Tell whether a program is saw's git stand-in, one that cannot be opened not.
+fn is_saws(program: &Path) -> bool {
+    fs::File::open(program).is_ok() && is_standin(program)
 }
 
 /// Give the home folder `HOME` names, none when it is unset or empty.
@@ -92,14 +120,14 @@ fn govern_dir() -> Option<PathBuf> {
     config.map(|config| config.join("saw").join("govern"))
 }
 
-/// Write the activate file: put the links first on PATH once, and name saw and system mode.
+/// Write the activate file: put the links first on PATH where they are not, and name saw and system mode.
 fn activate_text(shim: &Path, saw: &str) -> String {
     format!(
         "# Written by `saw govern install`. Checks an incoming git or GitHub update before it\n\
          # lands in the folder you are working in. Remove it with `saw govern uninstall`.\n\
          _saw_shim={shim}\n\
-         case \":$PATH:\" in\n\
-         \x20\x20*\":$_saw_shim:\"*) ;;\n\
+         case \"$PATH\" in\n\
+         \x20\x20\"$_saw_shim\"|\"$_saw_shim\":*) ;;\n\
          \x20\x20*) PATH=\"$_saw_shim:$PATH\" ;;\n\
          esac\n\
          export PATH\n\

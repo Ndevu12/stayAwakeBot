@@ -22,6 +22,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
+- `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
+  check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 
 ## [1.1.0] - 2026-12-26
 
