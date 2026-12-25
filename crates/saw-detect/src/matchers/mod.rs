@@ -156,6 +156,11 @@ pub trait Matcher {
         None
     }
 
+    /// Tell whether the matcher reads this file to judge another one beside it.
+    fn is_read_for(&self, _path: &FilePath) -> bool {
+        false
+    }
+
     /// Scan a folder. Takes what to read and the signatures this matcher serves. Returns the
     /// findings in the order they were found, or why the scan stopped incomplete: a pattern that
     /// does not compile or ran past its step budget, or a file main's reader raises on.

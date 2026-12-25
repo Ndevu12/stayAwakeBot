@@ -1,6 +1,7 @@
 //! What `saw fix amend` finds in a repository's past commits: the confirmed payload versions, where
 //! each is repaired, what still carries them and what could not be read.
 
+mod beside_another;
 mod committed_scan;
 mod past_commits;
 mod payload_versions;

@@ -7,6 +7,7 @@ mod commits;
 pub mod copied_store;
 mod duplicated_copies;
 pub mod file_versions;
+pub mod folders;
 pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;
@@ -15,7 +16,7 @@ mod store_census;
 mod trees;
 mod path_versions;
 pub use path_versions::PathVersions;
-pub use commits::written_versions;
+pub use commits::{merge_commits, written_versions};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
