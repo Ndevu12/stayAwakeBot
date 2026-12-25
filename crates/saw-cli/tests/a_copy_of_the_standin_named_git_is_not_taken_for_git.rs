@@ -1,7 +1,8 @@
 //! A copy of the stand-in program under git's own name is still a stand-in, and saw runs the real
 //! git behind it.
 
-mod support;
+#[path = "support/running.rs"]
+mod running;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -9,9 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
-use support::real_git;
 
-const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
+use running::{real_git, STANDIN};
+
 const GIT_NAME: &str = if cfg!(windows) { "git.exe" } else { "git" };
 
 /// Copy the stand-in into its own folder under git's name.
