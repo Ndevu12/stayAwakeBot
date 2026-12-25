@@ -13,7 +13,7 @@ use super::in_the_commands_repository;
 use crate::calls::{CONFIG_INCLUDED_VALUE, CONFIG_TRACKING_SETTINGS};
 use crate::{Git, Request};
 
-const REMOTE_KEYS: [&str; 5] = ["url", "pushurl", "fetch", "tagopt", "prune"];
+const REMOTE_KEYS: [&str; 6] = ["url", "pushurl", "fetch", "tagopt", "prune", "gh-resolved"];
 const BRANCH_KEYS: [&str; 3] = ["remote", "merge", "rebase"];
 const PLAIN_KEYS: [&str; 2] = ["pull.rebase", "pull.ff"];
 const IDENTITY_KEYS: [&str; 2] = ["user.name", "user.email"];

@@ -666,6 +666,12 @@ registered! {
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Delete a ref, never the one it points at, while it still names the commit given.
     UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("--no-deref"), Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
+    /// Set one of a branch's settings in a repository's own settings file.
+    CONFIG_BRANCH_SETTING = untrusted("config", &[Fixed("--local"), Fixed("--"), Value(SettingName), Value(Text)]);
+    /// Take one of a branch's settings out of a repository's own settings file.
+    CONFIG_BRANCH_SETTING_UNSET = untrusted("config", &[Fixed("--local"), Fixed("--unset-all"), Fixed("--"), Value(SettingName)]);
+    /// List the remote and branch settings of every settings file git reads, included ones too.
+    CONFIG_REMOTE_AND_BRANCH_SETTINGS_EVERYWHERE = untrusted("config", &[Fixed("--includes"), Fixed("--null"), Fixed("--get-regexp"), Fixed(r"^(remote|branch)\.")]).reading_settings();
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.

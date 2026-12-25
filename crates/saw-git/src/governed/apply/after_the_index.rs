@@ -1,5 +1,6 @@
 //! Writes what a replayed command changes beside the files and the index: the refs, HEAD, the
-//! operation state it removed, the stash's log, `ORIG_HEAD` and the like, and `FETCH_HEAD`.
+//! operation state it removed, the stash's log, `ORIG_HEAD` and the like, `FETCH_HEAD`, and the
+//! upstream of each branch it created.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use saw_platform::sandbox::write::{self, AtALink, Mode};
 use super::{LEFT_PART_WAY, Written};
 use crate::attributes::regular_file;
 use crate::calls::{REV_PARSE_COMMON_DIR, UPDATE_REFS};
+use crate::governed::upstreams::write_upstreams;
 use crate::governed::written::native;
 use crate::governed::{LARGEST_STATE_FILE, fed, output_of, succeeded};
 use crate::{Git, Request};
@@ -43,6 +45,9 @@ pub(super) fn finish(git: &Git, result: &Written) -> Result<(), &'static str> {
     if let Some(fetch_head) = &result.fetch_head
         && !replaced(&result.git_dir.join("FETCH_HEAD"), fetch_head)
     {
+        return Err(LEFT_PART_WAY);
+    }
+    if !write_upstreams(git, &result.top, &result.upstreams) {
         return Err(LEFT_PART_WAY);
     }
     Ok(())
