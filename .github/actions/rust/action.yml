@@ -1,0 +1,21 @@
+name: 'Set up Rust'
+description: 'Install the stable Rust toolchain, and the targets a job builds for.'
+author: 'StayAwakeBot'
+
+inputs:
+  targets:
+    description: 'The targets to add, apart by spaces.'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        for target in $TARGETS; do "$HOME/.cargo/bin/rustup" target add "$target"; done
