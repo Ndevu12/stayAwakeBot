@@ -7,6 +7,7 @@ mod discovery;
 mod named;
 mod repository;
 mod resolve;
+mod shell_folder;
 mod target;
 
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ use crate::policy::ScanOptions;
 pub use bare_run::{bare_run_targets, no_repository_in};
 pub use discovery::Discovered;
 pub use resolve::LocalPlan;
+pub use shell_folder::from_the_shells_folder;
 pub use target::{ChangesSince, HeldApart, PlannedTarget, RepositoryRevision, SettingsOf, TargetKey, TargetKind};
 
 /// Plans the local targets of a request: asks git about folders, expands `~` to the home folder

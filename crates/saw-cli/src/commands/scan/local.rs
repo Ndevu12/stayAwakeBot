@@ -3,9 +3,10 @@
 
 use std::io::{self, Write};
 use std::panic::resume_unwind;
+use std::path::PathBuf;
 
 use saw_engine::judge::unused_rules;
-use saw_engine::planner::PlannedTarget;
+use saw_engine::planner::{PlannedTarget, from_the_shells_folder};
 use saw_engine::policy::{Policy, signature_words};
 use saw_engine::scan::{BaseName, ScanSession, compare_with_base, deadline_before_targets};
 use saw_model::scan_report::{ScanReport, ScanResult};
@@ -85,7 +86,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
     let home = session.home();
     let run = session.local_run(policy, parsed.flag("json"));
     let asked: Vec<SurrogateText> = parsed.paths("paths").iter().chain(parsed.paths("extra_paths")).cloned().collect();
-    let mut patterns = asked.clone();
+    let mut patterns = from_the_shells_folder(asked.clone(), needs.environment.get("PWD").map(PathBuf::from));
     if patterns.is_empty() {
         let configured = match policy.configured_local_targets() {
             Ok(configured) => configured,

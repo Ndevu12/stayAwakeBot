@@ -35,6 +35,8 @@ reader, not the mechanism or the weakness it closed.
 - When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
   after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
   reported, and `saw fix` repairs the file where it is and keeps the link.
+- `saw scan .vscode` on such a link, on a file in it, or from inside it judges the files by the name an editor opens. An
+  infected file there is reported.
 - A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
   keeps the upstream it was given when that upstream is a remote the folder already has.
 - `saw fix amend` keeps your own `.vscode/settings.json` when a merge first brought it and malware

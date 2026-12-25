@@ -72,7 +72,7 @@ impl LocalPlanner<'_> {
         let shape = Shape::of(&named);
         let mut candidates = Vec::new();
         if shape.is_link {
-            let link = self.one_file(&named);
+            let link = self.one_link(&named);
             if let Some(into) = sensitive_destination(&named)? {
                 return Ok(vec![PlannedTarget { unread_destination: Some(into), ..link }]);
             }
