@@ -18,15 +18,20 @@ reader, not the mechanism or the weakness it closed.
   Terminal windows check incoming updates to git and gh. Where a git installed for every account
   comes first, saw says new terminals do not check updates yet and what to move. Git Bash always runs
   its own git first.
+- `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell, Windows Terminal and Git Bash
+  windows check incoming updates to git and gh. Where a git installed for every account comes first in cmd and
+  PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
+  reaches the real one. It ran again and again.
 - When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
   after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
   reported, and `saw fix` repairs the file where it is and keeps the link.
 - `saw scan .vscode` on such a link, on a file in it, or from inside it judges the files by the name an editor opens. An
   infected file there is reported.
-- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
-  reaches the real one. It ran again and again.
+- `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
+  check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 
 ## [1.1.0] - 2026-12-26
 

@@ -152,7 +152,8 @@ not changed, and it needs no administrator.
   and `saw govern status` say so and name its folder. To turn the check on, an administrator moves
   that folder from the system Path to the end of your own Path. Other accounts on the computer then no
   longer find git there.
-- Git Bash always runs its own git first, so the check is off there.
+- Git Bash runs its own git first, so saw turns the check on in your `.bashrc`, and in your bash login file when
+  you have one. `saw govern status` says whether new Git Bash windows are covered.
 - Programs that are already open, an editor and its terminals included, see the change after you
   restart them.
 - Where Path lists a folder that is not written as a full name before saw's own, saw says it is not known
