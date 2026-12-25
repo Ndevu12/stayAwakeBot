@@ -106,6 +106,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
     let mut findings = confirmed_once(&reads, &linked);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
+    let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
     let settings = (live.take_settings)(&every_first);
     let stored = StoredContent::new(checkout.git, repo, judge);
     let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
@@ -113,7 +114,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
-        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked, ..CheckoutResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -239,5 +240,6 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         copies_left,
         copies_behind_a_link,
         linked,
+        confirmed_behind_links,
     }
 }

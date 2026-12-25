@@ -4,12 +4,13 @@
 
 mod support;
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::linked_tool_folder::{CLEAN_TASKS, committed, linked, payload_agent_settings, payload_tasks, scanned, written};
-use support::payload_repository::{git, repository, saw};
+use support::payload_repository::{git, repository, repository_named, saw};
 
 const FIX_BRANCH: &str = "security/auto-clean-main";
 const NOT_CLEAN: &str = "your checkout is not clean — 1 confirmed file(s) are still in it";
@@ -19,9 +20,14 @@ const LEFT_BEHIND_A_LINK: &str = "left for you to check, because it is reached t
 fn sandboxed(name: &str) -> (Isolated, PathBuf) {
     let sandbox = Isolated::new(name).unwrap();
     let repo = repository(&sandbox);
-    git(&sandbox, &repo, &["config", "user.name", "Operator"]);
-    git(&sandbox, &repo, &["config", "user.email", "operator@example.invalid"]);
+    with_an_operator(&sandbox, &repo);
     (sandbox, repo)
+}
+
+/// Give the repository's operator a name for commits.
+fn with_an_operator(sandbox: &Isolated, repo: &Path) {
+    git(sandbox, repo, &["config", "user.name", "Operator"]);
+    git(sandbox, repo, &["config", "user.email", "operator@example.invalid"]);
 }
 
 /// Give what a fix of the repository says.
@@ -34,11 +40,20 @@ fn changed_on_the_branch(sandbox: &Isolated, repo: &Path) -> String {
     git(sandbox, repo, &["diff", "--name-status", "main", FIX_BRANCH])
 }
 
-/// Give the outcome of a scan of the fix branch, checked out beside the repository.
+/// Give the outcome of a scan of the fix branch, in a new clone whose folder has the repository's name.
 fn scanned_branch(sandbox: &Isolated, repo: &Path) -> String {
-    let beside = repo.with_file_name("beside");
-    git(sandbox, repo, &["worktree", "add", "-q", beside.to_str().unwrap(), FIX_BRANCH]);
-    scanned(sandbox, &beside).0
+    let clone = repo.with_file_name("clones").join(repo.file_name().unwrap());
+    git(sandbox, repo, &["clone", "-q", "-b", FIX_BRANCH, ".", clone.to_str().unwrap()]);
+    scanned(sandbox, &clone).0
+}
+
+/// Check that a fix names a file `main` still stores and makes no claim that `main` is free of it.
+fn assert_left_on_main(said: &str, file: &str) {
+    let entry = format!("• {file}  (behind-a-link)\n        'main' still stores this file.");
+    assert!(said.contains(&entry) && said.contains("It is opened as .vscode/tasks.json, through a link in your checkout."), "{said}");
+    for claim in ["no longer carries it", "update from 'main'", "'main' is clean", "'main' already clean", "'main' has no confirmed finding"] {
+        assert!(!said.contains(claim), "{claim}: {said}");
+    }
 }
 
 #[test]
@@ -166,4 +181,85 @@ fn a_committed_tool_folder_swapped_for_a_link_leading_outside_is_named_and_left(
     let said = fixed(&sandbox, &repo);
     assert!(said.contains(NOT_CLEAN) && said.contains(LEFT_BEHIND_A_LINK), "{said}");
     assert_eq!(fs::read_to_string(outside.join("tasks.json")).unwrap(), payload_tasks());
+}
+
+#[test]
+fn a_link_by_the_name_of_the_repository_folder_is_repaired_on_the_branch() {
+    for (at, name) in ["repo".to_string(), "n".repeat(255), ".vscode".to_string()].into_iter().enumerate() {
+        let sandbox = Isolated::new(&format!("fix-linked-by-name-{at}")).unwrap();
+        let repo = repository_named(&sandbox, OsStr::new(&name));
+        with_an_operator(&sandbox, &repo);
+        written(&repo, "tools/e/tasks.json", &payload_tasks());
+        linked(&repo, &format!("../{name}/tools/e"), ".vscode");
+        committed(&sandbox, &repo);
+        let said = fixed(&sandbox, &repo);
+        assert!(said.contains("prepared 1 change(s)") && !said.contains("no longer carries it"), "{said}");
+        assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\ttools/e/tasks.json");
+        assert_eq!((scanned(&sandbox, &repo).0.as_str(), scanned_branch(&sandbox, &repo).as_str()), ("clean", "clean"));
+    }
+}
+
+#[test]
+fn a_link_by_the_name_of_the_repository_folder_is_repaired_beside_an_ordinary_payload() {
+    let (sandbox, repo) = sandboxed("fix-linked-by-name-beside");
+    written(&repo, "tools/e/tasks.json", &payload_tasks());
+    written(&repo, "app/.vscode/tasks.json", &payload_tasks());
+    linked(&repo, "../repo/tools/e", ".vscode");
+    committed(&sandbox, &repo);
+    let said = fixed(&sandbox, &repo);
+    assert!(said.contains("prepared 2 change(s)"), "{said}");
+    assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\tapp/.vscode/tasks.json\nD\ttools/e/tasks.json");
+    assert_eq!((scanned(&sandbox, &repo).0.as_str(), scanned_branch(&sandbox, &repo).as_str()), ("clean", "clean"));
+}
+
+#[test]
+fn a_payload_behind_an_absolute_link_is_named_as_still_stored_on_every_run() {
+    let (sandbox, repo) = sandboxed("fix-linked-absolute");
+    written(&repo, "tools/e/tasks.json", &payload_tasks());
+    linked(&repo, repo.join("tools/e").to_str().unwrap(), ".vscode");
+    committed(&sandbox, &repo);
+    for _ in 0..2 {
+        assert_left_on_main(&fixed(&sandbox, &repo), "tools/e/tasks.json");
+        assert!(!repo.join("tools/e/tasks.json").exists());
+    }
+}
+
+#[test]
+fn a_branch_that_keeps_a_payload_behind_an_absolute_link_is_said_to_remove_only_some() {
+    let (sandbox, repo) = sandboxed("fix-linked-absolute-beside");
+    written(&repo, "tools/e/tasks.json", &payload_tasks());
+    written(&repo, "app/.vscode/tasks.json", &payload_tasks());
+    linked(&repo, repo.join("tools/e").to_str().unwrap(), ".vscode");
+    committed(&sandbox, &repo);
+    let said = fixed(&sandbox, &repo);
+    assert_left_on_main(&said, "tools/e/tasks.json");
+    assert!(said.contains("PARTIAL — prepared 1 change(s)") && said.contains("removes only some of the files with it from 'main'"), "{said}");
+    assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\tapp/.vscode/tasks.json");
+}
+
+#[test]
+fn a_link_new_on_a_feature_branch_leaves_the_file_main_stores_to_the_operator() {
+    for (at, (file, target, link)) in [("tools/e/tasks.json", "tools/e", ".vscode"), ("tools/t.json", "../tools/t.json", ".vscode/tasks.json")].into_iter().enumerate() {
+        let (sandbox, repo) = sandboxed(&format!("fix-linked-feature-{at}"));
+        written(&repo, file, &payload_tasks());
+        let on_main = committed(&sandbox, &repo);
+        git(&sandbox, &repo, &["checkout", "-q", "-b", "feature"]);
+        linked(&repo, target, link);
+        committed(&sandbox, &repo);
+        assert_left_on_main(&fixed(&sandbox, &repo), file);
+        assert_eq!(git(&sandbox, &repo, &["rev-parse", "main"]), on_main);
+    }
+}
+
+#[test]
+fn a_clean_file_main_stores_where_the_checkout_had_the_payload_is_not_named() {
+    let (sandbox, repo) = sandboxed("fix-linked-feature-clean");
+    written(&repo, "tools/e/tasks.json", CLEAN_TASKS);
+    committed(&sandbox, &repo);
+    git(&sandbox, &repo, &["checkout", "-q", "-b", "feature"]);
+    written(&repo, "tools/e/tasks.json", &payload_tasks());
+    linked(&repo, "tools/e", ".vscode");
+    committed(&sandbox, &repo);
+    let said = fixed(&sandbox, &repo);
+    assert!(said.contains("'main' has no confirmed finding left") && !said.contains("still stores this file"), "{said}");
 }

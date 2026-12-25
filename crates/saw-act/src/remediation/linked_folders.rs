@@ -19,7 +19,7 @@ use super::oracle::{ContentJudge, could_not_judge};
 /// What the mode of every regular file starts with.
 const REGULAR_FILE: &str = "100";
 
-/// The stored files a tool opens through one link to their folder, each with the names it opens them by.
+/// The files a tool opens through links, each with the names it opens them by.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkedFolders {
     opened_as: BTreeMap<SurrogateText, BTreeSet<SurrogateText>>,
@@ -59,6 +59,36 @@ impl LinkedFolders {
             self.opened_as.entry(file.clone()).or_default().extend(names.iter().cloned());
         }
         self
+    }
+
+    /// Find the file below a root behind each confirmed finding whose path leads through links.
+    pub fn behind_findings(root: &Path, findings: &[Finding]) -> LinkedFolders {
+        let mut opened_as: BTreeMap<SurrogateText, BTreeSet<SurrogateText>> = BTreeMap::new();
+        for finding in findings.iter().filter(|finding| finding.confidence == Confidence::Confirmed) {
+            if let Some(file) = file_behind_links(root, &finding.path) {
+                opened_as.entry(file).or_default().insert(finding.path.clone());
+            }
+        }
+        LinkedFolders { opened_as }
+    }
+
+    /// Tell whether a link gives a file this name.
+    pub fn gives(&self, file: &SurrogateText, name: &SurrogateText) -> bool {
+        self.opened_as.get(file).is_some_and(|names| names.contains(name))
+    }
+
+    /// Keep the names that pass, and the files left with one.
+    pub fn only(mut self, passes: impl Fn(&SurrogateText, &SurrogateText) -> bool) -> LinkedFolders {
+        self.opened_as.retain(|file, names| {
+            names.retain(|name| passes(file, name));
+            !names.is_empty()
+        });
+        self
+    }
+
+    /// Give each file a link leads to.
+    pub fn files(&self) -> impl Iterator<Item = &SurrogateText> {
+        self.opened_as.keys()
     }
 
     /// Say by which names a tool opens a stored file through a link, None for a file no link leads to.
@@ -127,8 +157,20 @@ fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
 fn folder_behind_one_link(root: &Path, link: &SurrogateText) -> Option<SurrogateText> {
     let root = real_path(root);
     let place = root.join(path_of_text(link)?);
-    let folder = real_path(&place);
     let links = links_on_the_way(&place, &|at| fs::read_link(at).ok());
-    let name = path_text(folder.strip_prefix(&root).ok().filter(|_| links == [place])?);
+    (links == [place.clone()]).then(|| name_below(&root, &real_path(&place)))?
+}
+
+/// Name the file below the root that a path leads to through links, None for a path no link is on.
+fn file_behind_links(root: &Path, path: &SurrogateText) -> Option<SurrogateText> {
+    let root = real_path(root);
+    let place = root.join(path_of_text(path)?);
+    let links = links_on_the_way(&place, &|at| fs::read_link(at).ok());
+    (!links.is_empty()).then(|| name_below(&root, &real_path(&place)))?
+}
+
+/// Name a place below a root the way git stores it, None for a place elsewhere.
+fn name_below(root: &Path, place: &Path) -> Option<SurrogateText> {
+    let name = path_text(place.strip_prefix(root).ok()?);
     Some(if cfg!(windows) { name.view().replace('\\', "/") } else { name })
 }
