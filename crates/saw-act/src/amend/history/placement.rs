@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use saw_detect::signatures::Signature;
-use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
 use saw_git::pushed::Introduced;
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{HistoryPayloads, Repair, naming_unread};
+use super::beside_another::is_malware_in;
+use super::{HistoryPayloads, Reading, Repair, naming_unread};
 use crate::remediation::changes::{ChangeAction, GitignoreMarkers, TextRepair, repair_for};
 use crate::remediation::delivery::merge_that_alone_brought;
 use crate::remediation::footprint::{carries_code_loader, carries_footprint, code_loader_corrector, corrector_for, foreign_path};
@@ -53,14 +53,17 @@ pub fn code_loader_repair<'a>(path: &str, signatures: &[Signature]) -> Repair<'a
 }
 
 /// Decide how a confirmed version in history is repaired, given the paths another step already rewrites.
-pub fn place_history_finding<'a>(objects: &GitRepo<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
+pub fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let key = (entry.path.clone(), entry.oid.clone());
     let removes_whole = repair_for(finding).is_some_and(|change| change.action == ChangeAction::Remove);
     if foreign_path(finding).is_some() || removes_whole {
         take_out(entry, out);
         return;
     }
-    if let Some(merge) = naming_unread(&mut out.unread, || merge_that_alone_brought(objects, &entry.path, &entry.oid)).flatten() {
+    let objects = reading.objects;
+    let merge = naming_unread(&mut out.unread, || merge_that_alone_brought(objects, &entry.path, &entry.oid)).flatten();
+    let listed = || out.judged.iter().map(|(path, _)| path).chain(owned_paths).cloned().collect();
+    if let Some(merge) = merge.filter(|merge| is_malware_in(reading, merge, entry, &listed(), &mut out.unread)) {
         take_out(&Introduced { commit: merge, ..entry.clone() }, out);
         return;
     }

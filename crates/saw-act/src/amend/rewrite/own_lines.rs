@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use saw_git::history::reads::{Entry, ObjectReads, SYMLINK_MODE};
 use saw_git::history_tips::branches::listed_branch_refs;
 use saw_git::merge::Unread;
-use saw_git::pushed::{CommitWithParents, Introduced, Role};
+use saw_git::pushed::{Introduced, Role};
 use saw_git::write::rebuild::ordered_graph;
 use saw_model::finding::Confidence;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::invocation::folder_of;
 
+use super::line_origins::{Line, Whose, whose_lines};
 use super::past::History;
 use super::plan_state::{At, Plan};
 use crate::amend::history::{Version, every_copy, naming_unread};
@@ -21,29 +22,6 @@ use crate::amend::plan::TextCheck;
 pub struct KeptText {
     pub commits: BTreeSet<String>,
     pub blobs: BTreeSet<String>,
-}
-
-/// Whose line the settings of one history hold.
-#[derive(Default)]
-struct Whose {
-    kept: KeptText,
-    /// The commits malware first lies beside the line in, on each line of history.
-    arrivals: BTreeSet<String>,
-}
-
-/// What one commit holds of a repaired file.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Line {
-    /// No file there, or one the repair leaves alone.
-    Absent,
-    /// The file is malware, alone or with a file beside it.
-    Infected,
-    /// The line is on, beside files none of which is malware.
-    BesideClean,
-    /// The line is on, with no file read whole beside it.
-    Alone,
-    /// The line would be harmless beside malware too.
-    Harmless,
 }
 
 /// Keep the text of each file judged beside another one in the commits that hold the operator's own line.
@@ -69,6 +47,20 @@ pub fn keep_the_operators_lines(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, histor
     }
 }
 
+/// What one commit holds: the file and the folders, and the files beside it, through links too.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Held {
+    here: Vec<Option<String>>,
+    beside: Vec<Option<String>>,
+}
+
+impl Held {
+    /// The id of the file itself.
+    fn own(&self) -> Option<&str> {
+        self.here[0].as_deref()
+    }
+}
+
 /// One file judged beside others, with the check of the line its repair takes out.
 struct Settings<'c, 'h, 'a, 'r, 't> {
     at: &'c At<'h, 'a, 'r>,
@@ -84,21 +76,24 @@ impl Settings<'_, '_, '_, '_, '_> {
         let tips: BTreeSet<String> = branches.into_iter().map(|(_, _, tip)| tip).chain(holders.iter().cloned()).collect();
         let graph = ordered_graph(self.at.run.git, self.at.run.repo, &tips.into_iter().collect::<Vec<_>>()).ok_or_else(|| Unread("the history of this repository".into()))?;
         let commits: Vec<String> = graph.iter().map(|(commit, _)| commit.clone()).collect();
-        let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain(self.beside.iter().cloned()).flat_map(|path| [path.clone(), folder_of(path.view())]).collect();
+        let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain([self.path].into_iter().chain(self.beside).map(|path| folder_of(path.view()))).collect();
         let held = self.at.objects.held_at(&commits, &paths).ok_or_else(|| self.unread())?;
-        Ok(self.lines(&commits, &held)?.map(|lines| sorted_out(&graph, &lines, &held)).unwrap_or_default())
+        let beside = self.at.objects.files_led_to(&commits, self.beside).ok_or_else(|| self.unread())?;
+        let held: Vec<Held> = held.into_iter().zip(beside).map(|(here, beside)| Held { here, beside }).collect();
+        let versions: Vec<Option<&str>> = held.iter().map(Held::own).collect();
+        Ok(self.lines(&commits, &held)?.map(|lines| whose_lines(&graph, &lines, &versions)).unwrap_or_default())
     }
 
     /// Read what each commit holds, None when the file is malware in none.
-    fn lines(&self, commits: &[String], held: &[Vec<Option<String>>]) -> Result<Option<Vec<Line>>, Unread> {
-        let mut read: BTreeMap<&Vec<Option<String>>, (Line, Vec<Version>)> = BTreeMap::new();
+    fn lines(&self, commits: &[String], held: &[Held]) -> Result<Option<Vec<Line>>, Unread> {
+        let mut read: BTreeMap<&Held, (Line, Vec<Version>)> = BTreeMap::new();
         let mut malware_beside = None;
         for (commit, here) in commits.iter().zip(held) {
             if read.contains_key(here) {
                 continue;
             }
-            let (line, files) = self.line_in(commit)?;
-            if line == Line::Infected && malware_beside.is_none() && !files.is_empty() && self.confirmed_with(here[0].as_deref(), &[]) == Some(false) {
+            let (line, files) = self.line_in(commit, &here.beside)?;
+            if line == Line::Infected && malware_beside.is_none() && !files.is_empty() && self.confirmed_with(here.own(), &[]) == Some(false) {
                 malware_beside = Some(files.clone());
             }
             read.insert(here, (line, files));
@@ -109,8 +104,8 @@ impl Settings<'_, '_, '_, '_, '_> {
         let mut harmless: BTreeMap<Option<&str>, bool> = BTreeMap::new();
         let mut lines = Vec::with_capacity(held.len());
         for here in held {
-            let (line, own) = (read[here].0, here[0].as_deref());
-            if matches!(line, Line::BesideClean | Line::Alone) && !harmless.contains_key(&own) {
+            let (line, own) = (read[here].0, here.own());
+            if matches!(line, Line::BesideClean | Line::Alone | Line::Unsure) && !harmless.contains_key(&own) {
                 harmless.insert(own, malware_beside.as_ref().is_some_and(|malware| self.confirmed_with(own, malware) == Some(false)));
             }
             lines.push(if line != Line::Infected && harmless.get(&own) == Some(&true) { Line::Harmless } else { line });
@@ -118,21 +113,22 @@ impl Settings<'_, '_, '_, '_, '_> {
         Ok(Some(lines))
     }
 
-    /// Read the file one commit holds, with the files beside it.
-    fn line_in(&self, commit: &str) -> Result<(Line, Vec<Version>), Unread> {
+    /// Read the file one commit holds, with the files beside it, given the file at each path beside it or the one a link there leads to.
+    fn line_in(&self, commit: &str, led_to: &[Option<String>]) -> Result<(Line, Vec<Version>), Unread> {
         let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain(self.beside.iter().cloned()).collect();
-        let mut files = self.at.objects.entries_at(commit, Some(&paths)).ok_or_else(|| self.unread())?;
-        files.retain(|(_, entry)| is_file(entry));
-        let Some(place) = files.iter().position(|(path, _)| path == self.path) else { return Ok((Line::Absent, Vec::new())) };
-        let (_, own) = files.remove(place);
+        let entries: BTreeMap<SurrogateText, Entry> = self.at.objects.entries_at(commit, Some(&paths)).ok_or_else(|| self.unread())?.into_iter().collect();
+        let Some(own) = entries.get(self.path).filter(|entry| entry.is_blob() && entry.mode != SYMLINK_MODE) else { return Ok((Line::Absent, Vec::new())) };
         if !(self.carries)(&self.at.objects.blob_text(&own.oid).ok_or_else(|| self.unread())?) {
             return Ok((Line::Absent, Vec::new()));
         }
-        let files: Vec<Version> = files.into_iter().map(|(path, entry)| (path, entry.oid)).collect();
+        let beside = || self.beside.iter().zip(led_to).filter(|(path, _)| entries.contains_key(*path));
+        let files: Vec<Version> = beside().filter_map(|(path, file)| Some((path.clone(), file.clone()?))).collect();
+        let is_beside_a_link = beside().any(|(path, _)| entries[path].mode == SYMLINK_MODE);
         let line = match self.confirmed_with(Some(&own.oid), &files) {
             Some(true) => Line::Infected,
-            Some(false) if !files.is_empty() => Line::BesideClean,
-            _ => Line::Alone,
+            None => Line::Unsure,
+            Some(false) if files.is_empty() || is_beside_a_link => Line::Alone,
+            Some(false) => Line::BesideClean,
         };
         Ok((line, files))
     }
@@ -152,38 +148,4 @@ impl Settings<'_, '_, '_, '_, '_> {
     fn unread(&self) -> Unread {
         Unread(every_copy(self.path))
     }
-}
-
-/// Follow the line through history, parents first, each time it comes until it goes. It is the operator's own from a commit with
-/// clean files beside it, unless malware lay beside it earlier or brought the same file before.
-fn sorted_out(graph: &[CommitWithParents], lines: &[Line], held: &[Vec<Option<String>>]) -> Whose {
-    let mut whose = Whose::default();
-    let (mut own, mut worms, mut repaired) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-    let mut worms_files = BTreeSet::new();
-    for (((commit, parents), line), here) in graph.iter().zip(lines).zip(held) {
-        let after = |commits: &BTreeSet<&String>| parents.iter().any(|parent| commits.contains(parent));
-        let is_on = matches!(line, Line::Infected | Line::BesideClean | Line::Alone);
-        let came_with_malware = after(&worms) || worms_files.contains(&here[0]);
-        let is_own = is_on && (after(&own) || (*line == Line::BesideClean && !came_with_malware));
-        if is_own {
-            own.insert(commit);
-        } else if is_on && (came_with_malware || *line == Line::Infected) {
-            worms.insert(commit);
-            worms_files.insert(&here[0]);
-        }
-        if *line == Line::Harmless || (is_own && *line != Line::Infected) {
-            whose.kept.commits.insert(commit.clone());
-            whose.kept.blobs.extend(here[0].clone());
-        } else if *line != Line::Absent {
-            if *line == Line::Infected && !after(&repaired) {
-                whose.arrivals.insert(commit.clone());
-            }
-            repaired.insert(commit);
-        }
-    }
-    whose
-}
-
-fn is_file(entry: &Entry) -> bool {
-    entry.is_blob() && entry.mode != SYMLINK_MODE
 }

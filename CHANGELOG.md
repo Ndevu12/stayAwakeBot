@@ -21,6 +21,11 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- `saw fix amend` keeps your own `.vscode/settings.json` when a merge first brought it and malware
+  came into the tasks file beside it later. The file was taken out of the history before.
+- `saw fix amend` takes the automatic tasks line out of settings beside a link to an infected tasks
+  file, keeps it on a branch that never held malware, and names a tag that still holds an infected
+  commit.
 
 ## [1.0.1] - 2026-12-25
 

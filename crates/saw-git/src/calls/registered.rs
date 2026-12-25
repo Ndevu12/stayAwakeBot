@@ -106,6 +106,8 @@ registered! {
     CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]).fed(Feed::ObjectNames);
     /// Read the id, type and size of the objects named on the input.
     CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
+    /// Read the id, type and size of the files the paths named on the input lead to, through links inside the same commit.
+    CAT_FILE_BATCH_CHECK_THROUGH_LINKS = untrusted("cat-file", &[Fixed("--batch-check"), Fixed("--follow-symlinks")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
     /// Print every object the repository stores, its alternates' included, one after another.
