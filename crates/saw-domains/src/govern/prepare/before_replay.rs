@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use saw_git::Git;
 use saw_git::governed::asked::{records_a_submodule, recurses_into_submodules, settings_in_file};
 use saw_git::command_typing::subcommand_options::{is_listed, resolve};
-use saw_git::command_typing::tables::first_word_brings_no_files;
+use saw_git::command_typing::tables::{first_word_brings_no_files, first_word_writes_a_file};
 use saw_git::governed::refusal::{refusal, replays};
 use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::runs_from_the_folder::{lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};
 use saw_git::governed::{ReplayedCommand, locate};
 
-use super::sent_for_what_it_names::sent_for_what_it_names;
+use super::sent_for_what_it_names::{WRITES_A_FILE, sent_for_what_it_names};
 
 pub const BRINGS_NOTHING: &str = "the command brings no files in";
 pub const NO_WORKING_TREE: &str = "the repository the command acts on has no working tree";
@@ -70,6 +70,7 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
     let word = command.rest.iter().find(|arg| !arg.starts_with('-')).map_or("", String::as_str);
     match first_word_brings_no_files(&command.sub, word) {
         Some(true) => return Some(Before::Passthrough(BRINGS_NOTHING.into())),
+        Some(false) if first_word_writes_a_file(&command.sub, word) => return Some(Before::Unchecked(WRITES_A_FILE.into(), None)),
         Some(false) => return Some(Before::Unchecked(NOT_REPLAYED.into(), folder_it_creates(command))),
         None => {}
     }
