@@ -1762,6 +1762,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#run-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run history
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2095,6 +2106,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#run-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run history
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2254,8 +2276,14 @@ scan of a whole folder or repository also names the entries that matched nothing
 model</a>.</p>
 <h2 id="reports">Reports<a class="headerlink" href="#reports" title="Permanent link">&para;</a></h2>
 <p>saw writes no report into your repository, and nothing is committed back. <code>saw scan</code> renders
-to the terminal and persists nothing by default; durable output is one opt-in output per flag — see
+to the terminal; durable output is one opt-in output per flag — see
 <a href="../cli/sinks/">report sinks</a>.</p>
+<h2 id="run-history">Run history<a class="headerlink" href="#run-history" title="Permanent link">&para;</a></h2>
+<p>Each <code>saw scan</code> and <code>saw audit</code> you type adds a line to <code>~/.local/state/saw/history.jsonl</code>, or
+to <code>saw/history.jsonl</code> in <code>$XDG_STATE_HOME</code> when that is set. The line gives when it ran, the saw
+version, the command, the names of the options you gave, how many targets it covered, its verdict
+and how long it took. It holds no path and no option value. The file keeps the newest runs, and only
+your user can read it. Set <code>SAW_NO_HISTORY=1</code> to add nothing.</p>
 
 
 
