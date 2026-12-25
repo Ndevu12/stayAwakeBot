@@ -21,6 +21,9 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- When a `.vscode` or `.claude` folder is a link to another folder of the repository, `saw scan`, the hook after a
+  pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is reported, and
+  `saw fix` repairs the file where it is and keeps the link.
 
 ## [1.0.1] - 2026-12-25
 

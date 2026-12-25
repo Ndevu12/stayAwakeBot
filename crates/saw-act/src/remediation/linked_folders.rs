@@ -1,0 +1,134 @@
+//! Tells the name a tool opens a file by, through a link to its folder, from the stored file a repair acts on.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use saw_detect::tool_names::{is_a_tool_folder, is_read_by_a_tool};
+use saw_git::Git;
+use saw_git::history::reads::SYMLINK_MODE;
+use saw_git::working_tree::listed_entries::{Entries, head_entries, index_entries};
+use saw_model::finding::{Confidence, Finding};
+use saw_platform::files::{links_on_the_way, path_of_text, path_text};
+use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
+use saw_utils::safe_text::plain;
+
+use super::oracle::{ContentJudge, could_not_judge};
+
+/// What the mode of every regular file starts with.
+const REGULAR_FILE: &str = "100";
+
+/// The stored files a tool opens through one link to their folder, each with the names it opens them by.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkedFolders {
+    opened_as: BTreeMap<SurrogateText, BTreeSet<SurrogateText>>,
+}
+
+impl LinkedFolders {
+    /// Find the linked tool folders of a checkout among what its index and its current commit store.
+    pub fn in_checkout(git: &Git, repo: &Path) -> LinkedFolders {
+        let mut stored = index_entries(git, repo).unwrap_or_default();
+        for (path, listed) in head_entries(git, repo).unwrap_or_default() {
+            stored.entry(path).or_default().extend(listed);
+        }
+        LinkedFolders::among(repo, &stored)
+    }
+
+    /// Find the linked tool folders among stored entries whose files are below a root.
+    pub fn among(root: &Path, stored: &Entries) -> LinkedFolders {
+        let mut links_to: BTreeMap<SurrogateText, Vec<&SurrogateText>> = BTreeMap::new();
+        for link in stored_with(stored, SYMLINK_MODE).filter(|link| folder_and_name(link).1.as_str().is_some_and(is_a_tool_folder)) {
+            if let Some(folder) = folder_behind_one_link(root, link) {
+                links_to.entry(folder).or_default().push(link);
+            }
+        }
+        let mut opened_as: BTreeMap<SurrogateText, BTreeSet<SurrogateText>> = BTreeMap::new();
+        for file in stored_with(stored, REGULAR_FILE).filter(|_| !links_to.is_empty()) {
+            let (folder, name) = folder_and_name(file);
+            for link in links_to.get(&folder.to_text()).into_iter().flatten().filter(|link| is_opened_in(link, name)) {
+                opened_as.entry(file.clone()).or_default().insert(joined([link.view(), name], "/"));
+            }
+        }
+        LinkedFolders { opened_as }
+    }
+
+    /// Add the linked folders found in another place.
+    pub fn and(mut self, others: &LinkedFolders) -> LinkedFolders {
+        for (file, names) in &others.opened_as {
+            self.opened_as.entry(file.clone()).or_default().extend(names.iter().cloned());
+        }
+        self
+    }
+
+    /// Say by which names a tool opens a stored file through a link, None for a file no link leads to.
+    pub fn opened_as(&self, file: &SurrogateText) -> Option<String> {
+        let names: Vec<String> = self.opened_as.get(file)?.iter().map(|name| plain(name, 200)).collect();
+        Some(format!("opened as {}", names.join(" and ")))
+    }
+
+    /// Give the stored file a name leads to, the name itself when it leads through no single link.
+    pub fn file_behind<'n>(&'n self, name: &'n SurrogateText) -> &'n SurrogateText {
+        self.opened_as.iter().find(|(_, names)| names.contains(name)).map_or(name, |(file, _)| file)
+    }
+
+    /// Put each confirmed finding at the stored file a repair acts on, one for a file found under several names.
+    pub fn at_their_files(&self, findings: Vec<Finding>) -> Vec<Finding> {
+        let mut placed: Vec<Finding> = Vec::with_capacity(findings.len());
+        for finding in findings {
+            let path = if finding.confidence == Confidence::Confirmed { self.file_behind(&finding.path).clone() } else { finding.path.clone() };
+            let finding = Finding { path, ..finding };
+            if !self.opened_as.contains_key(&finding.path) || !placed.contains(&finding) {
+                placed.push(finding);
+            }
+        }
+        placed
+    }
+}
+
+/// Judges a stored file by its own path and by each name a link gives it.
+pub struct ByEveryName<'a> {
+    pub judge: &'a dyn ContentJudge,
+    pub linked: &'a LinkedFolders,
+}
+
+impl ContentJudge for ByEveryName<'_> {
+    fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String> {
+        let through_links = self.linked.opened_as.iter().filter(|(file, _)| file.as_replaced_str() == path).flat_map(|(_, names)| names).map(SurrogateText::with_surrogates_replaced);
+        let mut unjudged = None;
+        for name in std::iter::once(path.to_string()).chain(through_links) {
+            let verdict = self.judge.confirms(content, &name, is_symlink).filter(|said| !said.is_empty());
+            if could_not_judge(verdict.as_deref()) {
+                unjudged = verdict;
+            } else if verdict.is_some() {
+                return verdict;
+            }
+        }
+        unjudged
+    }
+}
+
+/// Give the paths stored under a mode that starts this way.
+fn stored_with<'e>(stored: &'e Entries, mode_start: &'static str) -> impl Iterator<Item = &'e SurrogateText> {
+    stored.iter().filter(move |(_, listed)| listed.iter().any(|(mode, _)| mode.starts_with(mode_start))).map(|(path, _)| path)
+}
+
+/// Split a stored path into its folder, empty at the root, and its name.
+fn folder_and_name(path: &SurrogateText) -> (SurrogateStr<'_>, SurrogateStr<'_>) {
+    path.view().rsplit_once('/').unwrap_or(("".into(), path.view()))
+}
+
+/// Tell whether a tool opens a file of this name in the folder a link stands for.
+fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
+    folder_and_name(link).1.as_str().zip(name.as_str()).is_some_and(|(folder, name)| is_read_by_a_tool(folder, name))
+}
+
+/// Name the folder below the root that a link leads to with no other link on the way.
+fn folder_behind_one_link(root: &Path, link: &SurrogateText) -> Option<SurrogateText> {
+    let root = real_path(root);
+    let place = root.join(path_of_text(link)?);
+    let folder = real_path(&place);
+    let links = links_on_the_way(&place, &|at| fs::read_link(at).ok());
+    let name = path_text(folder.strip_prefix(&root).ok().filter(|_| links == [place])?);
+    Some(if cfg!(windows) { name.view().replace('\\', "/") } else { name })
+}
