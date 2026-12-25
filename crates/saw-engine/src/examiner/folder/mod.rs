@@ -2,6 +2,7 @@
 //! what could not be read.
 
 mod gaps;
+mod linked_folders;
 mod names;
 mod reading;
 mod shared_names;
@@ -19,6 +20,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::policy::{Coverage, FolderReading, ScanOptions};
 
 pub use gaps::{Gaps, GapsMark};
+pub use linked_folders::files_a_tool_reads;
 pub use names::exact_name;
 pub use shared_names::Misnamed;
 use names::{Names, path_of_name};
@@ -151,8 +153,15 @@ impl Folder {
             self.gaps.record_unread(format!("{}: {NOT_LISTED_BY_GIT}", names::exact_name(&folder).with_surrogates_replaced()));
         }
         self.gaps.leave_out(declared.into_inner());
+        let mut through_links = Vec::new();
+        for link in found.links.iter().filter(|link| link.names_folder && !link.left_out) {
+            match files_a_tool_reads(&self.root, &link.path) {
+                Ok(files) => through_links.extend(files),
+                Err(error) => self.gaps.note_unwalkable(&names::exact_name(&link.path).with_surrogates_replaced(), &error),
+            }
+        }
         let is_a_file = |path: &Path| self.root.join(path).symlink_metadata().is_ok_and(|found| !found.is_dir());
-        let mut files: Vec<PathBuf> = found.files.into_iter().filter(|file| self.coverage.reads_file(file)).collect();
+        let mut files: Vec<PathBuf> = found.files.into_iter().chain(through_links).filter(|file| self.coverage.reads_file(file)).collect();
         let walked: BTreeSet<&PathBuf> = files.iter().collect();
         let added: Vec<PathBuf> = self.also_read.iter().filter(|file| !walked.contains(file) && is_a_file(file)).cloned().collect();
         files.extend(added);

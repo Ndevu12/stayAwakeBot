@@ -1,7 +1,6 @@
 //! `saw hook run`: judges the repository a git hook runs in on the engine, prints what it found as
 //! main's hook prints it, and records a clean judgement of a tree that holds its commit.
 
-use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_comm
 use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
 use saw_engine::records::Records;
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{ScanSession, with_names_through_links};
 use saw_git::blob_copies::top_level;
 use saw_git::changes_since::changes_since;
 use saw_git::holds_a_file::{a_working_tree_holds, folder_or_its_repository_holds, repository_around};
@@ -140,12 +139,14 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     let run = session.local_run(policy, false);
     let whole = run.planned_folder(&root);
     let since = fingerprint.as_ref().filter(|_| earlier_reading_counts).and_then(|fingerprint| recorded_clean_commit(&records, &stores, &root, fingerprint));
-    let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
-        Some((since, changes)) => {
-            let still_there = |name: &Vec<u8>| path_of_bytes(name).is_some_and(|path| root.join(path).symlink_metadata().is_ok());
-            let files: BTreeSet<Vec<u8>> = written.into_iter().filter(still_there).chain(changes.files).collect();
-            whole.changes_since(since, files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges)
-        }
+    let changed = since.and_then(|since| {
+        let changes = changes_since(&queries, &since, head.as_deref()?)?;
+        let still_there = |name: &&Vec<u8>| path_of_bytes(name).is_some_and(|path| root.join(path).symlink_metadata().is_ok());
+        let files = written.iter().filter(still_there).chain(&changes.files).filter_map(|name| path_of_bytes(name)).collect();
+        Some((since, with_names_through_links(git, &root, files)?, changes.merges))
+    });
+    let target = match changed {
+        Some((since, files, merges)) => whole.changes_since(since, files.into_iter().collect(), merges),
         None => whole.also_reading(written.iter().filter_map(|name| path_of_bytes(name)).collect()),
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &named.display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
