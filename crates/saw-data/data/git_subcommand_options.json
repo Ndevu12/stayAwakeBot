@@ -43,6 +43,12 @@
       "takes_no_word": ["--abbrev", "--all", "--color", "--column", "--copy", "--create-reflog", "--delete", "--dry-run", "--edit-description", "--force", "--ignore-case", "--list", "--move", "--no-abbrev", "--no-color", "--no-column", "--no-copy", "--no-create-reflog", "--no-delete", "--no-dry-run", "--no-edit-description", "--no-force", "--no-format", "--no-ignore-case", "--no-list", "--no-move", "--no-omit-empty", "--no-points-at", "--no-quiet", "--no-recurse-submodules", "--no-set-upstream", "--no-set-upstream-to", "--no-show-current", "--no-sort", "--no-track", "--no-unset-upstream", "--no-verbose", "--omit-empty", "--quiet", "--recurse-submodules", "--remotes", "--set-upstream", "--show-current", "--track", "--unset-upstream", "--verbose", "-C", "-D", "-M", "-a", "-c", "-d", "-f", "-i", "-l", "-m", "-q", "-r", "-v"],
       "captured_at": {"v2.56.1": ["--delete-merged", "--dry-run", "--forked", "--no-dry-run"]}
     },
+    "bundle create": {
+      "takes_the_next_word": ["--version"],
+      "takes_the_rest_of_its_word": [],
+      "takes_no_word": ["--all-progress", "--all-progress-implied", "--no-all-progress", "--no-all-progress-implied", "--no-progress", "--no-quiet", "--no-version", "--progress", "--quiet", "-q"],
+      "stops_at_the_first_word": true
+    },
     "cat-file": {
       "takes_the_next_word": ["--filter", "--path"],
       "takes_the_rest_of_its_word": [],

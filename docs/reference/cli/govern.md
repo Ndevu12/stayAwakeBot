@@ -242,8 +242,8 @@ acts on, whether it may bring files in (`brings_files`), and whether saw checks 
 (`checked`), exactly as saw's git stand-in decides in a terminal `saw govern` covers. A command the
 stand-in runs as typed answers `checked: false`; every other one, such as `git reset --hard` to a
 fetched commit or an alias, answers `checked: true`. One the stand-in leaves undone without a
-terminal, such as `git worktree add` or `git bundle create`, also carries the `reason`. An unreadable
-line, such as one with an unfamiliar option or an alias that runs a shell command, answers
+terminal, such as `git worktree add` or a `git bundle create` to a file, also carries the `reason`.
+An unreadable line, such as one with an unfamiliar option or an alias that runs a shell command, answers
 `readable: false` with the `reason`, and is checked. An editor uses it instead of reading git's options itself.
 
 A command runs as typed only when its options name no program to run, no file to write and no

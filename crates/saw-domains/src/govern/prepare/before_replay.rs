@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use saw_git::Git;
 use saw_git::governed::asked::{records_a_submodule, recurses_into_submodules, settings_in_file};
+use saw_git::command_typing::bundle_to_the_output::revisions_of_a_bundle_to_the_output;
+use saw_git::command_typing::named_by_options::named_by_its_options;
 use saw_git::command_typing::subcommand_options::{is_listed, resolve};
 use saw_git::command_typing::tables::{first_word_brings_no_files, first_word_writes_a_file};
 use saw_git::governed::refusal::{refusal, replays};
@@ -12,7 +14,7 @@ use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::runs_from_the_folder::{lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};
 use saw_git::governed::{ReplayedCommand, locate};
 
-use super::sent_for_what_it_names::{WRITES_A_FILE, sent_for_what_it_names};
+use super::sent_for_what_it_names::{WRITES_A_FILE, for_what_its_options_name, sent_for_what_it_names};
 
 pub const BRINGS_NOTHING: &str = "the command brings no files in";
 pub const NO_WORKING_TREE: &str = "the repository the command acts on has no working tree";
@@ -70,7 +72,7 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
     let word = command.rest.iter().find(|arg| !arg.starts_with('-')).map_or("", String::as_str);
     match first_word_brings_no_files(&command.sub, word) {
         Some(true) => return Some(Before::Passthrough(BRINGS_NOTHING.into())),
-        Some(false) if first_word_writes_a_file(&command.sub, word) => return Some(Before::Unchecked(WRITES_A_FILE.into(), None)),
+        Some(false) if first_word_writes_a_file(&command.sub, word) => return Some(writes_a_file(command)),
         Some(false) => return Some(Before::Unchecked(NOT_REPLAYED.into(), folder_it_creates(command))),
         None => {}
     }
@@ -78,6 +80,20 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
         return Some(Before::Unchecked(why, folder_it_creates(command)));
     }
     updates_submodules(git, folder, top.as_deref(), command).then(|| Before::Unchecked(UPDATES_SUBMODULES.into(), None))
+}
+
+/// Answer a command whose first word writes a file: a bundle written to standard output runs as
+/// typed when its revisions name nothing saw checks.
+fn writes_a_file(command: &ReplayedCommand) -> Before {
+    let revisions = (command.sub == "bundle").then(|| revisions_of_a_bundle_to_the_output(&words(command))).flatten();
+    let Some(revisions) = revisions else {
+        return Before::Unchecked(WRITES_A_FILE.into(), None);
+    };
+    let revisions: Vec<&str> = revisions.iter().map(String::as_str).collect();
+    match named_by_its_options("rev-list", &revisions) {
+        Some(named) => Before::Unchecked(for_what_its_options_name(named).into(), None),
+        None => Before::Passthrough(BRINGS_NOTHING.into()),
+    }
 }
 
 fn words(command: &ReplayedCommand) -> Vec<&str> {

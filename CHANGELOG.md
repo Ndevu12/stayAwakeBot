@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Changed
+- Under `saw govern`, `git bundle create -`, which writes the bundle to standard output, runs as
+  typed, as `git archive` without `-o` does. A bundle written to a file is still left undone with
+  the reason.
+
 ### Fixed
 - The container image holds saw alone. The Python packages it installed from before saw became a Rust
   program, which saw never used, are no longer in it.

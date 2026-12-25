@@ -8,7 +8,7 @@ use saw_platform::sandbox::Isolated;
 use support::kept::Home;
 
 #[test]
-fn a_bundle_read_and_an_archive_to_the_output_run_under_governed_git() {
+fn a_bundle_read_and_a_bundle_or_archive_to_the_output_run_under_governed_git() {
     let home = Home::new(Isolated::new("standin-only-reads").unwrap());
     let repo = home.repository("repo");
     let bundle = home.dir.join("saved.bundle").display().to_string();
@@ -19,6 +19,11 @@ fn a_bundle_read_and_an_archive_to_the_output_run_under_governed_git() {
     assert!(heads.success() && String::from_utf8_lossy(&heads.stdout).contains("refs/heads/main"), "bundle list-heads: {}", heads.said());
     let archived = home.standin(&repo, &["archive", "--format=tar", "HEAD"]);
     assert!(archived.success() && !archived.stdout.is_empty(), "archive: {}", archived.said());
+    let streamed = home.standin(&repo, &["bundle", "create", "-q", "-", "--all"]);
+    assert!(streamed.success() && streamed.stdout.starts_with(b"# v"), "bundle create to the output: {}", streamed.said());
+    let kept = home.dir.join("streamed.bundle");
+    std::fs::write(&kept, &streamed.stdout).unwrap();
+    home.real(&repo, &["bundle", "verify", "-q", &kept.display().to_string()]);
     let listed = home.standin(&repo, &["worktree", "list"]);
     assert!(listed.success() && String::from_utf8_lossy(&listed.stdout).contains("repo"), "worktree list: {}", listed.said());
 }
@@ -27,11 +32,13 @@ fn a_bundle_read_and_an_archive_to_the_output_run_under_governed_git() {
 fn a_bundle_create_and_an_archive_to_a_file_are_left_undone_with_the_reason() {
     let home = Home::new(Isolated::new("standin-writes-a-file").unwrap());
     let repo = home.repository("repo");
-    let (bundle, archive) = (home.dir.join("new.bundle"), home.dir.join("copy.tar"));
+    let (bundle, archive, opened) = (home.dir.join("new.bundle"), home.dir.join("copy.tar"), home.dir.join("opened"));
     let bundle_text = bundle.display().to_string();
     let archive_text = archive.display().to_string();
-    let written: [(&[&str], &std::path::Path, &str); 2] = [
+    let opened_option = format!("--output={}", opened.display());
+    let written: [(&[&str], &std::path::Path, &str); 3] = [
         (&["bundle", "create", "-q", &bundle_text, "--all"], &bundle, "writes a file"),
+        (&["bundle", "create", "-q", "-", &opened_option, "--all"], &opened, "writes a file"),
         (&["archive", "-o", &archive_text, "HEAD"], &archive, "writes a file"),
     ];
     for (args, file, reason) in written {
