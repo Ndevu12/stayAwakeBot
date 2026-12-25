@@ -73,7 +73,7 @@ pub fn keeps_entries_to_their_owners(_folder: &Folder, _account: &Account) -> bo
     false
 }
 
-/// Tell whether no account but a folder's owner, the system and the administrators may write in it, as in a folder saw made.
-pub fn is_its_owners_alone(folder: &Folder) -> bool {
-    folder.is_written_by_its_owner_only()
+/// Tell whether a folder is an account's own and closed to others, like a run folder saw made.
+pub fn is_private_to(folder: &Folder, account: &Account) -> bool {
+    owned_alone_by(folder, account)
 }

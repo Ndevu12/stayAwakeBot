@@ -198,8 +198,7 @@ impl GoneRunSweep {
         let mut removed = Vec::new();
         for name in some_of(names.into_iter().filter(|name| is_a_run_folder(name)).collect()) {
             let Ok(run) = disk.hold_child(&name) else { continue };
-            let made_by_saw = ends_in_made_up_letters(&name) && system::is_its_owners_alone(&run);
-            if !made_by_saw || !system::owned_alone_by(&run, &self.account) {
+            if !ends_in_made_up_letters(&name) || !system::is_private_to(&run, &self.account) {
                 continue;
             }
             let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
