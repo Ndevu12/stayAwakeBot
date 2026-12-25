@@ -3,8 +3,9 @@
 use saw_model::scan_report::dependency_actions::plain_lines;
 use serde_json::{Value as Json, json};
 
+use super::prepare::each_line;
 use super::verdict::{BaseState, Checkout, FixVerdict};
-use super::verdict_lines::{KEPT_PACKAGES_SHOWN, arrival_lines, base_not_fetched_line, checkout_sentence, hold_line, shown, taken_out_lines, unchecked_merges_line};
+use super::verdict_lines::{KEPT_PACKAGES_SHOWN, arrival_lines, base_not_fetched_line, checkout_sentence, hold_line, shown, suspicious_in_checkout_text, taken_out_lines, unchecked_merges_line};
 use crate::remediation::preserve::Preserved;
 
 /// The uncommitted work a run saved or could not save, None when there was nothing to save.
@@ -40,6 +41,7 @@ fn left_for_review(verdict: &FixVerdict) -> Vec<String> {
         items.extend(plain_lines(&verdict.kept_packages, KEPT_PACKAGES_SHOWN));
     }
     items.extend(verdict.review.iter().cloned());
+    items.extend(suspicious_in_checkout_text(verdict).iter().flat_map(|text| each_line(text)));
     items.iter().filter(|item| !item.trim().is_empty()).map(|item| shown(item, 4000)).collect()
 }
 

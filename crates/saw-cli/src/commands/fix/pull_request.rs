@@ -66,6 +66,11 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
     token_for_repository(token, source, slug, &mint_for, &gh_fallback)
 }
 
+/// Send the fix of a repository saw cloned to its GitHub origin, on its default branch. Gives the verdict.
+pub fn submitted_from_a_clone(transport: Fetch<'_>, parts: &FixParts<'_>, clone: &Path, slug: &str, token: Option<&str>, spin: bool) -> FixVerdict {
+    submitted(transport, &FixParts { cloned_by_saw: true, ..*parts }, clone, slug, token, None, spin)
+}
+
 /// Refresh the origin's copy of the base, build one repository's fix on it and send it to its GitHub origin, a spinner over
 /// each step when `spin`. Gives the verdict.
 pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, spin: bool) -> FixVerdict {

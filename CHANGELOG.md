@@ -114,6 +114,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
   `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
+- `saw fix` names a suspicious finding that only your checkout has, in a file you have not committed or in a
+  submodule, and no longer calls the repository or your checkout clean.
 - On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
 - On the Rust build, saw's git stand-in runs the real git also when the stand-in was copied under the name `git`, as on
   Windows. Such a copy started itself without end.

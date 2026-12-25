@@ -9,6 +9,8 @@ use crate::remediation::kept_copies::remove_fixed;
 use crate::remediation::live::{CheckoutChoices, CheckoutResult, LiveCheckout, clean_checkout};
 use crate::remediation::preserve::Checkout;
 
+const GIT_FOLDER: &str = ".git/";
+
 /// Clear the operator's checkout of what a scan confirms, with its git settings and the copies an
 /// older `saw fix` kept, and say what was left.
 pub fn clean_operator_checkout(parts: &FixParts<'_>, repo: &Path, choices: &CheckoutChoices<'_>) -> CheckoutResult {
@@ -23,5 +25,9 @@ pub fn clean_operator_checkout(parts: &FixParts<'_>, repo: &Path, choices: &Chec
         remove_kept_copies: &|| remove_fixed(repo, parts.proven_copies),
         stamp: parts.stamp,
     };
-    clean_checkout(&live, choices)
+    let mut cleaned = clean_checkout(&live, choices);
+    if parts.cloned_by_saw {
+        cleaned.suspicious.retain(|finding| !finding.path.view().starts_with(GIT_FOLDER));
+    }
+    cleaned
 }

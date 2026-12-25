@@ -63,6 +63,11 @@ commit holds nothing clean there.
 A file in the middle of a merge keeps its other versions and stays unresolved, so git will not let
 you commit it until you choose one. Everything else you staged is left as it was.
 
+**A suspicious finding is named and left to you.** The run lists the ones on the branch it fixes and
+the ones only your checkout has, in a submodule or in a file you have not committed, and says which of
+the two has each. Your checkout is called clean only when it has none. Over several repositories, one
+with only suspicious findings left is tagged `suspect`.
+
 **Your history is reported on its own.** When the commit you are on, another branch, local or
 fetched from origin, or a stash entry still stores what the run removed, or a payload your commit holds that you have since deleted
 or changed, on disk or in your staged changes, the run says so and names the remedy: the fix pull request

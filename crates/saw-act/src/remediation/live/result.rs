@@ -1,5 +1,6 @@
 //! What a run did to the live checkout, and what it found there and did about it.
 
+use saw_model::finding::Finding;
 use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -36,9 +37,11 @@ impl LiveResult {
 }
 
 /// What a run found in the operator's checkout and what it did about it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CheckoutResult {
     pub confirmed: usize,
+    /// The suspicious findings a scan of the checkout gives, but for those whose file the run took away.
+    pub suspicious: Vec<Finding>,
     pub left_alone: Vec<SurrogateText>,
     /// The committed payloads still read at their path through a linked folder.
     pub behind_a_link: Vec<SurrogateText>,

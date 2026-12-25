@@ -35,8 +35,9 @@ force-update is the fix. It does not open a pull request, and it does not move t
 previous objects remain until collected.
 
 Heuristic (`suspicious`) findings are **never auto-fixed**. A repository with only heuristic findings
-is disclosed and deferred, never reported "already clean". See [the safety
-envelope](../explanation/safety-envelope.md).
+is disclosed and deferred, never reported "already clean". `saw fix` names each one, on the branch or
+in your checkout, in a submodule and in a file you have not committed too, and says which of the two
+has it. See [the safety envelope](../explanation/safety-envelope.md).
 
 ## When you cannot push
 

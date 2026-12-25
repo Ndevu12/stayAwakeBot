@@ -3,6 +3,7 @@
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
 
+use super::suspicious_in_checkout::SuspiciousInCheckout;
 use super::verdict::{Checkout, CheckoutDetail};
 use crate::remediation::live::CheckoutResult;
 
@@ -60,6 +61,7 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
         unread: result.removed.unread.clone(),
         reasons,
         notes,
+        suspicious: SuspiciousInCheckout { count: result.suspicious.len(), ..SuspiciousInCheckout::default() },
     };
     if result.unread() {
         return (Checkout::Unread, detail);

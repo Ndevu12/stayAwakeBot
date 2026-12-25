@@ -25,6 +25,14 @@ fn each_grade_is_tagged_tallied_and_ends_the_run_as_it_should() {
 }
 
 #[test]
+fn a_repository_with_only_something_suspicious_left_ends_the_run_well_and_is_not_tagged_clean() {
+    let outcomes = [graded(Grade::Suspicious, false), graded(Grade::Suspicious, true), graded(Grade::Done, false)];
+    assert_eq!(outcomes.iter().map(fix_tag).collect::<Vec<_>>(), ["[suspect ]", "[suspect ]", "[clean   ]"]);
+    assert_eq!(fix_tally(&outcomes), "\nProcessed 3 repositories; 2 with only suspicious findings left.");
+    assert_eq!(fix_status(&outcomes), FixStatus::Clean);
+}
+
+#[test]
 fn a_repository_is_labelled_once_on_the_board() {
     assert_eq!(board_detail("~/a", "~/a: cleaned"), "cleaned");
     assert_eq!(board_detail("~/a", "~/a"), "~/a");
