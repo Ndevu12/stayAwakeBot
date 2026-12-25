@@ -31,7 +31,7 @@ fn a_bundle_create_and_an_archive_to_a_file_are_left_undone_with_the_reason() {
     let bundle_text = bundle.display().to_string();
     let archive_text = archive.display().to_string();
     let written: [(&[&str], &std::path::Path, &str); 2] = [
-        (&["bundle", "create", "-q", &bundle_text, "--all"], &bundle, "cannot be checked"),
+        (&["bundle", "create", "-q", &bundle_text, "--all"], &bundle, "writes a file"),
         (&["archive", "-o", &archive_text, "HEAD"], &archive, "writes a file"),
     ];
     for (args, file, reason) in written {

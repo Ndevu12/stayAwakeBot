@@ -3,6 +3,7 @@
 use saw_utils::data_value::Value;
 use saw_utils::jsonc::load_jsonc;
 
+use crate::tool_names::is_named;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, text_of};
@@ -25,11 +26,11 @@ impl Resolver for NuGetResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        base == "packages.lock.json"
+        is_named(base, "packages.lock.json")
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
-        read_each(target, self.ecosystem(), &|_, base| (base == "packages.lock.json").then_some(nuget_lock_packages as LockfileReader))
+        read_each(target, self.ecosystem(), &|_, base| is_named(base, "packages.lock.json").then_some(nuget_lock_packages as LockfileReader))
     }
 }
 

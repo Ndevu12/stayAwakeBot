@@ -112,24 +112,40 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
+  `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
 - `saw fix` names a suspicious finding that only your checkout has, in a file you have not committed or in a
   submodule, and no longer calls the repository or your checkout clean.
 - On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
+- On the Rust build, saw's git stand-in runs the real git also when the stand-in was copied under the name `git`, as on
+  Windows. Such a copy started itself without end.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
+- `saw scan` on the Rust build reports a known malicious package declared in a manifest or lockfile whose name is in
+  other letter case, such as `Package.json`, where it said clean. `saw fix` takes the package out of that manifest under
+  the name the repository has.
 - `saw scan` on the Rust build reports a malicious package installed in a folder whose name is `node_modules` in other
   letter case, such as `Node_Modules/`, where it said clean. `saw fix` then says the checkout is not clean and gives the
   command that removes the package.
+- `saw scan` on the Rust build leaves the `.git` folder of a sparse checkout with a staged file as it found it, where
+  it added objects there.
+- `saw scan --base` and the other commands that work in folders of their own on the Rust build remove those folders
+  when a repository holds a very long path, where they stayed in the temporary folder, and name any of them still there
+  when the run ends.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
   it began also says so now.
 - On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
   start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
+- On the Rust build, `git help <topic>` run through saw's git opens the manual with `man` in a repository whose settings name
+  their own manual viewer, where it could run the git command the manual is about.
+- On the Rust build, `git bundle create` run through saw's git says it writes a file saw does not check, as `git archive -o`
+  does, and `saw govern classify` gives that reason too, where both said only that the command cannot be checked.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
   with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
   retitle the window or hide a line of the report.
@@ -149,6 +165,10 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
+- `saw scan <path>` on the Rust build says that a part of the path is a file and not a folder, where it said this account
+  cannot open it.
+- In `--json`, a finding's `also_reads` names every other file the finding comes from, such as the tasks file beside an editor
+  setting. `saw scan --base` counts the finding as brought by the change when the change edits one of them.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.
@@ -170,6 +190,8 @@ reader, not the mechanism or the weakness it closed.
   fetched from GitHub, and fetch it with your sign-in when the repository is private.
 - `saw guard setup` on the Rust build changes nothing in a repository with a workflow file it cannot open, and names
   the file. When GitHub gives only part of the list of your repositories, it says so and tells you to run it again.
+- `saw guard setup --ref <tag>` on the Rust build says that SAW Guard has no such release when GitHub has none by that
+  name, and that GitHub could not be read when it gave no answer, where it said you might be offline and to pass `--ref`.
 - `saw guard check` and `saw guard setup` on the Rust build no longer say that a gate on SAW Guard v0.3.0 reports nowhere
   when it comments on pull requests, and `setup` keeps such a gate as you wrote it.
 - `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest

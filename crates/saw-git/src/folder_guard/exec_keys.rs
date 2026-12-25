@@ -52,6 +52,8 @@ pub struct ExecKey {
     pub runs: Runs,
     /// How a folder's own value is kept from running.
     pub replaced_by: Override,
+    /// The value the key is set to when the operator has none, where an empty one would run something.
+    pub runs_nothing_with: Option<String>,
 }
 
 impl ExecKey {
@@ -85,7 +87,8 @@ fn loaded() -> &'static Loaded {
                     Some("absolute-path") => Runs::AbsolutePath,
                     Some(other) => panic!("saw's git exec keys: {key} runs in an unknown way: {other}"),
                 };
-                ExecKey { key, runs, replaced_by: listed.get("override").map(|given| override_from(&given)).unwrap_or_default() }
+                let runs_nothing_with = text(&listed, "runs_nothing_with");
+                ExecKey { key, runs, replaced_by: listed.get("override").map(|given| override_from(&given)).unwrap_or_default(), runs_nothing_with }
             })
             .collect();
         let always_set = listed(&file, "always_set").iter().map(|entry| (text(entry, "key").unwrap_or_default(), text(entry, "value").unwrap_or_default())).collect();

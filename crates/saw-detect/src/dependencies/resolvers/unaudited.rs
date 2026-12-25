@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::matchers::base::name_matches;
 use crate::matchers::{FilePath, Target};
+use crate::tool_names::matches_in_any_case;
 
 use super::declared::Declared;
 use super::reading::read_whole;
@@ -25,7 +25,7 @@ pub struct UnauditedManifest {
 }
 
 /// Split a path into its folder and its name.
-fn split(path: &str) -> (&str, &str) {
+pub(crate) fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 
@@ -42,7 +42,7 @@ fn first_party(folder: &str, ecosystem: &str) -> bool {
 /// Name each first-party manifest that asks for a package without an exact version, when no lockfile beside
 /// it or above it gives one, from the folder and what its reader resolved there.
 pub fn unaudited_manifests(target: &dyn Target, files: &[FilePath], resolver: &dyn Resolver, resolved: &Resolved) -> Result<Vec<UnauditedManifest>, ResolveError> {
-    let is_manifest = |base: &str| resolver.manifests().iter().any(|manifest| name_matches(base, manifest));
+    let is_manifest = |base: &str| resolver.manifests().iter().any(|manifest| matches_in_any_case(base, manifest));
     let locked: HashSet<&str> = files.iter().map(|path| split(path.shown())).filter(|(folder, base)| resolver.is_lockfile(folder, base)).map(|(folder, _)| folder).collect();
     let wanting = |path: &&FilePath| {
         let (folder, base) = split(path.shown());

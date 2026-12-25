@@ -7,6 +7,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::lines::split_lines;
+use crate::tool_names::is_named;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
@@ -31,7 +32,7 @@ impl Resolver for GoResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        base == "go.sum"
+        is_named(base, "go.sum")
     }
 
     fn declared(&self, _base: &str, _text: &str) -> Result<Declared, LockfileError> {
@@ -39,10 +40,12 @@ impl Resolver for GoResolver {
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
-        read_each(target, self.ecosystem(), &|_, base| match base {
-            "go.sum" => Some(go_sum_modules as LockfileReader),
-            "go.mod" => Some(go_mod_modules as LockfileReader),
-            _ => None,
+        read_each(target, self.ecosystem(), &|_, base| {
+            if is_named(base, "go.sum") {
+                Some(go_sum_modules as LockfileReader)
+            } else {
+                is_named(base, "go.mod").then_some(go_mod_modules as LockfileReader)
+            }
         })
     }
 }

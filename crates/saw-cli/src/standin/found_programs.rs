@@ -5,7 +5,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use saw_git::{is_standin, real_program};
+use saw_git::{REAL_GIT_SETTING, is_standin, real_program};
 use saw_platform::env::Environment;
 use saw_platform::files::{identity, FileId, Follow};
 use saw_platform::programs::on_path::file_names;
@@ -22,7 +22,7 @@ pub fn real_saw() -> Option<PathBuf> {
 /// Find the real git or gh: the placer's full path to it, else the first on PATH that is no git
 /// stand-in under any name.
 pub fn real_tool(tool: &str) -> Option<PathBuf> {
-    let setting = if tool == "git" { "SAW_REAL_GIT" } else { "SAW_REAL_GH" };
+    let setting = if tool == "git" { REAL_GIT_SETTING } else { "SAW_REAL_GH" };
     placed_program(setting, tool)
         .filter(|placed| !naming_a_standin(setting, tool, placed))
         .or_else(|| real_program(tool, Environment::from_process().os_variables()))

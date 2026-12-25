@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use saw_detect::tool_names::is_named;
 use saw_model::finding::Finding;
 use saw_model::scan_report::dependency_actions::MALICIOUS;
 use saw_platform::files::path_of_text;
@@ -26,7 +27,7 @@ pub fn declared_malicious(findings: &[Finding]) -> BTreeMap<SurrogateText, Decla
         if finding.dependency_state.as_deref() != Some(MALICIOUS) {
             continue;
         }
-        if Path::new(&*finding.path.as_replaced_str()).file_name().is_none_or(|file| file != MANIFEST) {
+        if Path::new(&*finding.path.as_replaced_str()).file_name().is_none_or(|file| !file.to_str().is_some_and(|file| is_named(file, MANIFEST))) {
             continue;
         }
         let (versions, manifests) = found.entry(name).or_default();

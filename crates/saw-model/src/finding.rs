@@ -122,12 +122,20 @@ pub struct Finding {
     /// The text a matcher matched, kept to date the finding and never written out.
     #[serde(skip)]
     pub matched_text: Option<String>,
+    /// The files other than its own whose last change dates the finding, never written out.
+    #[serde(skip)]
+    pub dated_with: Vec<SurrogateText>,
     /// Whether the text that gave the finding is in git alone, another file having its place on disk.
     #[serde(skip)]
     pub only_in_git: bool,
 }
 
 impl Finding {
+    /// Give the finding without the other files it was reached through.
+    pub fn without_files_read(&self) -> Finding {
+        Finding { also_reads: Vec::new(), ..self.clone() }
+    }
+
     /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
     pub fn shown_path(&self) -> Cow<'_, str> {
         self.path.as_replaced_str()

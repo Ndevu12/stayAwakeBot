@@ -1,5 +1,6 @@
 //! Reads the crates a Rust project's `Cargo.lock` pins.
 
+use crate::tool_names::is_named;
 use crate::matchers::Target;
 
 use super::lockfiles::toml_packages;
@@ -23,10 +24,10 @@ impl Resolver for CargoResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        base == "Cargo.lock"
+        is_named(base, "Cargo.lock")
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
-        read_each(target, self.ecosystem(), &|_, base| (base == "Cargo.lock").then_some(toml_packages as LockfileReader))
+        read_each(target, self.ecosystem(), &|_, base| is_named(base, "Cargo.lock").then_some(toml_packages as LockfileReader))
     }
 }

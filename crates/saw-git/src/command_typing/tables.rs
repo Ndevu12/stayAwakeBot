@@ -39,6 +39,11 @@ pub fn first_word_brings_no_files(sub: &str, word: &str) -> Option<bool> {
     judged_by_its_word.then(|| listed.contains(&named.as_str()))
 }
 
+/// Tell whether the first word after a subcommand makes it write a file saw does not check.
+pub fn first_word_writes_a_file(sub: &str, word: &str) -> bool {
+    table("subcommand_words_that_write_a_file").contains(&format!("{sub} {word}").as_str())
+}
+
 fn leaked(word: &str) -> &'static str {
     Box::leak(word.to_string().into_boxed_str())
 }

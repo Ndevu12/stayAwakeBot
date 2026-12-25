@@ -20,7 +20,7 @@ use saw_git::working_tree::{commit_at, head_commit};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_platform::env::Environment;
-use saw_platform::files::{path_of_bytes, same_place};
+use saw_platform::files::{SpelledOnDisk, path_of_bytes, same_place};
 use saw_present::live_output::a_person_reads;
 
 use super::arrival::{files_git_wrote, head_holds_what_arrived};
@@ -109,7 +109,7 @@ impl KeptElsewhere {
         } else {
             let _ = remember_not_clean(&records, &stores, TreesRecord::SettingsScans, root);
             let judging = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
-            let target = PlannedTarget::tracked_files(root.clone(), files);
+            let target = PlannedTarget::tracked_files(root.clone(), self.git_dir.clone(), files);
             let judged = finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
             let Some(judged) = judged.filter(|judged| !cut_short(judged) || infected(judged)) else {
                 write!(err, "{}", report.not_fully_scanned())?;
@@ -140,8 +140,13 @@ fn arrived(queries: &RepositoryQueries<'_>, root: &Path, head: Option<&str>, eve
     Some(written)
 }
 
-/// Keep the names a file or a link has in the working tree.
+/// Keep the names a file or a link has in the working tree, and those whose place there something of another name has.
 fn still_there(root: &Path, names: &BTreeSet<Vec<u8>>) -> Vec<PathBuf> {
-    let is_there = |path: &PathBuf| root.join(path).symlink_metadata().is_ok_and(|found| !found.is_dir());
-    names.iter().filter_map(|name| path_of_bytes(name)).filter(is_there).collect()
+    let disk = SpelledOnDisk::below(root);
+    let is_there = |path: &Path| root.join(path).symlink_metadata().is_ok_and(|found| !found.is_dir());
+    let is_hidden = |path: &Path| {
+        let shown = disk.spelled(path);
+        !path.starts_with(&shown) && (is_there(&shown) || shown.components().count() == path.components().count())
+    };
+    names.iter().filter_map(|name| path_of_bytes(name)).filter(|path| is_there(path) || is_hidden(path)).collect()
 }

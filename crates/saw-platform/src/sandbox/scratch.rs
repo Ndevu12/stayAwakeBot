@@ -238,14 +238,19 @@ impl Scratch {
         Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
     }
 
-    /// Release one area before the run ends. Takes its path. Returns an empty string when it is
-    /// gone, else why it is not.
+    /// Release one area before the run ends, giving an empty string when it is gone, else why it is
+    /// not, and hold an area that is not gone for the run's own release.
     pub fn release_path(&self, path: &Path) -> String {
         let found = {
             let mut areas = self.areas.lock().expect("the areas are never poisoned");
             areas.iter().position(|a| a.path == path).map(|i| areas.remove(i))
         };
-        found.map(|area| remove_area(&area)).unwrap_or_default()
+        let Some(area) = found else { return String::new() };
+        let why = remove_area(&area);
+        if !why.is_empty() {
+            self.areas.lock().expect("the areas are never poisoned").push(area);
+        }
+        why
     }
 
     /// Return the paths and purposes this run made and still holds, newest first.
@@ -315,10 +320,24 @@ fn drop_root(root: Root) -> Vec<String> {
 pub fn remove_tree(path: &Path) -> String {
     let mut problems = Vec::new();
     remove_opening(path, &mut problems);
+    #[cfg(any(unix, windows))]
+    if fs::symlink_metadata(path).is_ok() {
+        remove_through_folders(path);
+    }
     if fs::symlink_metadata(path).is_ok() {
         return problems.into_iter().next().unwrap_or_else(|| "still present".to_string());
     }
     String::new()
+}
+
+/// Remove what is left of a tree through open folders, which reach paths too long to name whole, on
+/// its own device and following no link.
+#[cfg(any(unix, windows))]
+fn remove_through_folders(path: &Path) {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return };
+    let Ok(folder) = super::write::open_folder(parent, false, 0o700) else { return };
+    let Ok(device) = folder.device() else { return };
+    folder.remove_on_one_device(name, device, &crate::mount_points::mount_points(), path);
 }
 
 /// Give this account back the use of a folder about to be removed, leaving links, files and the folders above it alone.

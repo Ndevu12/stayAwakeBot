@@ -115,6 +115,24 @@ fn a_file_a_fix_copy_cannot_hold_is_read_from_its_repository() {
 }
 
 #[test]
+fn a_payload_is_found_in_the_git_folder_the_scan_was_given_whatever_one_the_folder_names() {
+    let clean = "module.exports = 1;\n";
+    for (given, named_by_the_folder) in [(loader_line(), clean.to_string()), (clean.to_string(), loader_line())] {
+        let isolated = Isolated::new("tracked-in").unwrap();
+        let (repo, tree) = (repository(&isolated), as_typed(isolated.folder("tree").unwrap()));
+        git(&isolated, &tree, &["init", "-q", "-b", "main"]);
+        stored_and_checked_out(&isolated, &tree, &[("Kit.js", &named_by_the_folder), ("kit.js", clean)]);
+        stored_and_checked_out(&isolated, &repo, &[("Kit.js", &given), ("kit.js", clean)]);
+        for name in ["Kit.js", "kit.js"] {
+            fs::write(tree.join(name), if name == "Kit.js" { given.as_str() } else { clean }).unwrap();
+        }
+        let judged = judged_under(&isolated, "{}\n", Switches::default(), &|_| PlannedTarget::tracked_files(tree.clone(), repo.join(".git"), vec!["Kit.js".into(), "kit.js".into()]));
+        let expected = if given == clean { Vec::new() } else { vec!["Kit.js".to_string()] };
+        assert_eq!((paths_found(&judged), judged.error()), (expected, None));
+    }
+}
+
+#[test]
 fn a_finding_is_on_disk_only_where_the_text_that_gives_it_is() {
     let isolated = Isolated::new("each-finding-apart").unwrap();
     let repo = repository(&isolated);

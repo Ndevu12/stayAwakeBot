@@ -11,6 +11,7 @@ use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::lines::split_lines;
+use crate::tool_names::{is_named, matches_in_any_case};
 use crate::matchers::Target;
 
 use super::lockfiles::toml_packages;
@@ -44,7 +45,7 @@ impl Resolver for PyPiResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        TOML_LOCKS.contains(&base) || base == "Pipfile.lock"
+        is_toml_lock(base) || is_named(base, "Pipfile.lock")
     }
 
     fn gives_versions_below(&self, folder: &str, base: &str) -> bool {
@@ -53,7 +54,7 @@ impl Resolver for PyPiResolver {
 
     fn declared(&self, base: &str, text: &str) -> Result<Declared, LockfileError> {
         let without_version = match base {
-            "pyproject.toml" => pyproject::declared_packages(text),
+            _ if is_named(base, "pyproject.toml") => pyproject::declared_packages(text),
             _ if is_requirements_file(base) => Some(requirements(text)?.without_version),
             _ => None,
         };
@@ -68,10 +69,10 @@ impl Resolver for PyPiResolver {
         let mut found = read_each(target, self.ecosystem(), &|_, base| {
             if is_requirements_file(base) {
                 Some(requirements_pins as LockfileReader)
-            } else if TOML_LOCKS.contains(&base) {
+            } else if is_toml_lock(base) {
                 Some(toml_packages as LockfileReader)
             } else {
-                (base == "Pipfile.lock").then_some(pipfile_lock_packages as LockfileReader)
+                is_named(base, "Pipfile.lock").then_some(pipfile_lock_packages as LockfileReader)
             }
         })?;
         for dependency in &mut found.dependencies {
@@ -97,7 +98,12 @@ pub fn normalized_pypi_name(name: &SurrogateText) -> SurrogateText {
 }
 
 fn is_requirements_file(base: &str) -> bool {
-    base.starts_with("requirements") && base.ends_with(".txt")
+    matches_in_any_case(base, "requirements*.txt")
+}
+
+/// Tell whether a file name is a TOML lockfile of a Python project.
+fn is_toml_lock(base: &str) -> bool {
+    TOML_LOCKS.iter().any(|lock| is_named(base, lock))
 }
 
 /// The packages a requirements file names.
