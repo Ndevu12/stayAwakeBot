@@ -20,10 +20,6 @@ reader, not the mechanism or the weakness it closed.
 - `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell, Windows Terminal and Git Bash
   windows check incoming updates to git and gh. Where a git installed for every account comes first in cmd and
   PowerShell, saw says new terminals do not check updates yet and what to move.
-- `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell and Windows
-  Terminal windows check incoming updates to git and gh. Where a git installed for every account
-  comes first, saw says new terminals do not check updates yet and what to move. Git Bash always runs
-  its own git first.
 
 ### Changed
 - Under `saw govern`, `git bundle create -`, which writes the bundle to standard output, runs as
