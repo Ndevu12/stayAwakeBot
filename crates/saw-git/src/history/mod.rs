@@ -15,6 +15,7 @@ mod store_census;
 mod trees;
 mod path_versions;
 pub use path_versions::PathVersions;
+pub use commits::written_versions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

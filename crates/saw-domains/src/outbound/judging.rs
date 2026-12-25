@@ -103,6 +103,7 @@ impl Reader<'_> {
         if split.is_empty() && !merges.is_empty() {
             split.push(Vec::new());
         }
+        let mut held_back: Vec<Introduced> = Vec::new();
         for (index, batch) in split.iter().enumerate() {
             if self.stopped(progress) {
                 return false;
@@ -110,14 +111,14 @@ impl Reader<'_> {
             if until.is_some_and(|until| Instant::now() > until) {
                 return true;
             }
-            if !self.scan_batch(progress, batch, if index == 0 { merges } else { &[] }) {
+            if !self.scan_batch(progress, batch, if index == 0 { merges } else { &[] }, &mut held_back) {
                 return false;
             }
         }
-        true
+        self.read_beside_another(progress, &entries, held_back)
     }
 
-    fn scan_batch(&mut self, progress: &mut Progress, batch: &[Introduced], merges: &[String]) -> bool {
+    fn scan_batch(&mut self, progress: &mut Progress, batch: &[Introduced], merges: &[String], held_back: &mut Vec<Introduced>) -> bool {
         let versions: Vec<PushedVersion> = batch.iter().map(PushedVersion::of).collect();
         let Some(scanned) = finished_before_deadline(|| self.run.pushed_batch(self.git_dir, &versions, merges)) else {
             progress.stop = true;
@@ -138,8 +139,13 @@ impl Reader<'_> {
         progress.outside_git += scanned.outside_git.len();
         for (entry, version) in batch.iter().zip(&versions) {
             let key = key_of(entry);
+            let unread = scanned.unread.contains(&version.path);
+            if !unread && !confirmed_paths.contains(&version.path) && self.run.is_judged_beside(&entry.path) {
+                held_back.push(entry.clone());
+                continue;
+            }
             progress.done.insert(key.clone());
-            if scanned.unread.contains(&version.path) {
+            if unread {
                 progress.unread.insert(key);
             } else if !confirmed_paths.contains(&version.path) {
                 progress.verified.push(key);
