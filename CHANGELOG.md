@@ -21,6 +21,10 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- `saw scan --history` and the check before a push confirm a payload made of two files, an editor
+  setting and the hidden task beside it, also when a merge brings the two together. The check
+  before a push confirms it when the remote already has one of them, and when one of them is clean
+  again before you push.
 
 ## [1.0.1] - 2026-12-25
 

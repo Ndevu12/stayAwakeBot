@@ -48,7 +48,7 @@ impl LocalRun<'_> {
         !self.files_beside(path, &BTreeSet::new()).is_empty()
     }
 
-    fn files_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+    pub(super) fn files_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
         files_beside(self.signatures, self.matchers, path, listed)
     }
 }
