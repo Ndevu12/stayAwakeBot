@@ -21,10 +21,10 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
-- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
-  checkout. A staged copy of it leaves the staged changes too.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
+- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
+  checkout. A staged copy of it leaves the staged changes too.
 
 ## [1.1.0] - 2026-12-26
 
