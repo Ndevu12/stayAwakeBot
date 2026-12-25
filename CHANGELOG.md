@@ -13,7 +13,9 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
-
+### Fixed
+- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
+  checkout. A staged copy of it leaves the staged changes too.
 
 ## [1.1.0] - 2026-12-26
 
