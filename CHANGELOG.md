@@ -305,7 +305,9 @@ reader, not the mechanism or the weakness it closed.
   certain, counts as starting a program: it is turned off unless you kept the repository's settings.
 - The Rust build removes the `saw-run-…` folder that a run ended by Ctrl+C or a signal left in your temporary folder, on Linux, macOS and Windows, when saw next runs.
 - On Linux, macOS and Windows, the next run of the Rust build also removes the folder of a network request or a `saw db update` that was
-  stopped part-way. On Windows, a run as administrator leaves both kinds of folder in place.
+  stopped part-way.
+- On Windows, the Rust build's git stand-in works in a terminal run as administrator. It refused commands there, saying saw's own
+  empty hooks folder belongs to someone else.
 - On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
   whatever repository is around it.
 - `saw fix amend` on the Rust build keeps the files a sparse checkout leaves out of the folder left out. `git status` showed

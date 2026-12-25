@@ -11,7 +11,7 @@ use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, GetSecurityInfo, SE_FILE_OBJECT};
 use windows_sys::Win32::Security::{
     ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetTokenInformation, OBJECT_SECURITY_INFORMATION,
-    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, SetFileAttributesW};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
@@ -43,27 +43,47 @@ fn sid_text(sid: PSID) -> Option<String> {
     Some(text)
 }
 
-pub(super) fn current_sid() -> Option<String> {
-    let mut token: HANDLE = std::ptr::null_mut();
-    // SAFETY: the token is a local that receives the handle.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-        return None;
+/// This process's token, open for reading and closed once when dropped.
+struct ProcessToken(HANDLE);
+
+impl ProcessToken {
+    fn open() -> Option<ProcessToken> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: the token is a local that receives the handle.
+        let opened = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } != 0;
+        opened.then_some(ProcessToken(token))
     }
+}
+
+impl Drop for ProcessToken {
+    fn drop(&mut self) {
+        // SAFETY: the token is open and is closed once.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+pub(super) fn current_sid() -> Option<String> {
+    let token = ProcessToken::open()?;
     let mut needed = 0u32;
     // SAFETY: a null buffer with a zero length asks only for the size.
-    unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
+    unsafe { GetTokenInformation(token.0, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
     let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
     // SAFETY: the buffer is a local at least `needed` bytes long.
-    let read = needed > 0 && unsafe { GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed) } != 0;
-    let text = if read {
-        // SAFETY: on success the buffer starts with a TOKEN_USER.
-        sid_text(unsafe { (*(buffer.as_ptr() as *const TOKEN_USER)).User.Sid })
-    } else {
-        None
-    };
-    // SAFETY: the token is open and is closed once.
-    unsafe { CloseHandle(token) };
-    text
+    let read = needed > 0 && unsafe { GetTokenInformation(token.0, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed) } != 0;
+    if !read {
+        return None;
+    }
+    // SAFETY: on success the buffer starts with a TOKEN_USER.
+    sid_text(unsafe { (*(buffer.as_ptr() as *const TOKEN_USER)).User.Sid })
+}
+
+pub(super) fn elevated() -> bool {
+    let Some(token) = ProcessToken::open() else { return false };
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let (size, mut written) = (std::mem::size_of::<TOKEN_ELEVATION>() as u32, 0u32);
+    // SAFETY: the token is open and `elevation` is a local of the size given.
+    let read = unsafe { GetTokenInformation(token.0, TokenElevation, (&raw mut elevation).cast(), size, &mut written) } != 0;
+    read && elevation.TokenIsElevated != 0
 }
 
 /// A security descriptor Windows allocated, freed once when dropped.

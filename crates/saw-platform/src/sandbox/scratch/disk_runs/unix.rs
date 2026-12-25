@@ -80,7 +80,7 @@ pub fn keeps_entries_to_their_owners(folder: &Folder, account: &Account) -> bool
     folder.keeps_entries_to_their_owners(*account).unwrap_or(false)
 }
 
-/// Tell whether only a folder's owner may use it, as in a folder saw made.
-pub fn is_its_owners_alone(folder: &Folder) -> bool {
-    folder.is_open_to_its_owner_only().unwrap_or(false)
+/// Tell whether a folder is an account's own and closed to others, like a run folder saw made.
+pub fn is_private_to(folder: &Folder, account: &Account) -> bool {
+    owned_alone_by(folder, account) && folder.is_open_to_its_owner_only().unwrap_or(false)
 }
