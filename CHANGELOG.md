@@ -29,6 +29,8 @@ reader, not the mechanism or the weakness it closed.
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
   that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
+- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
+  checkout. A staged copy of it leaves the staged changes too.
 
 ## [1.0.1] - 2026-12-25
 
