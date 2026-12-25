@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -19,8 +18,7 @@ const RECORDER: &str = "#!/bin/sh\nprintf 'folder=%s\\n' \"$(pwd -P)\"\nprintf '
 /// Write a runnable script at a path.
 fn script(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(path, text, 0o755).unwrap();
 }
 
 /// The auditors of a sandbox whose PATH holds a relative folder, the sandbox's `bin` and the system's.

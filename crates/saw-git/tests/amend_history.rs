@@ -153,7 +153,6 @@ fn an_author_too_long_for_git_to_be_given_is_kept_too() {
 #[cfg(unix)]
 #[test]
 fn a_malformed_author_is_written_as_git_writes_it_also_with_a_git_that_stores_any_line() {
-    use std::os::unix::fs::PermissionsExt;
 
     let isolated = Isolated::new("amend-malformed-authors").unwrap();
     let mut git = sandboxed_git(&isolated);
@@ -162,8 +161,7 @@ fn a_malformed_author_is_written_as_git_writes_it_also_with_a_git_that_stores_an
     let host = checking_host(&isolated, &git);
     let real = saw_git::real_git(&git.inherited).unwrap();
     let older = format!("#!/bin/sh\nfor word; do [ \"$word\" = hash-object ] && unchecked=--literally; done\nexec '{}' \"$@\" $unchecked\n", real.display());
-    let older = isolated.file("older/git", older.as_bytes()).unwrap();
-    fs::set_permissions(&older, fs::Permissions::from_mode(0o755)).unwrap();
+    let older = isolated.program("older/git", older.as_bytes(), 0o755).unwrap();
     git.program = Some(older);
     for author in MALFORMED_AUTHORS {
         let commit = commit_by(&git, &repo, &tree, author);
@@ -178,14 +176,12 @@ fn a_malformed_author_is_written_as_git_writes_it_also_with_a_git_that_stores_an
 #[cfg(unix)]
 #[test]
 fn a_signed_commit_says_when_its_author_is_written_another_way() {
-    use std::os::unix::fs::PermissionsExt;
 
     let isolated = Isolated::new("amend-signed-authors").unwrap();
     let git = sandboxed_git(&isolated);
     let (repo, first, _) = two_commits(&isolated, &git);
     let tree = must(&git, &repo, &["rev-parse", &format!("{first}^{{tree}}")]);
-    let signer = isolated.file("signer", b"#!/bin/sh\ncat >/dev/null\nprintf '\\n[GNUPG:] SIG_CREATED D 22 8 00 1700000000 X\\n' >&2\nprintf '%s\\n' 'a signature'\n").unwrap();
-    fs::set_permissions(&signer, fs::Permissions::from_mode(0o755)).unwrap();
+    let signer = isolated.program("signer", b"#!/bin/sh\ncat >/dev/null\nprintf '\\n[GNUPG:] SIG_CREATED D 22 8 00 1700000000 X\\n' >&2\nprintf '%s\\n' 'a signature'\n", 0o755).unwrap();
     let signing = RewriteSigning { signs: true, settings: vec![("gpg.program".into(), signer.display().to_string())] };
     let host = checking_host(&isolated, &git);
     for author in RECORDED_AUTHORS.iter().filter(|author| !author.starts_with(b" ")) {

@@ -11,7 +11,7 @@ use saw_git::governed::reproduce::reproduce;
 use saw_git::governed::{ReplayedCommand, Replayed, locate, replay_with};
 use saw_git::{Folders, Git};
 use saw_platform::programs::{self, Invocation};
-use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::{Isolated, plant_program};
 
 const STATE_FILES: [&str; 9] = ["MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "AUTO_MERGE", "SQUASH_MSG", "ORIG_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "FETCH_HEAD"];
 const FAKE_SSH: &str = "#!/bin/sh\nfor last; do :; done\nexec sh -c \"git ${last#git-}\"\n";
@@ -29,8 +29,7 @@ impl TwinPulls {
     fn new(name: &str) -> TwinPulls {
         let isolated = Isolated::new(name).unwrap();
         let ssh = isolated.folder("bin").unwrap().join("fake-ssh");
-        fs::write(&ssh, FAKE_SSH).unwrap();
-        runnable(&ssh);
+        plant_program(&ssh, FAKE_SSH, 0o755).unwrap();
         let mut env = isolated.sandbox().env().os_variables().clone();
         env.insert("GIT_SSH_COMMAND".into(), ssh.into_os_string());
         env.insert("LC_ALL".into(), "C".into());
@@ -155,14 +154,6 @@ impl TwinPulls {
             });
         }
         format!("commit[{}] {message}", parts.join("; "))
-    }
-}
-
-fn runnable(file: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
 

@@ -142,8 +142,7 @@ fn a_hook_is_judged_where_only_the_settings_of_the_branch_lead_to_it() {
             "a folder git ignores" => {
                 fs::write(repo.join(".git/info/exclude"), "/.tools\n").unwrap();
                 fs::create_dir(repo.join(".tools")).unwrap();
-                fs::write(repo.join(".tools/pre-commit"), fetching_script()).unwrap();
-                fs::set_permissions(repo.join(".tools/pre-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+                saw_platform::sandbox::plant_program(repo.join(".tools/pre-commit"), fetching_script(), 0o755).unwrap();
                 git(&sandbox, &repo, &["checkout", "-q", "z"]);
                 commit(&sandbox, &repo, &[(".gitcfg", "[core]\n\thooksPath = .tools\n")]);
                 git(&sandbox, &repo, &["checkout", "-q", "main"]);
@@ -182,8 +181,7 @@ fn a_repository_the_branch_records_inside_it_is_judged_with_its_own_hooks() {
     git(&sandbox, &repo, &["commit", "-q", "-m", "sub"]);
     git(&sandbox, &repo, &["checkout", "-q", "main"]);
     fs::create_dir_all(inner.join(".git/hooks")).unwrap();
-    fs::write(inner.join(".git/hooks/pre-commit"), fetching_script()).unwrap();
-    fs::set_permissions(inner.join(".git/hooks/pre-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(inner.join(".git/hooks/pre-commit"), fetching_script(), 0o755).unwrap();
     let judged = found(&result_of(&sandbox, &repo, &["--branches"]));
     assert!(judged.iter().any(|(told, names)| told.0 == "git-exec-payload" && told.1 == "sub/.git/hooks/pre-commit" && names == &["z"]), "{judged:?}");
 }

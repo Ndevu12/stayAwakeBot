@@ -11,6 +11,7 @@ pub mod notifications;
 pub mod on_path;
 pub mod pager;
 pub mod placed_link;
+pub mod planted_program;
 pub mod printed;
 pub mod secret_pipe;
 pub mod started_environment;

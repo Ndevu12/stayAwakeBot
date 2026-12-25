@@ -133,8 +133,7 @@ fn a_path_under_a_file_is_said_to_be_under_a_file_whatever_its_permissions() {
     let isolated = Isolated::new("scan-under-a-file").unwrap();
     let root = isolated.root();
     fs::write(root.join("KIT"), "module.exports = 3;\n").unwrap();
-    fs::write(root.join("RUN"), "module.exports = 3;\n").unwrap();
-    fs::set_permissions(root.join("RUN"), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(root.join("RUN"), "module.exports = 3;\n", 0o755).unwrap();
     symlink(root.join("KIT"), root.join("TO-KIT")).unwrap();
     for name in ["KIT", "RUN", "TO-KIT"] {
         let wanted = root.join(name).join("a.js").display().to_string();

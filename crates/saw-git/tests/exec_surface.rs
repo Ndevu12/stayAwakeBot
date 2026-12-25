@@ -115,8 +115,7 @@ fn every_byte_of_each_path_git_reports_is_kept() {
     fs::write(dot_git.join("e\u{fffd}.cfg"), "[core]\n\tpager = less\n").unwrap();
     for hooks in [named(&repo, b"h\xff"), repo.join("h\u{fffd}")] {
         fs::create_dir_all(&hooks).unwrap();
-        fs::write(hooks.join("post-checkout"), "#!/bin/sh\n").unwrap();
-        fs::set_permissions(hooks.join("post-checkout"), fs::Permissions::from_mode(0o755)).unwrap();
+        saw_platform::sandbox::plant_program(hooks.join("post-checkout"), "#!/bin/sh\n", 0o755).unwrap();
     }
     let submodule = named(&repo, b"s\xff");
     fs::create_dir_all(&submodule).unwrap();
@@ -127,8 +126,7 @@ fn every_byte_of_each_path_git_reports_is_kept() {
     run_git(&git, &submodule, &["commit", "-q", "--allow-empty", "-m", "c"], &[]);
     run_git(&git, &repo, &["add", "--"], &[b"s\xff"]);
     let submodule_hook = submodule.join(".git/hooks/post-checkout");
-    fs::write(&submodule_hook, "#!/bin/sh\n").unwrap();
-    fs::set_permissions(&submodule_hook, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&submodule_hook, "#!/bin/sh\n", 0o755).unwrap();
     let surface = read_exec_surface(&git, None, &repo).unwrap();
     assert_eq!(surface.work_tree, repo);
     let fsmonitor: Vec<&PathBuf> = surface.commands.iter().filter(|command| command.key == "core.fsmonitor").map(|command| &command.source).collect();

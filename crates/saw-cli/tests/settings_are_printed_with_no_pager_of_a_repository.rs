@@ -96,13 +96,11 @@ fn a_pager_named_like_a_yes_or_no_beside_a_space_does_not_start() {
 
 #[test]
 fn the_manual_of_a_command_opens_in_man_and_runs_neither_the_viewer_the_repository_chose_nor_the_command() {
-    use std::os::unix::fs::PermissionsExt;
     let terminal = Terminal::new("settings-pager-manual");
     let programs = terminal.home.dir.join("programs");
     fs::create_dir_all(&programs).unwrap();
     let pages = programs.join("pages");
-    fs::write(programs.join("man"), format!("#!/bin/sh\necho \"$@\" >> {pages:?}\n")).unwrap();
-    fs::set_permissions(programs.join("man"), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(programs.join("man"), format!("#!/bin/sh\necho \"$@\" >> {pages:?}\n"), 0o755).unwrap();
     let ordinary = terminal.home.variables().into_iter().find(|(name, _)| name == "PATH").unwrap().1;
     let path = format!("{}:{}", programs.display(), ordinary.to_str().unwrap());
     let (own_viewer, viewer_path) = (terminal.home.repository("own-viewer"), terminal.home.repository("viewer-path"));

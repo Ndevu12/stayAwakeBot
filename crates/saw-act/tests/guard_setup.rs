@@ -32,8 +32,7 @@ fn git_in(isolated: &Isolated, https_refused: bool) -> Git {
     let stand_in = isolated.folder("bin").unwrap().join("ssh-stand-in");
     let served = isolated.folder("served").unwrap();
     let refusal = if https_refused { "case \"$*\" in *over-https*) echo 'fatal: Authentication failed' >&2; exit 1;; esac\n" } else { "" };
-    fs::write(&stand_in, format!("#!/bin/sh\n{refusal}for last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}/${{2#/}}\"\n", served.display())).unwrap();
-    fs::set_permissions(&stand_in, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&stand_in, format!("#!/bin/sh\n{refusal}for last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}/${{2#/}}\"\n", served.display()), 0o755).unwrap();
     let settings = isolated.folder("operator").unwrap().join("gitconfig");
     fs::write(&settings, "[url \"ssh://over-https/\"]\n\tinsteadOf = https://github.com/\n\tinsteadOf = https://x-access-token@github.com/\n[url \"ssh://over-ssh/\"]\n\tinsteadOf = git@github.com:\n").unwrap();
     let mut env: BTreeMap<OsString, OsString> = isolated.sandbox().env().os_variables().clone();
@@ -126,8 +125,7 @@ fn several_workflows_land_in_one_commit_and_none_is_written_when_one_place_is_un
     let git = git_in(&isolated, false);
     let (repo, served) = app(&isolated, &git);
     fs::create_dir_all(repo.join(".github/workflows")).unwrap();
-    fs::write(repo.join(SECOND_FILE), "name: earlier\n").unwrap();
-    fs::set_permissions(repo.join(SECOND_FILE), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(repo.join(SECOND_FILE), "name: earlier\n", 0o755).unwrap();
     run(&git, &repo, &["add", "-A"]);
     run(&git, &repo, &["commit", "-q", "-m", "a weekly run"]);
     let both = || plan_writing(&[GATE_FILE, SECOND_FILE]);

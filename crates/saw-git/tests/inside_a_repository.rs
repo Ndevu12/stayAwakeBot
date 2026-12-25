@@ -48,8 +48,7 @@ impl Places {
     }
 
     fn with_git(&self, script: &str) -> Git {
-        let program = self.isolated.file("bin/git", format!("#!/bin/sh\n{script}\n").as_bytes()).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let program = self.isolated.program("bin/git", format!("#!/bin/sh\n{script}\n").as_bytes(), 0o755).unwrap();
         Git { program: Some(program), ..self.git.clone() }
     }
 }
