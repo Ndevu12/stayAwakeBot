@@ -10,6 +10,7 @@ use saw_git::working_tree::uncommitted::uncommitted_paths;
 use saw_platform::sandbox::scratch::Scratch;
 
 use super::Confirms;
+use super::shown_for_another_name::shown_for_another_name;
 use super::staging::{on_disk, stage};
 
 /// A repository's working tree, the git that reads it and the scratch space this run works in.
@@ -109,6 +110,8 @@ pub fn capture<'a>(
         entries.retain(|path| only.contains(path));
     }
     entries.retain(|path| !skip.contains(path));
+    let not_yours = shown_for_another_name(&checkout, &entries);
+    entries.retain(|path| !not_yours.contains(path));
     let mut off_disk = LeftOut::default();
     if entries.iter().any(|path| !on_disk(checkout.repo, path)) {
         off_disk = left_out(checkout.git, checkout.repo).ok_or_else(working_tree_unlisted)?;

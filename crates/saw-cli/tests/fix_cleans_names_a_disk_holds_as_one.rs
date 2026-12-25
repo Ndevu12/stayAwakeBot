@@ -128,3 +128,44 @@ fn a_setting_of_yours_is_kept_beside_a_task_only_git_holds() {
     assert_eq!(fs::read_to_string(repo.join(".vscode/settings.json")).unwrap(), yours, "{said}");
     assert!(!in_the_branch(&sandbox, &repo).contains(&TASKS.to_string()), "{said}");
 }
+
+const BIG: &str = "{\"name\":\"big\"}";
+const SMALL: &str = "{\"name\":\"small\"}";
+
+/// Make a repository that tracks `Package.json` and `package.json` with different text beside a payload,
+/// None on a disk that keeps the two names apart.
+fn two_manifests_in_one_place(sandbox: &Isolated) -> Option<PathBuf> {
+    let repo = tracking(sandbox, &[("Package.json", &format!("{BIG}\n")), ("package.json", &format!("{SMALL}\n")), (TASKS, &payload_task())]);
+    git(sandbox, &repo, &["config", "user.name", "t"]);
+    git(sandbox, &repo, &["config", "user.email", "t@example.invalid"]);
+    fs::metadata(repo.join("PACKAGE.JSON")).is_ok().then_some(repo)
+}
+
+/// Name each branch saw saved uncommitted work on.
+fn saved_work_branches(sandbox: &Isolated, repo: &Path) -> Vec<String> {
+    git(sandbox, repo, &["for-each-ref", "--format=%(refname:short)", "refs/heads/saw/"]).lines().map(str::to_string).collect()
+}
+
+#[test]
+fn the_branch_that_saves_your_work_leaves_out_the_text_another_name_shows_in_its_place() {
+    let sandbox = Isolated::new("fix-saves-no-other-names-text").unwrap();
+    let Some(repo) = two_manifests_in_one_place(&sandbox) else { return };
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(!holds_the_task(&repo), "{said}");
+    for branch in saved_work_branches(&sandbox, &repo) {
+        assert_eq!(git(&sandbox, &repo, &["show", &format!("{branch}:Package.json")]), BIG, "{branch}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["show", &format!("{branch}:package.json")]), SMALL, "{branch}: {said}");
+    }
+}
+
+#[test]
+fn an_edit_you_made_to_the_file_the_disk_shows_is_still_saved() {
+    let sandbox = Isolated::new("fix-saves-your-edit-in-one-place").unwrap();
+    let Some(repo) = two_manifests_in_one_place(&sandbox) else { return };
+    let mine = "{\"name\":\"mine\"}";
+    fs::write(repo.join("package.json"), format!("{mine}\n")).unwrap();
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    let saved = saved_work_branches(&sandbox, &repo);
+    let holds_mine = |branch: &String| ["Package.json", "package.json"].iter().any(|name| git(&sandbox, &repo, &["show", &format!("{branch}:{name}")]) == mine);
+    assert!(saved.iter().any(holds_mine), "{saved:?}: {said}");
+}
