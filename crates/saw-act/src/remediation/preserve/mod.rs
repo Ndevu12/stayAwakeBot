@@ -2,6 +2,7 @@
 
 mod branch;
 mod preserved;
+mod shown_for_another_name;
 mod snapshot;
 mod staging;
 
