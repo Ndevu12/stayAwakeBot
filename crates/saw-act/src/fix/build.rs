@@ -70,7 +70,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let roots: Vec<std::path::PathBuf> = folders.all().map(|folder| folder.dir.clone()).collect();
     let root_of = |path: &SurrogateText| folders.holding(path).dir.clone();
     let display = repo.display().to_string();
-    let linked = LinkedFolders::among(&folders.first().dir, wt.stored());
+    let linked = LinkedFolders::among(&folders.first().dir, wt.stored()).open_to_repair(parts.judge);
     let findings = linked.at_their_files(scan.findings.clone());
     let judged_on_base = linked.clone().and(&LinkedFolders::behind_findings(&folders.first().dir, &scan.findings));
     let confirmed_base = findings.iter().any(removable);

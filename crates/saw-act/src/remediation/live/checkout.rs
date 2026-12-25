@@ -102,7 +102,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
     let copies_behind_a_link = copies_behind_a_link(repo);
-    let linked = LinkedFolders::in_checkout(checkout.git, repo);
+    let linked = LinkedFolders::in_checkout(checkout.git, repo).open_to_repair(live.judge);
     let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
     let mut findings = confirmed_once(&reads, &linked);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();

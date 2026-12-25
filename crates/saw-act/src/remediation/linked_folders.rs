@@ -86,6 +86,11 @@ impl LinkedFolders {
         self
     }
 
+    /// Leave out each file whose own place the operator's allowlist names, unless it names the link's place too.
+    pub fn open_to_repair(self, judge: &dyn ContentJudge) -> LinkedFolders {
+        self.only(|file, name| !judge.is_named_by_the_operator(file) || judge.is_named_by_the_operator(name))
+    }
+
     /// Give each file a link leads to.
     pub fn files(&self) -> impl Iterator<Item = &SurrogateText> {
         self.opened_as.keys()
@@ -135,6 +140,10 @@ impl ContentJudge for ByEveryName<'_> {
             }
         }
         unjudged
+    }
+
+    fn is_named_by_the_operator(&self, file: &SurrogateText) -> bool {
+        self.judge.is_named_by_the_operator(file)
     }
 }
 

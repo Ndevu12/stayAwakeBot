@@ -28,6 +28,11 @@ const MATCHERS_BEYOND_ONE_FILE: [&str; 3] = ["git-history", "dependency-audit", 
 pub trait ContentJudge {
     /// The confirmed signature id the content triggers, an error token when it went unjudged, or None.
     fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String>;
+
+    /// Tell whether the operator's allowlist names the place a file is in.
+    fn is_named_by_the_operator(&self, _file: &SurrogateText) -> bool {
+        false
+    }
 }
 
 /// Tell whether an answer means the content went unjudged.

@@ -7,8 +7,10 @@ use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::obfuscation::analyze_file;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::registry::{corroborators, saws_own_hooks};
+use saw_engine::judge::names_the_place;
 use saw_engine::policy::Policy;
 use saw_engine::scan::{ContentVerdict, ScanSession, WrittenAs};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR};
 
@@ -22,6 +24,10 @@ impl ContentJudge for ScanJudge<'_> {
     fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String> {
         let written_as = if is_symlink { WrittenAs::Link } else { WrittenAs::File };
         judged(self.session.content_confirms(self.policy, content, Path::new(path), written_as))
+    }
+
+    fn is_named_by_the_operator(&self, file: &SurrogateText) -> bool {
+        names_the_place(self.policy.allowlist(), file)
     }
 }
 

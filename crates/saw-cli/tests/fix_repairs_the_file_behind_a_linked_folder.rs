@@ -146,6 +146,20 @@ fn a_payload_behind_several_links_is_left_to_the_operator_by_name() {
 }
 
 #[test]
+fn a_file_the_allowlist_names_behind_a_linked_folder_is_left_to_the_operator_by_name() {
+    let (sandbox, repo) = sandboxed("fix-linked-allowlisted");
+    written(&repo, "tools/e/tasks.json", &payload_tasks());
+    linked(&repo, "tools/e", ".vscode");
+    committed(&sandbox, &repo);
+    let config = repo.with_file_name("saw.yml");
+    fs::write(&config, ["allowlist:\n  - signature: vscode-task-", "runs-font\n    path_glob: 'tools/e/*'\n"].concat()).unwrap();
+    let said = saw(&sandbox, &repo, &["fix", "--config", config.to_str().unwrap(), "."], None).said();
+    assert!(said.contains("• .vscode/tasks.json") && said.contains(NOT_CLEAN) && said.contains(LEFT_BEHIND_A_LINK), "{said}");
+    assert!(repo.join("tools/e/tasks.json").exists());
+    assert_eq!(git(&sandbox, &repo, &["status", "--porcelain"]), "");
+}
+
+#[test]
 fn a_file_git_does_not_track_behind_a_linked_folder_is_left_to_the_operator_by_name() {
     let (sandbox, repo) = sandboxed("fix-linked-untracked");
     written(&repo, ".gitignore", "tools/\n");
