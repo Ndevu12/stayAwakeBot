@@ -112,6 +112,7 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- `saw audit` counts a git hook an earlier saw installed, unchanged, as saw's own, so it no longer reports saw's hooks as an unattributed autorun foothold after an upgrade, nor asks you to hold off rotating credentials because of them.
 - On the Rust build, the branch `saw fix` saves your uncommitted work on leaves out a file whose place on a disk that ignores
   letter case holds exactly the text git has for another name, such as `package.json` in the place of `Package.json`. It saved
   that text as a change of yours. An edit you made there is still saved.

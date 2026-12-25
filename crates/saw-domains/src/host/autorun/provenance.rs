@@ -73,8 +73,7 @@ pub struct AutorunEntry<'a> {
 
 /// Tells what saw itself placed on this machine.
 pub trait SawsOwn {
-    /// Tell whether a hook script's text is exactly the hook saw installs. Takes the text.
-    /// Returns the answer.
+    /// Tell whether a hook script's text is exactly the hook saw or an earlier saw installs.
     fn is_installed_hook(&self, script: &str) -> bool;
     /// Tell whether a path is the scheduled item saw placed, unchanged. Takes the path. Returns
     /// the answer.

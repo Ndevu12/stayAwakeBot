@@ -5,7 +5,7 @@ mod hook_folders;
 
 use std::path::{Path, PathBuf};
 
-use saw_git::hook_scripts::render;
+use saw_git::hook_scripts::{render, render_earlier};
 use saw_git::hook_scripts::EVENTS;
 use saw_platform::env::Environment;
 use saw_platform::programs::on_path::{program_on_path, runnable_file};
@@ -55,7 +55,10 @@ impl SawsOwn for SawsRecordsHere {
             Some(install) => (install.saw, install.config),
             None => (self.running_saw.clone().unwrap_or_else(|| "saw".to_string()), None),
         };
-        EVENTS.iter().any(|event| render(event, &saw, config.as_deref()).is_some_and(|written| written == script))
+        EVENTS.iter().any(|event| {
+            let config = config.as_deref();
+            render(event, &saw, config).into_iter().chain(render_earlier(event, &saw, config)).any(|written| written == script)
+        })
     }
 
     fn is_saws_schedule(&self, path: &Path) -> bool {
