@@ -6,9 +6,6 @@ use std::fs;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-/// The shell startup files saw turns the check on in, those present first.
-const RC_NAMES: [&str; 3] = [".zshrc", ".bashrc", ".profile"];
-const DEFAULT_RC: &str = ".profile";
 const BLOCK_BEGIN: &[u8] = b"# >>> saw govern >>>";
 const BLOCK_END: &[u8] = b"# <<< saw govern <<<";
 
@@ -82,23 +79,6 @@ pub fn without_block(content: &[u8]) -> Vec<u8> {
     }
     kept.append(&mut block);
     kept
-}
-
-/// List the shell startup files to turn the check on in: those present, else `.profile` when one
-/// may be made.
-pub fn rc_targets(make_default: bool) -> Vec<PathBuf> {
-    let Some(home) = home() else { return Vec::new() };
-    let present: Vec<PathBuf> = RC_NAMES.iter().map(|name| home.join(name)).filter(|path| path.is_file()).collect();
-    if !present.is_empty() || !make_default {
-        present
-    } else {
-        vec![home.join(DEFAULT_RC)]
-    }
-}
-
-/// List every shell startup file saw may have turned the check on in.
-pub fn every_rc() -> Vec<PathBuf> {
-    home().map(|home| RC_NAMES.iter().map(|name| home.join(name)).collect()).unwrap_or_default()
 }
 
 /// Change a shell startup file in place, through a link at its name, keeping the file, its owner and its mode. Tells whether it
