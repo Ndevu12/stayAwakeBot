@@ -7,7 +7,7 @@
 # Base is pinned by DIGEST, never a mutable tag (same doctrine as the SHA-pinned Actions).
 # Refresh the digest deliberately:  docker buildx imagetools inspect python:3.14-slim
 # Refresh it in every release PR: the pin is fixed, the advisory feed is not. Multi-arch index digest.
-ARG PYTHON_IMAGE=python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+ARG PYTHON_IMAGE=python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # ───────────────────────── runtime: slim, non-root, package only ────────────────────────
 FROM ${PYTHON_IMAGE} AS runtime
