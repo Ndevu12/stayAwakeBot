@@ -33,3 +33,19 @@ fn the_agent_passes_add_main_lines() {
     assert_eq!(agents_taken_back_line(Some(&AgentsTakenBack::default())), None);
     assert!(agents_taken_back_line(None).unwrap().starts_with("The AI agent settings saw changed could not be looked up"));
 }
+
+#[test]
+fn a_control_that_could_not_be_placed_says_why_and_sends_nowhere_else() {
+    use saw_model::harden::{LiveCodeStop, PutInPlace};
+    use saw_model::host_denials::{DenialOutcome, DenialState};
+    use saw_present::harden::put_in_place_report;
+    let stuck = |detail| DenialOutcome::new(std::path::Path::new("/somewhere/guarded"), DenialState::Occupied, detail);
+    let run = |outcomes| PutInPlace { stop: LiveCodeStop::NoneFound, outcomes, hooks: None, watch: None, watch_supported: false, editors: None, agents: None, hooks_altered: false, hooks_run_saw: false };
+    let (_, one) = put_in_place_report(&run(vec![stuck("already had something in it, so it was not changed")]), "sudo saw");
+    assert!(one.contains("A control could not be placed: already had something in it, so it was not changed."), "{one}");
+    let (_, two) = put_in_place_report(&run(vec![stuck("could not be read"), stuck("could not be read")]), "sudo saw");
+    assert!(two.contains("2 controls could not be placed: could not be read."), "{two}");
+    for said in [one, two] {
+        assert!(!said.contains("to see what") && !said.contains("/somewhere/guarded"), "{said}");
+    }
+}

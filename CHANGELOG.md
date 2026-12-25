@@ -112,6 +112,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- When `saw harden` cannot place a control, it now says why, instead of sending you to `saw audit`, which could not
+  show it and pointed back to `saw harden`.
 - `saw scan` confirms code that decodes an address from an environment value, fetches it and runs what comes back,
   however its names are spelled, in the files checked out and with `--history`, and the check before a push stops it.
   A decoded credential sent along with a request stays clean.
