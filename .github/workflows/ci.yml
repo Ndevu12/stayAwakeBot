@@ -87,7 +87,7 @@ jobs:
         run: cargo test --locked -p saw-git --test a_tree_holds_its_commit --test a_resolved_folder_is_put_back
 
       - name: Run the git stand-in's tests that run on Windows
-        run: cargo test --locked -p saw-cli --test standin_platform_names_files_and_owners_alike --test standin_runs_the_real_git_on_every_system
+        run: cargo test --locked -p saw-cli --test standin_platform_names_files_and_owners_alike --test standin_runs_the_real_git_on_every_system --test a_copy_of_the_standin_named_git_is_not_taken_for_git
 
       - name: Scan a folder
         shell: bash
