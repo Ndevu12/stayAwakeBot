@@ -2,6 +2,7 @@
 //! `saw govern install`, `status` and `uninstall` run these by the stand-in's own name.
 
 mod shell_files;
+mod startup_files;
 
 use std::env;
 use std::fs;
@@ -10,12 +11,12 @@ use std::path::Path;
 use saw_platform::programs::placed_link::place_link;
 use saw_platform::sandbox::write::{make_folder, remove_file, replace, AtALink, Mode};
 use saw_present::standin_messages::placing::{
-    checking_in_terminals, could_not_change, could_not_create, could_not_write, not_installed, now_checking, nowhere_to_install, on_for_new_shells, saw_not_found,
+    checking_in_terminals, could_not_change, could_not_create, could_not_write, not_installed, not_on_for_your_shell, now_checking, nowhere_to_install, on_for_new_shells, saw_not_found,
     standin_not_found, taken_back, terminals_not_available, turn_on_now,
 };
 
 use super::found_programs::{real_saw, which};
-use shell_files::{activate_path, activate_text, change_in_place, every_rc, rc_targets, shim_dir, with_block, without_block};
+use shell_files::{activate_path, activate_text, change_in_place, shim_dir, with_block, without_block};
 
 const SHIM_NAMES: [&str; 2] = ["git", "gh"];
 const NOT_PLACED: i32 = 1;
@@ -75,7 +76,7 @@ fn install(saw: Option<String>) -> i32 {
     }
     println!("{}", now_checking(&placed));
     let mut code = 0;
-    for rc in rc_targets(true) {
+    for rc in startup_files::to_turn_on() {
         let shown = rc.display().to_string();
         match change_in_place(&rc, |content| with_block(content, &activate)) {
             Ok(_) => println!("{}", on_for_new_shells(&shown)),
@@ -86,6 +87,9 @@ fn install(saw: Option<String>) -> i32 {
         }
     }
     println!("{}", turn_on_now(&activate.display().to_string()));
+    if let Some(shell) = startup_files::shell_without_a_file() {
+        eprintln!("{}", not_on_for_your_shell(&shell));
+    }
     code
 }
 
@@ -101,7 +105,7 @@ fn uninstall() -> i32 {
         let _ = remove_file(&activate);
     }
     let (mut cleaned, mut code) = (0, 0);
-    for rc in every_rc() {
+    for rc in startup_files::every() {
         match change_in_place(&rc, without_block) {
             Ok(changed) => cleaned += usize::from(changed),
             Err(error) => {

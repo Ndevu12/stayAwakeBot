@@ -59,6 +59,11 @@ pub fn on_for_new_shells(file: &str) -> String {
     format!("  on for new shells in {file}")
 }
 
+/// Say new terminals of the operator's shell are not checked, and which shells to use.
+pub fn not_on_for_your_shell(shell: &str) -> String {
+    format!("  not on for new {shell} terminals: run git and gh in zsh, bash or sh to have their updates checked")
+}
+
 /// Say how to turn the check on in this shell, and how to undo it.
 pub fn turn_on_now(activate: &str) -> String {
     format!("  to turn it on in this shell now: . {activate}\n  undo any time: saw govern uninstall")

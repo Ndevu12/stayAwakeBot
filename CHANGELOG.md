@@ -38,6 +38,9 @@ reader, not the mechanism or the weakness it closed.
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
   that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
+- `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
+  shell reads, such as `.zshrc` on a new Mac, it said "on for new shells" while no terminal was checked. Run it again to be
+  covered.
 
 ## [1.0.1] - 2026-12-25
 
