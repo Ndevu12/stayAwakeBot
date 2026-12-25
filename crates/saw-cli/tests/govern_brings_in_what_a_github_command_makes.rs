@@ -47,6 +47,7 @@ impl Project {
         project.committed(&seed, "a.txt");
         project.real(&project.dir, &["clone", "-q", "--bare", &text(&seed), &text(&origin)]);
         project.real(&project.dir, &["clone", "-q", &text(&origin), &text(&project.clone)]);
+        project.real(&project.clone, &["config", "remote.origin.gh-resolved", "base"]);
         project.real(&seed, &["remote", "add", "origin", &text(&origin)]);
         project.committed(&seed, "b.txt");
         project.real(&seed, &["switch", "-q", "-c", "feature"]);
@@ -90,11 +91,11 @@ impl Project {
     }
 }
 
-/// Write a gh that syncs the branch with its upstream, checks a pull request out on a branch that
-/// follows `feature` (pull request 13 from an address the clone has no remote for), or downloads a file.
+/// Write a gh that, in a copy holding the clone's choice of repository, syncs the branch, checks a
+/// pull request out (13 from an address the clone has no remote for) or downloads a file.
 fn gh_script(git: &Path) -> String {
     format!(
-        "#!/bin/sh\ngit={git:?}\ncase \"$1 $2\" in\n\
+        "#!/bin/sh\ngit={git:?}\n[ \"$(\"$git\" config --get remote.origin.gh-resolved)\" = base ] || exit 1\ncase \"$1 $2\" in\n\
          'repo sync') \"$git\" fetch -q origin && \"$git\" merge -q --ff-only '@{{u}}' ;;\n\
          'pr checkout') if [ \"$3\" = 13 ]; then \"$git\" fetch -q origin feature && \"$git\" switch -q -c fork-13 FETCH_HEAD \
          && \"$git\" config branch.fork-13.remote {ELSEWHERE} && \"$git\" config branch.fork-13.merge refs/heads/feature; \
