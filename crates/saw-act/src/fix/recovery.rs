@@ -34,7 +34,7 @@ pub fn recover(parts: &FixParts<'_>, at: &Recovering<'_>, findings: &[Finding], 
     let merge_clean = merge_clean_texts(&stored, findings);
     let classify = |finding: &Finding| classify_recovery(&at.folders.holding(&finding.path).dir, &history, finding, parts.fingerprints, merge_clean.get(&finding.path).map(String::as_str));
     let recovered = |recovery: &Recovery| {
-        let FixFolder { dir, rollback } = at.folders.holding(&recovery.path);
+        let FixFolder { dir, rollback, .. } = at.folders.holding(&recovery.path);
         apply_recovery(dir, recovery, rollback, parts.fingerprints).unwrap_or(false)
     };
     let corroborated = |finding: &Finding| finding.category == "code-loader" && finding.confidence == Confidence::Confirmed;

@@ -28,6 +28,7 @@ mod prepare;
 mod recovery;
 pub(crate) mod record_files;
 mod remediation_record;
+mod still_stored;
 mod submitted;
 mod suspicious_in_checkout;
 mod verdict;

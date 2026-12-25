@@ -63,6 +63,8 @@ pub struct CheckoutResult {
     pub copies_behind_a_link: Vec<SurrogateText>,
     /// The files a tool opens through a link to their folder.
     pub linked: LinkedFolders,
+    /// The files behind the confirmed findings whose path led through links before the run.
+    pub confirmed_behind_links: LinkedFolders,
 }
 
 impl CheckoutResult {
