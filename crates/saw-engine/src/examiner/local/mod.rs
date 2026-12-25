@@ -63,6 +63,7 @@ pub struct LocalTarget<'a> {
     deadline: Deadline,
     merge_scope: Option<Vec<String>>,
     history_at: Option<RepositoryAt>,
+    git_dir: Option<PathBuf>,
     stands_in: Option<StandsIn>,
     held_apart: Vec<HeldApart>,
     held_in_git: OnceCell<Rc<HeldInGit<'a>>>,
@@ -120,6 +121,7 @@ impl<'a> LocalTarget<'a> {
             deadline: Deadline::none(),
             merge_scope: None,
             history_at: None,
+            git_dir: None,
             stands_in: None,
             held_apart: Vec::new(),
             held_in_git: OnceCell::new(),
@@ -134,7 +136,7 @@ impl<'a> LocalTarget<'a> {
         let folder = if self.names_one_file || self.reads_named_files_only { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
         let held_in_git = if self.names_one_file { self.held_in_git.clone() } else { OnceCell::new() };
-        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, lockfiles_beside: self.lockfiles_beside.clone(), ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), git_dir: self.git_dir.clone(), lockfiles_beside: self.lockfiles_beside.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of.clone()),
             None => whole,
@@ -215,6 +217,11 @@ impl<'a> LocalTarget<'a> {
     /// Keep every check to the files its folder is narrowed to, whatever else the folder holds.
     pub fn reading_named_files_only(self) -> LocalTarget<'a> {
         LocalTarget { reads_named_files_only: true, ..self }
+    }
+
+    /// Ask the git folder given what git tracks here, whatever repository the folder itself names.
+    pub fn tracked_in(self, git_dir: PathBuf) -> LocalTarget<'a> {
+        LocalTarget { git_dir: Some(git_dir), ..self }
     }
 
     /// Read the files the target's repository holds at HEAD in place of the files on disk. Takes the

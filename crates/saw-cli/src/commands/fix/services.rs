@@ -28,7 +28,7 @@ use saw_utils::local_time::Now;
 use super::choices_made::AskedThroughTheRun;
 use super::kit::FixKit;
 use super::remote::RemoteFixWorkers;
-use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
+use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted, submitted_from_a_clone};
 use super::review_text::ReportedReview;
 use crate::commands::config_left_out::say_config_left_out;
 use crate::commands::discard::{branch_outcome, pull_request_outcome};
@@ -412,6 +412,6 @@ impl RemoteFixWorkers for WorkerSource<'_> {
 
     fn submit(&self, worker: &FixWorker, clone: &Path, slug: &str, token: Option<&str>) -> Result<FixVerdict, String> {
         let own = self.own_worker(JudgedRepository::OnGithub(slug))?;
-        self.with_parts(own.as_ref().unwrap_or(worker), |parts| submitted(self.transport, parts, clone, slug, token, None, false))
+        self.with_parts(own.as_ref().unwrap_or(worker), |parts| submitted_from_a_clone(self.transport, parts, clone, slug, token, false))
     }
 }

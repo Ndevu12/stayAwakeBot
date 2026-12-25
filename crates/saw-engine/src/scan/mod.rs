@@ -176,6 +176,9 @@ impl LocalScan<'_> {
         if planned.names_tracked_files() {
             target = target.reading_named_files_only();
         }
+        if let Some(git_dir) = &planned.git_dir {
+            target = target.tracked_in(git_dir.clone());
+        }
         if !planned.is_repo() {
             target = target.not_a_repository();
         }

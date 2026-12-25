@@ -22,7 +22,7 @@ use super::opened::OpenedFix;
 use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
 use super::operator_checkout::clean_operator_checkout;
-use super::verdict::BaseState;
+use super::verdict::{BaseState, Checkout};
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::kept_copies::ProvenCopies;
@@ -51,6 +51,8 @@ pub struct FixParts<'a> {
     /// The operator's answers, none when nobody is asked.
     pub resolver: Option<Asking<'a>>,
     pub proven_copies: ProvenCopies<'a>,
+    /// Whether the checkout is a clone of saw's own, with git settings saw wrote.
+    pub cloned_by_saw: bool,
 }
 
 /// Act on an opened fix from the engine's first scan of its copy: clear the checkout, remove or recover what is confirmed, and commit to the fix branch.
@@ -95,7 +97,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             removed.push(path);
         }
     }
-    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, left_out: scan.left_out.clone(), ..CheckoutSeen::default() };
+    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), suspicious: checkout.suspicious.clone(), kept_packages: parts.chooser.kept(), arrivals, left_out: scan.left_out.clone(), ..CheckoutSeen::default() };
     let stopped = |text: &str, seen: &CheckoutSeen| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
@@ -149,6 +151,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let done = parts.reads.planned(&wt.planned_as_pushed(), &display);
     let residual = done.confirmed();
     let suspicious: Vec<Finding> = done.findings.iter().filter(|finding| finding.confidence != Confidence::Confirmed).cloned().collect();
+    let changed = |path: &SurrogateText| applied.iter().any(|change| change.path == *path) || computed.iter().any(|strip| strip.path == *path);
+    let taken_out: Vec<Finding> = scan.suspicious().into_iter().filter(|finding| changed(&finding.path)).collect();
+    seen.told_apart_from_the_base(&suspicious, &taken_out, !done.error_besides_unchecked_merges());
     let manual = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews);
     if applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty() {
         if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
@@ -158,7 +163,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             format!("'{base}' has no confirmed finding in the folders scanned")
         } else if seen.arrivals.undecided() {
             format!("'{base}' has no confirmed finding left")
-        } else if seen.state == super::verdict::Checkout::Clean {
+        } else if seen.state == Checkout::Clean && seen.detail.suspicious.count == 0 {
             format!("'{base}' already clean — nothing to fix")
         } else {
             format!("'{base}' is clean")

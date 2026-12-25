@@ -29,7 +29,7 @@ saw scan [TARGETS...] [-r] [--user U] [--org O] [-c FILE] [-p PATH] [-j N]
 | `--progress=jsonl` | Progress as one JSON event per line on stderr. The report stays on stdout. See [progress events](index.md#progress-events). |
 | `--deadline SECONDS` | Stop after SECONDS. The report keeps the targets it finished and marks the rest incomplete, each with what was found in it before the stop. |
 | `--sarif FILE` | SARIF 2.1.0 report for GitHub code scanning. Evidence [redacted](sinks.md). |
-| `--alert` | In this pass, open/close a GitHub issue per infected repository and post a Slack summary. Bodies are evidence-free. |
+| `--alert` | In this pass, open/close a GitHub issue per infected repository and post a Slack summary. Bodies are evidence-free. `GITHUB_REPOSITORY` with a token, and `SLACK_WEBHOOK_URL`, say where they go; an `alerts:` section in a config has no effect. |
 | `-d`, `--reports-dir DIR` | Also write `latest.json` + `latest.md` into `DIR`. Evidence redacted. |
 | `-j`, `--jobs N` | Scan concurrently; see [shared flags](index.md#flags-shared-by-several-commands). A persisted report is byte-identical to a sequential run, and a worker that dies is an error, not a pass. |
 | `--stream` | Show live progress even when the output is not a terminal. With `--json`, the report stays the JSON document. |
@@ -70,7 +70,7 @@ committer `date` and `how` saw knows it.
 | `commit` | The finding is in that commit. |
 | `added` | The commit that added the text the finding matched to its file. A later edit of the same line or file does not move it; if the text was removed and brought back, it is the commit that brought it back. |
 | `line` | The last commit that wrote the finding's line, when saw has no matched text to search for. |
-| `files` | The last commit that changed the finding's file, or any other file it reads (`also_reads`, `related_paths`, `payload_paths`). |
+| `files` | The last commit that changed the finding's file, one of its `related_paths` or `payload_paths`, or the tasks file that runs its script. |
 
 `went_in` is `null` when the history cannot tell, and a note says why: a file that differs from
 the last commit or was never committed, a shallow clone (check out with full history, such as

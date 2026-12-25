@@ -7,6 +7,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::lines::split_lines;
+use crate::tool_names::{file_name_ends_with, is_named, matches_in_any_case};
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
@@ -47,15 +48,15 @@ impl Resolver for MavenResolver {
     }
 
     fn gives_versions_below(&self, folder: &str, base: &str) -> bool {
-        base == "pom.xml" || self.is_lockfile(folder, base)
+        is_named(base, "pom.xml") || self.is_lockfile(folder, base)
     }
 
     fn declared(&self, base: &str, text: &str) -> Result<Declared, LockfileError> {
-        if base == "pom.xml" { Ok(Declared::packages(pom_dependencies(text)?.without_version)) } else { Ok(Declared::default()) }
+        if is_named(base, "pom.xml") { Ok(Declared::packages(pom_dependencies(text)?.without_version)) } else { Ok(Declared::default()) }
     }
 
     fn how_to_give_versions(&self, base: &str) -> &'static str {
-        if base == "pom.xml" { "Give each one its version there" } else { "Commit a lockfile" }
+        if is_named(base, "pom.xml") { "Give each one its version there" } else { "Commit a lockfile" }
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
@@ -63,7 +64,7 @@ impl Resolver for MavenResolver {
             if is_gradle_lock(path, base) {
                 Some(gradle_lock_artifacts as LockfileReader)
             } else {
-                (base == "pom.xml").then_some(pom_artifacts as LockfileReader)
+                is_named(base, "pom.xml").then_some(pom_artifacts as LockfileReader)
             }
         })
     }
@@ -71,7 +72,7 @@ impl Resolver for MavenResolver {
 
 /// Tell whether a file is a Gradle lockfile. Takes its path and name. Returns the answer.
 fn is_gradle_lock(path: &str, base: &str) -> bool {
-    GRADLE_LOCK_NAMES.contains(&base) || (base.ends_with(".lockfile") && path.contains("gradle/dependency-locks/"))
+    GRADLE_LOCK_NAMES.iter().any(|name| is_named(base, name)) || (file_name_ends_with(base, ".lockfile") && matches_in_any_case(path, "*gradle/dependency-locks/*"))
 }
 
 /// Read each `group:artifact:version` line of a Gradle lockfile. Takes its text. Returns the

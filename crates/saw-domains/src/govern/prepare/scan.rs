@@ -8,6 +8,7 @@ use saw_engine::policy::Policy;
 use saw_engine::scan::{ScanSession, notes_for};
 use saw_git::Git;
 use saw_git::governed::written::{BlobCopies, copy_out, copy_out_files, native};
+use saw_model::documents::scan::AcceptedFinding;
 use saw_model::finding::Finding;
 use saw_model::scan_report::{ScanReport, ScanResult};
 use saw_platform::deadline::finished_before_deadline;
@@ -70,7 +71,7 @@ impl Scanning<'_> {
         for mut finding in already {
             finding.description = (self.describe)(&finding);
             finding.pre_existing = Some(true);
-            if !already_there.contains(&finding) {
+            if !already_there.iter().any(|known| known.without_files_read() == finding.without_files_read()) {
                 already_there.push(finding);
             }
         }
@@ -151,15 +152,16 @@ impl Scanning<'_> {
 }
 
 /// Join a second scan of the same update into the first: each finding, advisory, note and error of
-/// both once, findings compared without when they went in.
+/// both once, compared without the files each scan reached a finding through, and findings without when they went in.
 pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
-    let undated = |finding: &Finding| Finding { went_in: None, ..finding.clone() };
+    let undated = |finding: &Finding| Finding { went_in: None, ..finding.without_files_read() };
     for (kept, added) in [(&mut first.findings, second.findings), (&mut first.advisories, second.advisories), (&mut first.informational, second.informational)] {
         let seen: Vec<Finding> = kept.iter().map(undated).collect();
         kept.extend(added.into_iter().filter(|item| !seen.contains(&undated(item))));
     }
     for accepted in second.accepted {
-        if !first.accepted.contains(&accepted) {
+        let without_files_read = |accepted: &AcceptedFinding| AcceptedFinding { finding: accepted.finding.without_files_read(), ..accepted.clone() };
+        if !first.accepted.iter().any(|known| without_files_read(known) == without_files_read(&accepted)) {
             first.accepted.push(accepted);
         }
     }

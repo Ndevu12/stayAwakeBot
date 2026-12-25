@@ -4,12 +4,14 @@ use saw_utils::data_value::Value;
 use saw_utils::safe_text::plain;
 
 const LONGEST_KEY_SHOWN: usize = 80;
+/// The section of older configs that nothing reads.
+const ALERTS: &str = "alerts";
 
 /// A part of a config, by the keys that lead to it, and the keys it may hold.
 type Part = (&'static [&'static str], &'static [&'static str]);
 
-const PARTS: [Part; 5] = [
-    (&[], &["settings", "targets", "allowlist", "alerts"]),
+const PARTS: [Part; 4] = [
+    (&[], &["settings", "targets", "allowlist", ALERTS]),
     (
         &["settings"],
         &[
@@ -31,7 +33,6 @@ const PARTS: [Part; 5] = [
     ),
     (&["targets"], &["local", "github"]),
     (&["targets", "github"], &["users", "orgs", "include_forks", "include_archived"]),
-    (&["alerts"], &["slack", "github_issues", "min_severity"]),
 ];
 
 /// Say which keys of a config saw does not know, where a misplaced one belongs, and to correct them. None when saw knows them all.
@@ -54,6 +55,13 @@ pub(super) fn unknown_keys(contents: &Value) -> Option<String> {
     belongs.dedup();
     let belongs: String = belongs.iter().map(|place| format!(" {place}.")).collect();
     Some(format!("has {named}: {}.{belongs} Correct {them}", unknown.join(", ")))
+}
+
+/// Say that a config's `alerts` section has no effect and what decides where alerts go, None for a config with no such section.
+pub(super) fn alerts_without_effect(contents: &Value) -> Option<&'static str> {
+    let entries = contents.as_map()?;
+    let held = entries.iter().any(|(key, _)| key.as_text() == Some(ALERTS));
+    held.then_some("has an `alerts` section, which has no effect: `saw scan --alert` sends alerts, and SLACK_WEBHOOK_URL and GITHUB_REPOSITORY say where. Remove the section.")
 }
 
 fn shown(path: &[&str], key: &Value) -> String {

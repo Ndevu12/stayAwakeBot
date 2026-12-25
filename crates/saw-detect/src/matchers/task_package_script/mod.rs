@@ -10,14 +10,14 @@ use crate::matchers::base::{ContentCheck, build_confirmed_loader_check, load_fil
 use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{runs_when_the_folder_opens, tasks_of, text};
 use crate::matchers::payload_command::{font_tools_of, runs_a_payload};
-use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of, name_files_read};
 use crate::signatures::Signature;
 use crate::tool_names::{file_is_named, is_below_folder_named};
 
 pub use script_names::{scripts_a_line_runs, task_scripts};
 
 const KIND: &str = "vscode-task-runs-payload-script";
-const MOST_HOPS: u32 = 4;
+const MOST_HOPS: usize = 4;
 
 /// What one task file's folder-open tasks are judged against.
 struct Judging<'a> {
@@ -63,8 +63,9 @@ fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &FilePath, j
     let task = &tasks[at];
     let mut found = Vec::new();
     let mut seen: Vec<(FilePath, SurrogateText)> = Vec::new();
-    let mut pending: std::collections::VecDeque<(SurrogateText, u32)> = task_scripts(at, tasks, task_file, 0).into_iter().map(|name| (name, 0)).collect();
-    while let Some((name, hops)) = pending.pop_front() {
+    // Each script still to look up, with the manifest of each script that led to it.
+    let mut pending: std::collections::VecDeque<(SurrogateText, Vec<&FilePath>)> = task_scripts(at, tasks, task_file, 0).into_iter().map(|name| (name, Vec::new())).collect();
+    while let Some((name, through)) = pending.pop_front() {
         let prefixed = |prefix: &'static str| joined([SurrogateStr::Text(prefix), name.view()], "");
         for script in [prefixed("pre"), name.clone(), prefixed("post")] {
             for (package_path, scripts) in &judging.packages {
@@ -85,11 +86,13 @@ fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &FilePath, j
                     evidence.push_str(&format!(" runs '{script_shown}': {shown}"));
                     finding.evidence = Some(evidence.finish());
                     finding.vector = Some(judging.signature.category());
-                    finding.also_reads = vec![tasks_path.exact().clone()];
+                    name_files_read(&mut finding, std::iter::once(&tasks_path).chain(&through).map(|file| file.exact().clone()));
+                    finding.dated_with = vec![tasks_path.exact().clone()];
                     found.push(MatchedFinding { finding, matched_text: None });
                 }
-                if hops < MOST_HOPS {
-                    pending.extend(scripts_a_line_runs(command.view()).into_iter().map(|nested| (nested, hops + 1)));
+                if through.len() < MOST_HOPS {
+                    let through: Vec<&FilePath> = through.iter().copied().chain([package_path]).collect();
+                    pending.extend(scripts_a_line_runs(command.view()).into_iter().map(|nested| (nested, through.clone())));
                 }
             }
         }

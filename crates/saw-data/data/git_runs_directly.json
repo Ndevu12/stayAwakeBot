@@ -72,5 +72,6 @@
     "worktree repair", "submodule", "submodule status", "submodule init", "submodule deinit", "submodule sync",
     "submodule summary", "submodule absorbgitdirs", "submodule set-branch", "submodule set-url", "bundle verify",
     "bundle list-heads"
-  ]
+  ],
+  "subcommand_words_that_write_a_file": ["bundle create"]
 }

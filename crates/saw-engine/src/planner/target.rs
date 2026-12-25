@@ -59,6 +59,8 @@ pub struct PlannedTarget {
     pub changes_since: Option<ChangesSince>,
     pub stands_for: Option<RepositoryRevision>,
     pub held_apart: Vec<HeldApart>,
+    /// The git folder that tracks the files, for a working tree used with one kept apart from it.
+    pub git_dir: Option<PathBuf>,
     /// The repositories below the folder that are judged as targets of their own.
     pub repositories_apart: Vec<PathBuf>,
     /// The lockfiles the project holds beside the files under the root, known by name alone.
@@ -111,7 +113,7 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: None, changes_since: None, stands_for: None, held_apart: Vec::new(), repositories_apart: Vec::new(), lockfiles_beside: Vec::new() }
+        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: None, changes_since: None, stands_for: None, held_apart: Vec::new(), git_dir: None, repositories_apart: Vec::new(), lockfiles_beside: Vec::new() }
     }
 
     /// Plan a copy of a repository's files as that repository at a revision, its history read from
@@ -145,9 +147,9 @@ impl PlannedTarget {
         PlannedTarget { also_read: files, ..self.clone() }
     }
 
-    /// Plan some of the files a repository tracks, where its working tree holds them and nothing there names the repository.
-    pub fn tracked_files(root: PathBuf, files: Vec<PathBuf>) -> PlannedTarget {
-        PlannedTarget { include_only: Some(files), rooted_at_a_repository: true, ..PlannedTarget::whole(root, TargetKind::Directory) }
+    /// Plan some of the files a git folder kept apart from its working tree tracks, where that tree holds them.
+    pub fn tracked_files(root: PathBuf, git_dir: PathBuf, files: Vec<PathBuf>) -> PlannedTarget {
+        PlannedTarget { include_only: Some(files), rooted_at_a_repository: true, git_dir: Some(git_dir), ..PlannedTarget::whole(root, TargetKind::Directory) }
     }
 
     /// Tell whether the target is some of the files a repository tracks, each named.

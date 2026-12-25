@@ -15,8 +15,10 @@ const FIXTURE_ENVIRONMENT: [(&str, &str); 5] = [
     ("GIT_CONFIG_NOSYSTEM", "1"),
 ];
 const FIXTURE_TIMEOUT: Duration = Duration::from_secs(60);
+const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 
-/// Run git in a folder to build a fixture, paths after the arguments, and read its trimmed output.
+/// Run git in a folder to build a fixture, with no upkeep of its own, paths after the arguments, and
+/// read its trimmed output.
 pub fn fixture_git(
     inherited: &BTreeMap<OsString, OsString>,
     folder: &Path,
@@ -31,7 +33,7 @@ pub fn fixture_git(
     );
     let invocation = Invocation {
         program: saw_git::real_git(&env).expect("git is on PATH"),
-        args: args.iter().map(|arg| arg.to_string()).collect(),
+        args: NO_UPKEEP.iter().chain(args).map(|arg| arg.to_string()).collect(),
         paths: paths.iter().map(|path| path.to_os_string()).collect(),
         env,
         cwd: Some(folder.to_path_buf()),

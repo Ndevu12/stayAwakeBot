@@ -7,6 +7,7 @@ use saw_git::calls::{
     ALL, CAT_FILE_BATCH, CAT_FILE_BLOB, CAT_FILE_OBJECT_IDS, DIFF_NAMES, HASH_OBJECT, INIT_BARE, LS_FILES, MERGE_BASE, MERGE_TREE, PACK_OBJECTS, REV_LIST_OBJECTS,
     REV_LIST_PARENTS, REV_LIST_TREES_OF, REV_PARSE_REVISION, REPLAYED_CHECKOUT, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN, Settings, Shape, Slot, Word, registered_call,
 };
+use saw_git::objects_apart::ObjectFolders;
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
 const CONTEXTS: [Context; 4] = [Context::Untrusted, Context::SawOwned, Context::OperatorPush, Context::OperatorConfig];
@@ -263,8 +264,10 @@ fn a_call_reads_on_its_input_only_lines_of_its_declared_kind() {
     let id = "0123456789abcdef0123456789abcdef01234567";
     let fed = |call: Call, input: &str| {
         let place = if call.shape().context() == Context::SawOwned { None } else { repo };
+        let reads_the_index = call.shape().reads_the_index();
         let mut request = Request::new(place, call);
         request.stdin = Some(input.as_bytes().to_vec());
+        request.object_folders = reads_the_index.then_some(ObjectFolders { own: Path::new("/saw/objects"), repository: Path::new("/nonexistent/repo/.git/objects") });
         prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new())
     };
     let refused = [

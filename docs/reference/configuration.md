@@ -9,8 +9,8 @@ repository. Every CLI flag mentioned here is described in the [CLI reference](cl
 
 ## The scanner (`config/security.yml`)
 
-Targets (local globs and GitHub users/orgs), scan `settings`, the allowlist, and alert routing. The
-signature database ships inside the package.
+Targets (local globs and GitHub users/orgs), scan `settings` and the allowlist. The signature database
+ships inside the package.
 
 saw uses the config you name with `-c`, or the one you installed its hooks with
 (`saw hook install -c`). Keep the installed one outside the repositories it judges: a repository that

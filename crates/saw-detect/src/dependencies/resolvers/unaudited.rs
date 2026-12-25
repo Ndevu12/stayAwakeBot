@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::matchers::base::name_matches;
 use crate::matchers::{FilePath, Target};
+use crate::tool_names::matches_in_any_case;
 
 use super::declared::Declared;
 use super::reading::read_whole;
@@ -25,7 +25,7 @@ pub struct UnauditedManifest {
 }
 
 /// Split a path into its folder and its name.
-fn split(path: &str) -> (&str, &str) {
+pub(crate) fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 
@@ -40,7 +40,7 @@ fn first_party(folder: &str, ecosystem: &str) -> bool {
 }
 
 fn is_manifest(resolver: &dyn Resolver, base: &str) -> bool {
-    resolver.manifests().iter().any(|manifest| name_matches(base, manifest))
+    resolver.manifests().iter().any(|manifest| matches_in_any_case(base, manifest))
 }
 
 /// Tell whether a path is that of a lockfile of any ecosystem.

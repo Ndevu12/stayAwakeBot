@@ -2,6 +2,7 @@
 //! uncommitted work on a branch of its own.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::Path;
 
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
 use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
@@ -43,6 +44,20 @@ fn confirmed_once(reads: &[CheckoutRead]) -> Vec<Finding> {
     order.into_iter().filter_map(|key| found.remove(&key)).collect()
 }
 
+/// The suspicious findings a scan gave, each with whether its file was on disk before the run removed anything.
+struct ToReview(Vec<(Finding, bool)>);
+
+impl ToReview {
+    fn before_a_run(repo: &Path, suspicious: &[Finding]) -> ToReview {
+        ToReview(suspicious.iter().map(|finding| (finding.clone(), lexists(repo, &finding.path))).collect())
+    }
+
+    /// The ones left after the run: all but those whose file it took away.
+    fn left(self, repo: &Path) -> Vec<Finding> {
+        self.0.into_iter().filter(|(finding, was_there)| !was_there || lexists(repo, &finding.path)).map(|(finding, _)| finding).collect()
+    }
+}
+
 /// Join the parts that are not empty, semicolon-separated.
 fn joined(first: &str, second: &str) -> String {
     [first, second].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("; ")
@@ -75,6 +90,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let kept_dirs = kept_within(repo, choices.keep);
     let first = skipped_within(repo, live.exclude_dirs, &kept_dirs, &[INSTALLED_DIR]);
     let mut reads = vec![live.scan.read(repo, None)];
+    let to_review = ToReview::before_a_run(repo, &reads[0].suspicious);
     reads.extend(kept_dirs.iter().chain(&first).map(|folder| live.scan.read(repo, Some(folder))));
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
@@ -88,7 +104,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
-        return CheckoutResult { behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -194,6 +210,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
+        suspicious: to_review.left(repo),
         behind_a_link,
         unjudged_links,
         left_alone: named.iter().filter(|path| !dealt.contains(*path)).cloned().collect(),

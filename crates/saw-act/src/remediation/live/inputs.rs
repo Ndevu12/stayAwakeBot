@@ -15,6 +15,8 @@ use crate::remediation::preserve::Checkout;
 #[derive(Debug, Clone, Default)]
 pub struct CheckoutRead {
     pub findings: Vec<Finding>,
+    /// The heuristic findings, which a clean leaves for a person.
+    pub suspicious: Vec<Finding>,
     pub unread: bool,
 }
 

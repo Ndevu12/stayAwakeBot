@@ -43,7 +43,7 @@ fn the_release_is_asked_for_by_its_full_name_and_brings_the_newest_saw_it_locks(
     assert_eq!(resolved(None, None, &script), (Ok(latest.clone()), vec!["/releases/latest".into(), "/commits/refs/tags/v1.4.0".into(), locks.clone()]));
     assert_eq!(resolved(Some("v1.4.0"), None, &script), (Ok(latest), vec!["/commits/refs/tags/v1.4.0".into(), locks.clone()]));
     assert_eq!(resolved(Some(EARLIER), None, &script), (Ok(ReleasePin { commit: EARLIER.into(), tag: None, scanner: "0.19.0".into() }), vec![earlier.clone()]));
-    assert_eq!(resolved(Some("v9"), None, &script).0, Err(Unresolved::NotFound));
+    assert_eq!(resolved(Some("v9"), None, &script).0, Err(Unresolved::NoSuchRelease("v9".into())));
 }
 
 #[test]
@@ -83,6 +83,20 @@ fn an_answer_that_names_no_tag_or_commit_resolves_nothing() {
     for tag in ["v1 && x", "v1\\u001b[2K", "../../git/refs", "-v1"] {
         let (pin, asked) = resolved(None, None, &[("/releases/latest", 200, &format!("{{\"tag_name\": \"{tag}\"}}"))]);
         assert_eq!((pin, asked), (Err(Unresolved::NotFound), vec!["/releases/latest".to_string()]), "{tag}");
-        assert_eq!(resolved(Some(tag), None, &[]), (Err(Unresolved::NotFound), Vec::new()), "{tag}");
+        assert_eq!(resolved(Some(tag), None, &[]), (Err(Unresolved::NoSuchRelease(tag.into())), Vec::new()), "{tag}");
     }
+}
+
+#[test]
+fn a_release_the_operator_names_is_called_missing_only_when_github_says_it_has_none() {
+    let _sandbox = Isolated::new("gate-pin-named").unwrap();
+    let (missing, unanswered) = (Unresolved::NoSuchRelease("v1.4.0".into()), Unresolved::NamedUnanswered("v1.4.0".into()));
+    let no_commit = r#"{"message": "No commit found for SHA: refs/tags/v1.4.0"}"#;
+    let answers = [(422, no_commit, &missing), (404, "{}", &missing), (500, "{}", &unanswered), (200, "not json", &unanswered), (200, "[]", &unanswered), (200, r#"{"sha": "main"}"#, &unanswered)];
+    for (status, body, why) in answers {
+        assert_eq!(resolved(Some("v1.4.0"), None, &[(TAGGED.0, status, body)]).0, Err(why.clone()), "{status} {body}");
+    }
+    let signed = format!("{} signed", TAGGED.0);
+    let (pin, asked) = resolved(Some("v1.4.0"), Some(TOKEN), &[(signed.as_str(), 401, "{}"), (TAGGED.0, 422, no_commit)]);
+    assert_eq!((pin, asked), (Err(missing), vec![signed.clone(), TAGGED.0.to_string()]));
 }

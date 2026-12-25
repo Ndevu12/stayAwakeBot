@@ -6,6 +6,8 @@ use super::services::{AmendResult, FixVerdict};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Grade {
     Done,
+    /// Nothing confirmed is left, and something suspicious is there to look at.
+    Suspicious,
     HistoryRemains,
     NeedsReview,
 }
@@ -79,6 +81,7 @@ pub fn fix_tag<V>(outcome: &FixOutcome<V>) -> &'static str {
     match outcome.grade {
         Grade::NeedsReview => "[review  ]",
         Grade::HistoryRemains => "[history ]",
+        Grade::Suspicious => "[suspect ]",
         Grade::Done if outcome.acted => "[cleaned ]",
         Grade::Done => "[clean   ]",
     }
@@ -93,6 +96,7 @@ pub fn amend_tag<V>(outcome: &FixOutcome<V>) -> &'static str {
 pub fn fix_tally<V>(outcomes: &[FixOutcome<V>]) -> String {
     let review = outcomes.iter().filter(|outcome| outcome.grade == Grade::NeedsReview).count();
     let history = outcomes.iter().filter(|outcome| outcome.grade == Grade::HistoryRemains).count();
+    let suspicious = outcomes.iter().filter(|outcome| outcome.grade == Grade::Suspicious).count();
     let count = outcomes.len();
     let mut parts = vec![format!("\nProcessed {count} repositor{}", if count == 1 { "y" } else { "ies" })];
     if review > 0 {
@@ -100,6 +104,9 @@ pub fn fix_tally<V>(outcomes: &[FixOutcome<V>]) -> String {
     }
     if history > 0 {
         parts.push(format!("{history} still carry it in their history"));
+    }
+    if suspicious > 0 {
+        parts.push(format!("{suspicious} with only suspicious findings left"));
     }
     parts.join("; ") + "."
 }
