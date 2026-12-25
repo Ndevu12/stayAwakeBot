@@ -10,12 +10,12 @@ use std::path::Path;
 use saw_platform::programs::placed_link::place_link;
 use saw_platform::sandbox::write::{make_folder, remove_file, replace, AtALink, Mode};
 use saw_present::standin_messages::placing::{
-    checking_in_terminals, could_not_create, could_not_write, not_installed, now_checking, nowhere_to_install, on_for_new_shells, saw_not_found,
+    checking_in_terminals, could_not_change, could_not_create, could_not_write, not_installed, now_checking, nowhere_to_install, on_for_new_shells, saw_not_found,
     standin_not_found, taken_back, terminals_not_available, turn_on_now,
 };
 
 use super::found_programs::{real_saw, which};
-use shell_files::{activate_path, activate_text, every_rc, rc_targets, rewrite_in_place, shim_dir, with_block, without_block};
+use shell_files::{activate_path, activate_text, change_in_place, every_rc, rc_targets, shim_dir, with_block, without_block};
 
 const SHIM_NAMES: [&str; 2] = ["git", "gh"];
 const NOT_PLACED: i32 = 1;
@@ -73,16 +73,20 @@ fn install(saw: Option<String>) -> i32 {
         eprintln!("{}", could_not_write(&activate.display().to_string()));
         return NOT_PLACED;
     }
-    let turned_on: Vec<_> = rc_targets(true)
-        .into_iter()
-        .filter(|rc| rewrite_in_place(rc, &with_block(&fs::read_to_string(rc).unwrap_or_default(), &activate)).is_ok())
-        .collect();
     println!("{}", now_checking(&placed));
-    for rc in &turned_on {
-        println!("{}", on_for_new_shells(&rc.display().to_string()));
+    let mut code = 0;
+    for rc in rc_targets(true) {
+        let shown = rc.display().to_string();
+        match change_in_place(&rc, |content| with_block(content, &activate)) {
+            Ok(_) => println!("{}", on_for_new_shells(&shown)),
+            Err(error) => {
+                eprintln!("{}", could_not_change(&shown, &error.to_string()));
+                code = NOT_PLACED;
+            }
+        }
     }
     println!("{}", turn_on_now(&activate.display().to_string()));
-    0
+    code
 }
 
 /// Take out the links, the activate file and saw's block in each shell startup file.
@@ -96,18 +100,18 @@ fn uninstall() -> i32 {
     if let Some(activate) = activate_path() {
         let _ = remove_file(&activate);
     }
-    let cleaned = every_rc()
-        .into_iter()
-        .filter(|rc| match fs::read_to_string(rc) {
-            Ok(text) => {
-                let kept = without_block(&text);
-                kept != text && rewrite_in_place(rc, &kept).is_ok()
+    let (mut cleaned, mut code) = (0, 0);
+    for rc in every_rc() {
+        match change_in_place(&rc, without_block) {
+            Ok(changed) => cleaned += usize::from(changed),
+            Err(error) => {
+                eprintln!("{}", could_not_change(&rc.display().to_string(), &error.to_string()));
+                code = NOT_PLACED;
             }
-            Err(_) => false,
-        })
-        .count();
+        }
+    }
     println!("{}", taken_back(cleaned));
-    0
+    code
 }
 
 /// Say which tools are placed for terminals, and whether this shell has the check on.
