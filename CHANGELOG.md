@@ -21,6 +21,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- When the check of a push runs out of time, the next push finishes it. saw kept nothing of what was left, so a later push
+  could be called clean while earlier commits had never been judged.
 
 ## [1.0.1] - 2026-12-25
 
