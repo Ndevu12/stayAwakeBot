@@ -6,6 +6,7 @@ pub mod editor_questions;
 pub mod keeping_settings;
 pub mod let_in_command;
 pub mod placing;
+pub mod users_path;
 
 /// The most programs a line about a folder's settings names.
 const PROGRAMS_SHOWN: usize = 4;

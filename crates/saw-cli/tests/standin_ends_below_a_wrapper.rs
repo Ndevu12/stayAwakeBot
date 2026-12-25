@@ -5,24 +5,35 @@
 mod support;
 
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
+use saw_platform::programs::placed_copy::{turn_on_in, turned_on_in};
+use saw_platform::sandbox::{Isolated, plant_program};
+use support::{linked_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output, STANDIN};
 
 /// Put a script that runs a tool by name in turn in a folder of its own. It stops by itself after many runs.
 fn wrapper(sandbox: &Isolated, folder: &str, tool: &str) -> PathBuf {
     let wrapper = sandbox.folder(folder).unwrap().join(tool);
     let log = sandbox.root().join("runs.log");
-    script(&wrapper, &format!("#!/bin/sh\necho {folder} >> {log:?}\n[ $(wc -l < {log:?}) -gt 40 ] && exit 99\n{tool} \"$@\"\n"));
+    script(&wrapper, &format!("#!/bin/sh\necho {folder} >> {log:?}\n[ $(wc -l < {log:?}) -gt 200 ] && exit 99\n{tool} \"$@\"\n"));
     wrapper
 }
 
-/// Run a stand-in with these folders after its own on PATH and its check on in the shell.
+/// Copy the stand-in under git's name in a folder of its own, its check turned on by the mark beside it.
+fn marked(sandbox: &Isolated) -> PathBuf {
+    let copy = sandbox.folder("marked").unwrap().join("git");
+    plant_program(&copy, fs::read(STANDIN).unwrap(), 0o755).unwrap();
+    turn_on_in(copy.parent().unwrap()).unwrap();
+    copy
+}
+
+/// Run a stand-in with these folders after its own on PATH, its check on in the shell when it is no marked copy.
 fn checked(sandbox: &Isolated, standin: &Path, then: &[&Path], more: &[(OsString, OsString)], args: &[&str]) -> Output {
     let path = std::env::join_paths([standin.parent().unwrap()].iter().chain(then)).unwrap();
     let mut variables = sandbox_variables(sandbox);
-    variables.extend([variable("PATH", path), variable("SAW_GOVERN_SYSTEM", "1")]);
+    variables.push(variable("PATH", path));
+    variables.extend((!standin.parent().is_some_and(turned_on_in)).then(|| variable("SAW_GOVERN_SYSTEM", "1")));
     variables.extend(more.iter().cloned());
     run_in(standin, args, &work_folder(sandbox), &variables)
 }
@@ -37,9 +48,11 @@ fn each_wrapper_runs_once_and_then_the_real_git() {
     let (standin, git) = (linked_as(&sandbox, "git"), real_git(&sandbox));
     let (one, two) = (wrapper(&sandbox, "one", "git"), wrapper(&sandbox, "two", "git"));
     let folders = [one.parent().unwrap(), two.parent().unwrap(), git.parent().unwrap()];
-    let done = checked(&sandbox, &standin, &folders, &[], &["--version"]);
-    assert!(done.success() && done.stdout.starts_with(b"git version"), "{}", done.said());
-    assert_eq!(runs(&sandbox), "one\ntwo\n");
+    for standin in [&standin, &marked(&sandbox)] {
+        let done = checked(&sandbox, standin, &folders, &[], &["--version"]);
+        assert!(done.success() && done.stdout.starts_with(b"git version"), "{}", done.said());
+        assert_eq!(runs(&sandbox), "one\ntwo\n");
+    }
     let done = checked(&sandbox, &standin, &folders[2..], &[variable("SAW_REAL_GIT", &one)], &["--version"]);
     assert!(done.success() && done.stdout.starts_with(b"git version"), "{}", done.said());
     assert_eq!(runs(&sandbox), "one\n");
@@ -74,8 +87,11 @@ fn an_update_below_a_wrapper_and_one_in_the_users_own_hook_are_checked() {
     let sandbox = Isolated::new("standin-wrapper-checked").unwrap();
     let (standin, one, git, here) = (linked_as(&sandbox, "git"), wrapper(&sandbox, "one", "git"), real_git(&sandbox), work_folder(&sandbox));
     let folders = [one.parent().unwrap(), git.parent().unwrap()];
-    let said = checked(&sandbox, &standin, &folders, &[], &["clone", "/nothing-is-here", "arrived"]).said();
-    assert!(said.contains("git did not run"), "{said}");
+    for standin in [&standin, &marked(&sandbox)] {
+        let said = checked(&sandbox, standin, &folders, &[], &["clone", "/nothing-is-here", "arrived"]).said();
+        assert!(said.contains("git did not run"), "{said}");
+        runs(&sandbox);
+    }
     assert!(run_in(&git, &["init", "-q"], &here, &sandbox_variables(&sandbox)).success());
     let log = sandbox.root().join("hook.log");
     let hooks = sandbox.folder("hooks").unwrap();
@@ -83,10 +99,30 @@ fn an_update_below_a_wrapper_and_one_in_the_users_own_hook_are_checked() {
     script(&hooks.join("post-commit"), &format!("#!/bin/sh\n({standin:?} --version; {standin:?} clone /nothing-is-here arrived) >> {log:?} 2>&1\n"));
     let who = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"].map(|name| variable(name, "t@t"));
     let hook_with = |then: &[&Path]| {
+        runs(&sandbox);
         let done = checked(&sandbox, &standin, then, &who, &["commit", "-q", "--allow-empty", "-m", "one"]);
         took(&log).unwrap_or_else(|| panic!("the hook did not run: {}", done.said()))
     };
     let (with_a_wrapper, without) = (hook_with(&folders), hook_with(&folders[1..]));
     assert!(without.contains("git version") && without.contains("git did not run"), "{without}");
     assert_eq!(with_a_wrapper, without);
+}
+
+#[test]
+fn what_saw_runs_itself_to_check_an_update_ends_below_a_wrapper() {
+    let sandbox = Isolated::new("standin-wrapper-saws-own").unwrap();
+    let (one, git, here) = (wrapper(&sandbox, "one", "git"), real_git(&sandbox), work_folder(&sandbox));
+    let folders = [one.parent().unwrap(), git.parent().unwrap()];
+    let who = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"].map(|name| variable(name, "t@t"));
+    let variables = [sandbox_variables(&sandbox), who.to_vec()].concat();
+    for args in [&["init", "-q", "-b", "main"][..], &["commit", "-q", "--allow-empty", "-m", "one"], &["branch", "update"], &["remote", "add", "origin", "."]] {
+        assert!(run_in(&git, args, &here, &variables).success());
+    }
+    for standin in [linked_as(&sandbox, "git"), marked(&sandbox)] {
+        let said = |then: &[&Path]| checked(&sandbox, &standin, then, &who, &["pull", "origin", "update"]).said();
+        let without = said(&folders[1..]);
+        assert!(without.contains("git did not run"), "{without}");
+        assert_eq!(said(&folders), without, "{}", standin.display());
+        assert!(!runs(&sandbox).is_empty(), "saw's own reads go through the wrapper");
+    }
 }

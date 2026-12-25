@@ -6,7 +6,7 @@ use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
 
 use saw_platform::os_text::{os_string_of_text, os_text};
-use saw_platform::search_paths::{os_variable, HOST_DEFAULT_PATH, HOST_PATH_SEPARATOR, PATH};
+use saw_platform::search_paths::{os_variable, search_folders, HOST_DEFAULT_PATH, PATH};
 use saw_platform::system_programs::is_runnable;
 
 use crate::handed_over::runs_below;
@@ -20,7 +20,7 @@ pub const REAL_GIT_SETTING: &str = "SAW_REAL_GIT";
 const PROGRAM_STARTS: [&[u8]; 5] = [b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"];
 
 #[cfg(windows)]
-use saw_platform::programs::on_path::{DEFAULT_PATHEXT, PATHEXT};
+use saw_platform::{programs::on_path::{DEFAULT_PATHEXT, PATHEXT}, search_paths::HOST_PATH_SEPARATOR};
 
 /// Tell whether bytes hold a mark, jumping from one of its first byte to the next.
 fn holds(bytes: &[u8], mark: &[u8]) -> bool {
@@ -39,8 +39,9 @@ pub(crate) fn entries(value: &OsStr, separator: char) -> Vec<OsString> {
     text.view().split_where(|point| point == u32::from(separator)).into_iter().filter_map(|entry| os_string_of_text(&entry.to_text())).collect()
 }
 
+/// List the file names a program can have on this system.
 #[cfg(windows)]
-fn names(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
+pub(crate) fn names(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
     let extensions = os_variable(inherited, PATHEXT).unwrap_or(OsStr::new(DEFAULT_PATHEXT));
     entries(extensions, HOST_PATH_SEPARATOR)
         .into_iter()
@@ -53,8 +54,9 @@ fn names(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Vec<OsStrin
         .collect()
 }
 
+/// List the file names a program can have on this system.
 #[cfg(not(windows))]
-fn names(program: &str, _inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
+pub(crate) fn names(program: &str, _inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
     vec![program.into()]
 }
 
@@ -100,10 +102,9 @@ pub fn real_git(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
 /// neither a git stand-in nor a script this process runs below, or none.
 pub fn real_program(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let names = names(program, inherited);
-    entries(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), HOST_PATH_SEPARATOR)
+    search_folders(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), cfg!(windows))
         .into_iter()
-        .filter(|folder| !folder.is_empty() && Path::new(folder).is_absolute())
-        .flat_map(|folder| names.iter().map(move |name| Path::new(&folder).join(name)))
+        .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
         .find(|candidate| {
             std::fs::metadata(candidate).is_ok_and(|found| found.is_file())
                 && is_runnable(candidate)

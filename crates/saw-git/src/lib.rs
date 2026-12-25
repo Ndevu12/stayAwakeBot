@@ -51,6 +51,7 @@ pub mod streaming;
 pub mod submodules;
 pub mod tracked_content;
 pub mod transfer;
+pub mod unchecked_path;
 pub mod waiting;
 pub mod went_in;
 pub mod working_tree;
@@ -70,6 +71,7 @@ use handed_over::{HANDED_OVER_TO, handing_over_to};
 pub use notice::Notice;
 pub use program::{REAL_GIT_SETTING, is_standin, real_git, real_program};
 pub use stall_record::stalls_recorded;
+use unchecked_path::leave_out_checking_folders;
 
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
@@ -315,6 +317,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     if let Some(scripts) = handing_over_to(git, &env) {
         env.insert(HANDED_OVER_TO.into(), scripts);
+        leave_out_checking_folders(&mut env);
     }
     Ok(Invocation {
         program: git.to_path_buf(),

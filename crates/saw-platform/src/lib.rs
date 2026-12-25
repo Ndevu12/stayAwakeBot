@@ -19,6 +19,7 @@ pub mod system_programs;
 pub mod processes;
 pub mod random;
 pub mod registry;
+pub mod registry_value;
 pub mod services;
 pub mod windows_security;
 pub mod network;

@@ -6,34 +6,94 @@ use std::fs;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use saw_platform::env::{Environment, SAW_GOVERN_SYSTEM};
+use saw_platform::sandbox::write::{AtALink, Mode, remove_file, replace};
+use saw_present::standin_messages::placing::{checking_in_terminals, could_not_change, could_not_write, now_checking, nowhere_to_install, on_for_new_shells, taken_back, turn_on_now};
+
+use super::{HOME_VARIABLE, NOT_PLACED};
+
 /// The shell startup files saw turns the check on in, those present first.
 const RC_NAMES: [&str; 3] = [".zshrc", ".bashrc", ".profile"];
 const DEFAULT_RC: &str = ".profile";
 const BLOCK_BEGIN: &[u8] = b"# >>> saw govern >>>";
 const BLOCK_END: &[u8] = b"# <<< saw govern <<<";
 
+/// Write the activate file and turn it on in each shell startup file. Gives the exit code.
+pub fn turn_on(shim: &Path, saw: &str, placed: &[&str]) -> i32 {
+    let Some(activate) = activate_path() else {
+        eprintln!("{}", nowhere_to_install(HOME_VARIABLE));
+        return NOT_PLACED;
+    };
+    if replace(&activate, activate_text(shim, saw).as_bytes(), Mode::AsAPlainWrite, AtALink::Replace).is_err() {
+        eprintln!("{}", could_not_write(&activate.display().to_string()));
+        return NOT_PLACED;
+    }
+    println!("{}", now_checking(placed));
+    let mut code = 0;
+    for rc in rc_targets(true) {
+        let shown = rc.display().to_string();
+        match change_in_place(&rc, |content| with_block(content, &activate)) {
+            Ok(_) => println!("{}", on_for_new_shells(&shown)),
+            Err(error) => {
+                eprintln!("{}", could_not_change(&shown, &error.to_string()));
+                code = NOT_PLACED;
+            }
+        }
+    }
+    println!("{}", turn_on_now(&activate.display().to_string()));
+    code
+}
+
+/// Take out the activate file and saw's block in each shell startup file. Gives the exit code.
+pub fn turn_off() -> i32 {
+    if let Some(activate) = activate_path() {
+        let _ = remove_file(&activate);
+    }
+    let (mut cleaned, mut code) = (0, 0);
+    for rc in every_rc() {
+        match change_in_place(&rc, without_block) {
+            Ok(changed) => cleaned += usize::from(changed),
+            Err(error) => {
+                eprintln!("{}", could_not_change(&rc.display().to_string(), &error.to_string()));
+                code = NOT_PLACED;
+            }
+        }
+    }
+    println!("{}", taken_back(cleaned));
+    code
+}
+
+/// Say which tools terminals check, and whether this shell has the check on.
+pub fn say_status(placed: &[&str]) {
+    println!("{}", checking_in_terminals(placed, env::var_os(SAW_GOVERN_SYSTEM).is_some()));
+}
+
 /// Give the home folder `HOME` names, none when it is unset or empty.
-pub fn home() -> Option<PathBuf> {
+fn home() -> Option<PathBuf> {
     env::var_os("HOME").filter(|home| !home.is_empty()).map(PathBuf::from)
 }
 
-/// Give the folder of links that stand in for git and gh.
+/// Give the folder the stand-in is placed in under the names git and gh.
 pub fn shim_dir() -> Option<PathBuf> {
     govern_dir().map(|govern| govern.join("bin"))
 }
 
 /// Give the file a shell sources to turn the check on.
-pub fn activate_path() -> Option<PathBuf> {
+fn activate_path() -> Option<PathBuf> {
     govern_dir().map(|govern| govern.join("activate.sh"))
 }
 
 fn govern_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let config = Environment::from_process().xdg_config_home();
+        return config.is_absolute().then(|| config.join("saw").join("govern"));
+    }
     let config = env::var_os("XDG_CONFIG_HOME").filter(|config| !config.is_empty()).map(PathBuf::from).or_else(|| home().map(|home| home.join(".config")));
     config.map(|config| config.join("saw").join("govern"))
 }
 
 /// Write the activate file: put the links first on PATH once, and name saw and system mode.
-pub fn activate_text(shim: &Path, saw: &str) -> String {
+fn activate_text(shim: &Path, saw: &str) -> String {
     format!(
         "# Written by `saw govern install`. Checks an incoming git or GitHub update before it\n\
          # lands in the folder you are working in. Remove it with `saw govern uninstall`.\n\
@@ -52,7 +112,7 @@ pub fn activate_text(shim: &Path, saw: &str) -> String {
 }
 
 /// Give a shell startup file's content with saw's block, and nothing else of saw's, at its end.
-pub fn with_block(content: &[u8], activate: &Path) -> Vec<u8> {
+fn with_block(content: &[u8], activate: &Path) -> Vec<u8> {
     let mut kept = without_block(content);
     if !kept.is_empty() && !kept.ends_with(b"\n") {
         kept.push(b'\n');
@@ -64,7 +124,7 @@ pub fn with_block(content: &[u8], activate: &Path) -> Vec<u8> {
 }
 
 /// Give a shell startup file's content with every whole saw block taken out.
-pub fn without_block(content: &[u8]) -> Vec<u8> {
+fn without_block(content: &[u8]) -> Vec<u8> {
     let (mut kept, mut block) = (Vec::new(), Vec::new());
     for line in content.split_inclusive(|byte| *byte == b'\n') {
         let bare = line.strip_suffix(b"\n").unwrap_or(line);
@@ -86,7 +146,7 @@ pub fn without_block(content: &[u8]) -> Vec<u8> {
 
 /// List the shell startup files to turn the check on in: those present, else `.profile` when one
 /// may be made.
-pub fn rc_targets(make_default: bool) -> Vec<PathBuf> {
+fn rc_targets(make_default: bool) -> Vec<PathBuf> {
     let Some(home) = home() else { return Vec::new() };
     let present: Vec<PathBuf> = RC_NAMES.iter().map(|name| home.join(name)).filter(|path| path.is_file()).collect();
     if !present.is_empty() || !make_default {
@@ -97,13 +157,13 @@ pub fn rc_targets(make_default: bool) -> Vec<PathBuf> {
 }
 
 /// List every shell startup file saw may have turned the check on in.
-pub fn every_rc() -> Vec<PathBuf> {
+fn every_rc() -> Vec<PathBuf> {
     home().map(|home| RC_NAMES.iter().map(|name| home.join(name)).collect()).unwrap_or_default()
 }
 
 /// Change a shell startup file in place, through a link at its name, keeping the file, its owner and its mode. Tells whether it
 /// changed, and gives an error for one saw could not read or write.
-pub fn change_in_place(rc: &Path, changed: impl Fn(&[u8]) -> Vec<u8>) -> std::io::Result<bool> {
+fn change_in_place(rc: &Path, changed: impl Fn(&[u8]) -> Vec<u8>) -> std::io::Result<bool> {
     let mut old = Vec::new();
     match fs::File::open(rc) {
         Ok(mut file) => drop(file.read_to_end(&mut old)?),

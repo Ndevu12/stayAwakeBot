@@ -5,11 +5,13 @@
 mod support;
 
 use std::ffi::OsString;
+use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, run_within, sandbox_variables, script, took, variable, work_folder};
+use saw_platform::programs::placed_copy::turn_on_in;
+use saw_platform::sandbox::{Isolated, plant_program};
+use support::{linked_as, real_git, run_in, run_within, sandbox_variables, script, took, variable, work_folder, STANDIN};
 
 /// Check out a pull request through a stand-in gh. Gives how the real gh ran, with the git it found,
 /// and what the stand-in said.
@@ -38,4 +40,17 @@ fn in_a_shell_the_check_is_on_in() {
     let ran = ran.unwrap_or_else(|| panic!("the real gh did not run: {said}"));
     assert_eq!(ran.lines().count(), 1, "{ran}");
     assert!(ran.starts_with("pr checkout 1 with "), "{ran}");
+}
+
+#[test]
+fn past_a_folder_a_mark_turns_on() {
+    let sandbox = Isolated::new("standin-gh-mark").unwrap();
+    let placed = sandbox.folder("placed").unwrap();
+    for tool in ["git", "gh"] {
+        plant_program(placed.join(tool), fs::read(STANDIN).unwrap(), 0o755).unwrap();
+    }
+    turn_on_in(&placed).unwrap();
+    let (ran, said) = gh_checkout(&sandbox, &placed.join("gh"), &[]);
+    let ran = ran.unwrap_or_else(|| panic!("the real gh did not run: {said}"));
+    assert_eq!(ran.trim_end(), format!("pr checkout 1 with {}", real_git(&sandbox).display()), "{said}");
 }
