@@ -34,6 +34,8 @@ reader, not the mechanism or the weakness it closed.
   could be called clean while earlier commits had never been judged.
 - A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
   keeps the upstream it was given when that upstream is a remote the folder already has.
+- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
+  checkout. A staged copy of it leaves the staged changes too.
 - `saw fix amend` keeps your own `.vscode/settings.json` when a merge first brought it and malware
   came into the tasks file beside it later. The file was taken out of the history before.
 - `saw fix amend` takes the automatic tasks line out of settings beside a link to an infected tasks
@@ -46,8 +48,6 @@ reader, not the mechanism or the weakness it closed.
 - `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
   shell reads, such as `.zshrc` on a new Mac, it said "on for new shells" while no terminal was checked. Run it again to be
   covered.
-- After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
-  checkout. A staged copy of it leaves the staged changes too.
 
 ## [1.0.1] - 2026-12-25
 
