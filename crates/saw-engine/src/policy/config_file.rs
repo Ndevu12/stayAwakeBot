@@ -9,7 +9,7 @@ use saw_utils::data_value::Value;
 use saw_utils::yaml;
 
 use super::allowlist_shape::{ALLOWLIST_SHAPE, applicable};
-use super::config_keys::unknown_keys;
+use super::config_keys::{alerts_without_effect, unknown_keys};
 use super::policy_bytes::FileBytes;
 
 const CONFIG_IN_A_FOLDER: &str = "config/security.yml";
@@ -58,11 +58,13 @@ pub(super) fn chosen_config(named: Option<&Path>, installed_with: Option<&Path>,
     Some(Some(FileBytes { named: path.to_path_buf(), path: found, bytes }))
 }
 
-/// Tell of each key of a config that saw does not know, or None for a refusal. A config that cannot be read passes.
+/// Tell of each key of a config that saw does not know and of a section with no effect, or None for a refusal. A config that
+/// cannot be read passes.
 pub(super) fn keys_known(config: Option<&FileBytes>, unknown: UnknownKeys, notices: &mut Vec<String>) -> Option<()> {
-    let read = config.and_then(|config| Some((config, contents_of(&config.bytes)??)));
-    let Some((config, said)) = read.and_then(|(config, contents)| Some((config, unknown_keys(&contents)?))) else { return Some(()) };
+    let Some((config, contents)) = config.and_then(|config| Some((config, contents_of(&config.bytes)??))) else { return Some(()) };
     let named = config.named.display();
+    notices.extend(alerts_without_effect(&contents).map(|said| format!("warning: config '{named}' {said}")));
+    let Some(said) = unknown_keys(&contents) else { return Some(()) };
     match unknown {
         UnknownKeys::Refused => {
             notices.push(format!("error: config '{named}' {said}, or pass another with --config <path>."));

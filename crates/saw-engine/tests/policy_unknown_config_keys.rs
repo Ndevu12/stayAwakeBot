@@ -52,7 +52,7 @@ fn a_named_config_with_a_key_saw_does_not_know_is_refused_and_the_key_is_named()
         ("settings:\n  requre_db: true\n", "has a key saw does not know: `settings.requre_db`. Correct it,"),
         ("settings:\n  allowlist: []\n", "`settings.allowlist`. `allowlist` belongs at the top level."),
         ("targets:\n  users: [someone]\n", "`targets.users`. `users` belongs under `targets.github`."),
-        ("alerts:\n  mail: true\n1: a\n", "has keys saw does not know: `1`, `alerts.mail`. Correct them,"),
+        ("targets:\n  mail: true\n1: a\n", "has keys saw does not know: `1`, `targets.mail`. Correct them,"),
     ] {
         let resolution = operator.write(contents).named();
         assert!(resolution.policy.is_none(), "{contents}");
@@ -96,4 +96,23 @@ fn a_key_with_control_characters_is_shown_without_them() {
     let operator = Operator::new("unknown-config-key-shown");
     let resolution = operator.write("\"a\\e[2Jb\\nc\": 1\n").named();
     assert!(resolution.policy.is_none() && !resolution.notices.concat().contains(['\u{1b}', '\n']), "{:?}", resolution.notices);
+}
+
+#[test]
+fn a_config_with_an_alerts_section_is_in_effect_and_the_section_is_said_to_do_nothing() {
+    let operator = Operator::new("alerts-section");
+    let off = "alerts:\n  slack: false\n  github_issues: false\n  min_severity: high\n";
+    for alerts in [off, "alerts: 7\n", "alerts:\n"] {
+        operator.write(&format!("{RULE}{alerts}"));
+        let [installed, hooks] = operator.installed();
+        for resolution in [operator.named(), installed, hooks] {
+            assert_eq!(resolution.policy.expect("a policy").allowlist().len(), 1);
+            let told: Vec<&String> = resolution.notices.iter().filter(|notice| notice.starts_with("warning: ")).collect();
+            assert_eq!(told.len(), 1, "{:?}", resolution.notices);
+            assert!(told[0].contains("`alerts` section, which has no effect") && told[0].contains("saw scan --alert"), "{}", told[0]);
+        }
+    }
+    let shipped = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/security.yml")).unwrap();
+    let resolution = operator.write(&shipped).named();
+    assert!(!resolution.notices.iter().any(|notice| notice.contains("`alerts`")), "{:?}", resolution.notices);
 }
