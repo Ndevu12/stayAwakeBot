@@ -112,6 +112,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- When `saw harden` cannot place a control, it now says why, instead of sending you to `saw audit`, which could not
+  show it and pointed back to `saw harden`.
 - A payload that shows only when two files are read together, such as an editor setting that lets tasks run beside a task
   that hides itself, is confirmed in every version a commit held the two side by side, also after one of them changed later.
   The check before a push reports it as a worm, and `saw scan --history` names the file still stored with the payload.

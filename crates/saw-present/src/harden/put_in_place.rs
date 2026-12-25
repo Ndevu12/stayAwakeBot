@@ -26,7 +26,6 @@ const KIT_REMOVED: &str = "saw deleted a known worm's staging kit from this mach
 const KIT_LEFT: &str = "A known worm's staging kit could not be fully removed. Run `saw audit` before anything else, and do NOT rotate any credential yet.";
 const MOVED_ASIDE: &str = "Something was where a control goes, so saw moved it aside, beside where it was, and placed the control. `saw harden --take-back` puts it back, unless it is a known worm's staging kit.";
 const MOVED_ASIDE_LEFT: &str = "Something saw moved aside could not be put back after its control could not be placed; it is still beside where it was. Run `saw audit`.";
-const STUCK_ONE: &str = "A control could not be placed because something else is already there. Run `saw audit` to see what.";
 const LEFT_OPEN_NOTE: &str = "Something is here that should not be. Run `saw audit`.";
 const DEAD_SAW_NOTE: &str = "saw's git hooks call a saw that is gone or cannot run, so clones are not scanned. Run `saw hook repair`.";
 const ALTERED_HOOKS_NOTE: &str = "Something where saw's git hooks run is not what saw installed. Run `saw hook repair`.";
@@ -95,11 +94,16 @@ fn what_to_do(outcomes: &[DenialOutcome], sudo_saw: &str) -> Vec<String> {
     if count(DenialState::LeftOpenOverContent) > 0 {
         out.push(LEFT_OPEN_NOTE.into());
     }
-    let stuck: usize = [DenialState::Occupied, DenialState::HeldByAnotherAccount, DenialState::NotWhereItWasNamed, DenialState::Unknown].into_iter().map(count).sum();
-    if stuck == 1 {
-        out.push(STUCK_ONE.into());
-    } else if stuck > 1 {
-        out.push(format!("{stuck} controls could not be placed because something else is already there. Run `saw audit` to see what."));
+    let stuck_states = [DenialState::Occupied, DenialState::HeldByAnotherAccount, DenialState::NotWhereItWasNamed, DenialState::Unknown];
+    let mut stuck: Vec<(&str, usize)> = Vec::new();
+    for outcome in outcomes.iter().filter(|outcome| !left_aside(outcome) && !kit_left(outcome) && stuck_states.contains(&outcome.state)) {
+        match stuck.iter_mut().find(|(detail, _)| *detail == outcome.detail) {
+            Some((_, seen)) => *seen += 1,
+            None => stuck.push((&outcome.detail, 1)),
+        }
+    }
+    for (detail, seen) in stuck {
+        out.push(if seen == 1 { format!("A control could not be placed: {detail}.") } else { format!("{seen} controls could not be placed: {detail}.") });
     }
     out
 }
