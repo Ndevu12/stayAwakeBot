@@ -1,7 +1,7 @@
 //! Judges what a `git push` sends before it leaves the machine: its new work, what its refs will
 //! serve, the history it carries and what an earlier check left, kept in the push record.
 
-mod beside_another;
+mod brought_together;
 mod facts;
 mod judging;
 mod keeping;
@@ -54,6 +54,8 @@ pub fn check_push(check: &PushCheck<'_>, push: &ThePush<'_>, mut record: PushRec
             deadline: check.deadline,
             seen: HashSet::new(),
             fresh: HashSet::new(),
+            judged_pairs: HashSet::new(),
+            confirmed_versions: HashSet::new(),
         };
         reader.read(&mut progress, push.updates, push.named_remote);
         progress

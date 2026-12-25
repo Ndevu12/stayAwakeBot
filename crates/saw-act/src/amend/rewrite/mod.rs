@@ -8,6 +8,7 @@ mod committer;
 mod copies;
 mod delivery;
 mod git_repairs;
+mod line_origins;
 mod moves;
 mod own_lines;
 mod past;

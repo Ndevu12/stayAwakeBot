@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use saw_engine::scan::CommitInRole;
 use saw_git::pushed::{Introduced, PushScope, Role};
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -10,7 +11,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub(super) type Key = (SurrogateText, String);
 
 /// A commit whose files are still to list, its parents and the role its versions take.
-pub(super) type Unlisted = (String, Vec<String>, Role);
+pub(super) type Unlisted = CommitInRole;
 
 /// Name the version an entry holds.
 pub(super) fn key_of(entry: &Introduced) -> Key {
@@ -28,6 +29,8 @@ pub(super) struct Progress {
     pub listed: HashSet<String>,
     pub unlisted_now: Vec<Unlisted>,
     pub unlisted_earlier: Vec<Unlisted>,
+    /// The commits whose files that are a payload only together are still to judge.
+    pub unjudged: Vec<Unlisted>,
     pub push_read: bool,
     pub done: HashSet<Key>,
     pub unread: HashSet<Key>,

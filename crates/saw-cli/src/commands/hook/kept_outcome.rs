@@ -9,7 +9,7 @@ use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::stores::Stores;
 
 /// The most seconds git may take, once a check has ended, to say whether its outcome can be kept.
-const SECONDS_TO_KEEP_AN_OUTCOME: f64 = 5.0;
+pub(super) const SECONDS_TO_KEEP_AN_OUTCOME: f64 = 5.0;
 
 /// Give the status saw's other hook ended with moments ago for the same git operation, 2 for a check that ran out of time.
 pub(super) fn already_judged(records: &Records<'_>, stores: &Stores<'_>, root: &Path, operation: &str, now: f64) -> Option<u8> {

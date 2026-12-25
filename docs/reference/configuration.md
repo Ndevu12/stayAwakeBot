@@ -102,5 +102,13 @@ model](../explanation/trust-model.md).
 ## Reports
 
 saw writes no report into your repository, and nothing is committed back. `saw scan` renders
-to the terminal and persists nothing by default; durable output is one opt-in output per flag — see
+to the terminal; durable output is one opt-in output per flag — see
 [report sinks](cli/sinks.md).
+
+## Run history
+
+Each `saw scan` and `saw audit` you type adds a line to `~/.local/state/saw/history.jsonl`, or
+to `saw/history.jsonl` in `$XDG_STATE_HOME` when that is set. The line gives when it ran, the saw
+version, the command, the names of the options you gave, how many targets it covered, its verdict
+and how long it took. It holds no path and no option value. The file keeps the newest runs, and only
+your user can read it. Set `SAW_NO_HISTORY=1` to add nothing.

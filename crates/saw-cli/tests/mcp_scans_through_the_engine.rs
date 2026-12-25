@@ -52,7 +52,7 @@ fn no_request(_: &Request) -> Result<Response, NetworkError> {
 fn scanned(isolated: &Isolated, path: &str) -> Vec<String> {
     let environment = isolated.sandbox().env();
     let scan = |parsed: &Parsed, out: &mut dyn Write| {
-        let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out };
+        let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out, verdict_heard: &|_, _| {} };
         scan::run(parsed, &needs, out, &mut Vec::new())
     };
     let no_audit = |_: &Parsed, _: &mut dyn Write| panic!("no audit was asked for");
