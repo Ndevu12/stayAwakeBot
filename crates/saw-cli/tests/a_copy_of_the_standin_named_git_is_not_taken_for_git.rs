@@ -47,3 +47,12 @@ fn saw_runs_the_real_git_behind_a_copy_of_the_standin() {
     assert_ne!(found, copy);
     assert_eq!(found.parent(), git.parent());
 }
+
+#[cfg(windows)]
+#[test]
+fn a_git_in_a_quoted_folder_on_path_is_found() {
+    let sandbox = Isolated::new("standin-quoted-folder").unwrap();
+    let (git, mut variables) = (real_git(&sandbox), sandbox.sandbox().env().os_variables().clone());
+    variables.insert("PATH".into(), format!("\"{}\"", git.parent().unwrap().display()).into());
+    assert_eq!(saw_git::real_git(&variables), Some(git));
+}

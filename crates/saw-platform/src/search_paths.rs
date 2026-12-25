@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::env::Environment;
 use crate::sandbox::paths::real_path;
 use crate::files::same_file;
+use crate::os_text::{os_string_of_text, os_text};
 
 pub const PATH: &str = "PATH";
 pub const PYTHONPATH: &str = "PYTHONPATH";
@@ -77,6 +78,17 @@ pub fn os_variable<'a>(variables: &'a BTreeMap<OsString, OsString>, name: &str) 
 pub fn search_folder(entry: &str, windows: bool) -> Option<&str> {
     let folder = if windows { entry.trim_matches('"') } else { entry };
     is_absolute(folder, windows).then_some(folder)
+}
+
+/// List the absolute folders a PATH names in order, each entry read by `search_folder`, or kept
+/// under its exact name when that is not text.
+pub fn search_folders(path: &OsStr, windows: bool) -> Vec<PathBuf> {
+    let text = os_text(path);
+    let entries = text.view().split_where(|point| point == u32::from(separator(windows)));
+    entries.into_iter().filter_map(|entry| os_string_of_text(&entry.to_text())).filter_map(|entry| match entry.to_str() {
+        Some(entry) => search_folder(entry, windows).map(PathBuf::from),
+        None => Some(PathBuf::from(entry)).filter(|folder| folder.is_absolute()),
+    }).collect()
 }
 
 /// Tell whether a folder names the same place from any working folder. Takes it and whether the

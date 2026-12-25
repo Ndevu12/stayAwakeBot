@@ -11,6 +11,8 @@ use saw_platform::programs::{self, Invocation};
 use super::printed_text;
 use super::reproduce::Holding;
 use super::result::{Ending, Replayed, read_result};
+use crate::handed_over::{HANDED_OVER_TO, handing_over_to};
+use crate::unchecked_path::leave_out_checking_folders;
 use crate::{Git, real_program};
 
 pub const GH_NOT_FOUND: &str = "gh was not found";
@@ -25,8 +27,11 @@ pub fn replay_gh(git: &Git, holding: &Holding, args: &[String]) -> Replayed {
 /// Run the real gh, found on the operator's PATH, in a working tree.
 fn run_gh(git: &Git, work: &Path, args: &[String]) -> Ending {
     let said = |text: &str| Ending { output: (String::new(), text.to_string()), ..Ending::default() };
-    let environment = unchecked(&git.inherited);
-    let Some(program) = real_program("gh", &environment) else { return said(GH_NOT_FOUND) };
+    let Some(program) = real_program("gh", &git.inherited) else { return said(GH_NOT_FOUND) };
+    let mut environment = unchecked(&git.inherited);
+    if let Some(scripts) = handing_over_to(&program, &environment) {
+        environment.insert(HANDED_OVER_TO.into(), scripts);
+    }
     let invocation = Invocation { program, args: args.to_vec(), env: environment, cwd: Some(work.to_path_buf()), timeout: GH_TIMEOUT, ..Invocation::default() };
     match programs::run(&invocation) {
         Ok(done) => Ending { finished: done.succeeded(), output: (printed_text(&done.stdout), printed_text(&done.stderr)), ..Ending::default() },
@@ -40,5 +45,6 @@ fn unchecked(inherited: &BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsS
     for name in GOVERN_ACTIVATION {
         environment.remove(&OsString::from(name));
     }
+    leave_out_checking_folders(&mut environment);
     environment
 }

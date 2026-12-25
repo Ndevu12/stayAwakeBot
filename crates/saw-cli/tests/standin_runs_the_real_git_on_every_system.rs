@@ -93,3 +93,28 @@ fn a_second_standin_ahead_of_the_real_git_is_passed_over_and_git_finishes() {
         assert_eq!(through.stdout, expected, "{}", program.display());
     }
 }
+
+/// Put a script that runs git by name in turn under git's name in a folder.
+#[cfg(unix)]
+fn plant_wrapper(folder: &Path) {
+    saw_platform::sandbox::plant_program(folder.join("git"), "#!/bin/sh\ngit \"$@\"\n", 0o755).unwrap();
+}
+
+/// Put a script that runs git by name in turn under git's name in a folder.
+#[cfg(windows)]
+fn plant_wrapper(folder: &Path) {
+    std::fs::write(folder.join("git.cmd"), "@git %*\r\n").unwrap();
+}
+
+#[test]
+fn a_script_named_git_that_runs_git_reaches_the_real_git() {
+    let sandbox = Isolated::new("standin-real-git-wrapper").unwrap();
+    let (git, here, wrapper) = (real_git(&sandbox), work_folder(&sandbox), folder_in(&sandbox, "wrapper"));
+    plant_wrapper(&wrapper);
+    let ours = linked_as(&sandbox, "git");
+    let path = std::env::join_paths([ours.parent().unwrap(), &wrapper, git.parent().unwrap()]).unwrap();
+    let mut variables = sandbox_variables(&sandbox);
+    variables.push(variable("PATH", path));
+    let through = run_within(&ours, &["--version"], &here, &variables, Duration::from_secs(30)).expect("the script and the stand-in ended");
+    assert!(through.success() && through.stdout.starts_with(b"git version"), "{}", through.said());
+}

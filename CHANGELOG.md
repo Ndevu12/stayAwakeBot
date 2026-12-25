@@ -13,10 +13,18 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell and Windows
+  Terminal windows check incoming updates to git and gh. Where a git installed for every account
+  comes first, saw says new terminals do not check updates yet and what to move. Git Bash always runs
+  its own git first.
+
 ### Fixed
 - When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
   after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
   reported, and `saw fix` repairs the file where it is and keeps the link.
+- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
+  reaches the real one. It ran again and again.
 
 ## [1.1.0] - 2026-12-26
 

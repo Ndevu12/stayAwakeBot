@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use saw_git::calls::{DIFF_LINES_AT, DIFF_NAMES, MERGE_TREE, REV_PARSE_REVISION, registered_call};
+use saw_git::handed_over::HANDED_OVER_TO;
 use saw_git::*;
 
 mod support;
@@ -253,4 +254,22 @@ fn an_ordinary_repository_is_asked_within_a_pass() {
 fn z_output_splits_into_its_records() {
     assert_eq!(records(b"a\0b c\0"), vec![&b"a"[..], &b"b c"[..]]);
     assert!(records(b"").is_empty());
+}
+
+#[test]
+fn a_script_that_stands_for_git_is_named_and_finds_the_real_git_past_a_marked_standin() {
+    let sandbox = GitFixture::new("script-for-git");
+    let (script, _) = sandbox.marker_program("git");
+    let marked = sandbox.isolated.folder("marked").unwrap();
+    saw_platform::programs::placed_copy::turn_on_in(&marked).unwrap();
+    let mut inherited = sandbox.inherited.clone();
+    let real = real_git(&inherited).unwrap().parent().unwrap().to_path_buf();
+    inherited.insert("PATH".into(), std::env::join_paths([&marked, &sandbox.root, &real]).unwrap());
+    let repo = sandbox.repo();
+    let asked = Request::new(Some(&repo), call(Context::Untrusted, &["rev-parse", "--verify", "HEAD"]).unwrap());
+    let env_for = |git: &Path| prepare(&asked, Some(git), &sandbox.folders, &inherited).unwrap().env;
+    let env = env_for(&script);
+    assert_eq!(env[&OsString::from(HANDED_OVER_TO)], script.as_os_str());
+    assert_eq!(env[&OsString::from("PATH")], std::env::join_paths([&real, &sandbox.root]).unwrap(), "the script's folder comes last");
+    assert!(!env_for(&real_git(&sandbox.inherited).unwrap()).contains_key(&OsString::from(HANDED_OVER_TO)));
 }
