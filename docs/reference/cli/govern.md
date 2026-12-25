@@ -141,6 +141,7 @@ files on this machine or one that names a program to run. A command that points 
 `core.hooksPath` on its command line or in a configuration file its environment names, that lets a push change your folder's files, or that copies hooks from a folder in
 a working tree into a new repository, asks you first too. A `gh` command that names its repository with `-R` is checked like any other. Open a new terminal, or
 source the file the command names, for it to take effect. On macOS and Linux it covers new bash, zsh and sh terminals.
+Where the file your shell reads is not there, such as `.zshrc` on a new Mac, saw makes it.
 
 On Windows, `saw govern install` puts saw's git stand-in first on your own Path, so new cmd,
 PowerShell and Windows Terminal windows run it. Every other entry stays as it was, the system Path is
