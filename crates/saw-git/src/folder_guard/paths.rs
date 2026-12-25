@@ -155,6 +155,7 @@ pub fn no_hooks_folder(environ: &Environment) -> Result<PathBuf, String> {
     if entries.next().is_some() {
         return Err(format!("saw's empty hooks folder {shown} holds files; remove them"));
     }
+    give_to_this_user(&folder);
     Ok(folder)
 }
 
@@ -186,6 +187,18 @@ fn create_private_folder(path: &Path) -> std::io::Result<()> {
 fn create_private_folder(path: &Path) -> std::io::Result<()> {
     fs::DirBuilder::new().recursive(true).create(path)
 }
+
+/// Give a folder that passed as this user's own to the user's account itself, the owner every later run accepts.
+#[cfg(windows)]
+fn give_to_this_user(folder: &Path) {
+    if let Some(account) = saw_platform::windows_security::current_sid() {
+        let _ = saw_platform::sandbox::write::give_to(folder, &account);
+    }
+}
+
+/// Do nothing: the user's account already owns a folder that passed as this user's own.
+#[cfg(not(windows))]
+fn give_to_this_user(_folder: &Path) {}
 
 /// Tell whether the user saw runs as owns a file.
 #[cfg(unix)]

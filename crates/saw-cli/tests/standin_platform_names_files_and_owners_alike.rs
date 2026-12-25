@@ -34,6 +34,28 @@ fn saws_empty_hooks_folder_is_made_for_and_belongs_to_this_user() {
     assert_eq!(no_hooks_folder(&environ).unwrap(), made);
 }
 
+#[cfg(windows)]
+#[test]
+fn saws_empty_hooks_folder_is_left_to_the_account_itself_for_a_later_run_that_is_not_elevated() {
+    use saw_platform::sandbox::write::{give_to_root, owner_of};
+    use saw_platform::windows_security::{belongs_to_account, current_sid, elevated_administrator, ADMINISTRATORS};
+    let sandbox = Isolated::new("standin-platform-later-run").unwrap();
+    let mut environ = Environment::new();
+    environ.insert("XDG_STATE_HOME".into(), sandbox.folder("state").unwrap().display().to_string());
+    let account = current_sid().expect("this run's account");
+    let a_later_run_accepts = |folder: &Path| belongs_to_account(owner_of(folder).ok().as_deref(), Some(&account), false);
+    let made = no_hooks_folder(&environ).unwrap();
+    assert!(a_later_run_accepts(&made), "made by this run: {:?}", owner_of(&made));
+    if !elevated_administrator() {
+        return;
+    }
+    assert_eq!(owner_of(made.parent().unwrap()).unwrap(), ADMINISTRATORS, "what this run makes belongs to the group");
+    give_to_root(&made).unwrap();
+    assert!(!a_later_run_accepts(&made));
+    assert_eq!(no_hooks_folder(&environ).unwrap(), made);
+    assert!(a_later_run_accepts(&made), "found by this run: {:?}", owner_of(&made));
+}
+
 #[test]
 fn a_program_is_looked_for_by_the_names_this_system_runs() {
     let isolated = Isolated::new("standin-platform-names").unwrap();

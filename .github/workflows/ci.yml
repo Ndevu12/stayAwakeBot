@@ -98,21 +98,58 @@ jobs:
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
 
-  session:
+  # The last part takes every crate the others leave out, a new one included.
+  tests:
+    name: tests (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: the program
+            packages: -p saw-cli
+          - part: git and detection
+            packages: -p saw-git -p saw-detect
+          - part: every other crate
+            packages: --workspace --exclude saw-cli --exclude saw-git --exclude saw-detect
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
 
       - name: Install Rust
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/rust
 
-      - name: Test the Rust workspace
-        run: cargo test --workspace --locked
+      - name: Test these crates
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: cargo test --locked $PACKAGES
+
+  builds:
+    name: builds (${{ matrix.system }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux and macOS
+            build: x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+            check: aarch64-apple-darwin x86_64-apple-darwin
+          - system: Windows
+            build: x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+    env:
+      BUILD: ${{ matrix.build }}
+      CHECK: ${{ matrix.check }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Install Rust
+        uses: ./.github/actions/rust
+        with:
+          targets: ${{ matrix.build }} ${{ matrix.check }}
 
       - name: Install llvm-mingw for the Windows builds
+        if: matrix.system == 'Windows'
         env:
           LLVM_MINGW: llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
           LLVM_MINGW_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
@@ -123,19 +160,13 @@ jobs:
           tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$LLVM_MINGW/bin" >> "$GITHUB_PATH"
 
-      - name: Build the Rust workspace for every platform
+      - name: Build the Rust workspace for each platform
         run: |
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
-            aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
-              x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm; do
-            cargo build --workspace --locked --release --target "$target"
-          done
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo check --workspace --locked --target "$target"
-          done
+          for target in $BUILD; do cargo build --workspace --locked --release --target "$target"; done
+          for target in $CHECK; do cargo check --workspace --locked --target "$target"; done
 
       - name: Windows binaries need only what Windows provides
+        if: matrix.system == 'Windows'
         run: |
           status=0
           for exe in target/*-pc-windows-gnullvm/release/*.exe; do
@@ -144,6 +175,15 @@ jobs:
             if [ -n "$extra" ]; then echo "::error::$exe needs DLLs Windows does not provide: $extra"; status=1; fi
           done
           exit $status
+
+  repository-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Install Rust
+        uses: ./.github/actions/rust
 
       - name: Set up saw
         uses: ./.github/actions/setup
