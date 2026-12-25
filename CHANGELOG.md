@@ -31,6 +31,8 @@ reader, not the mechanism or the weakness it closed.
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
+- `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
+  check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
   that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 

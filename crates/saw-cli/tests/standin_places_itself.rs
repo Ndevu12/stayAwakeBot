@@ -111,3 +111,33 @@ fn a_shim_link_first_on_path_runs_the_real_git_not_itself() {
     assert!(out.success(), "{}", out.said());
     assert!(String::from_utf8_lossy(&out.stdout).contains("git version"), "the real git must run, not the stand-in looping");
 }
+
+/// Run a command in a shell that read the activate file twice, some folders put first on PATH in between.
+fn in_a_nested_shell(h: &Home, put_first: &Path, command: &str) -> Output {
+    let read = format!(". '{}'", h.activate().display());
+    let typed = format!("{read}; PATH='{}':$PATH; {command}; {read}; {command}", put_first.display());
+    run_in(Path::new("/bin/sh"), &["-c", &typed], &h.home, &h.variables(std::env::join_paths([h.git_folder.as_path(), Path::new("/usr/bin"), Path::new("/bin")]).unwrap()))
+}
+
+#[test]
+fn status_names_the_git_a_shell_runs_when_another_comes_first() {
+    let h = Home::new("another-first");
+    std::os::unix::fs::symlink(real_git(&h.sandbox), h.git_folder.join("gh")).unwrap();
+    assert!(h.admin("install", "bin/saw").success());
+    let first = h.sandbox.folder("first").unwrap();
+    std::os::unix::fs::symlink(real_git(&h.sandbox), first.join("git")).unwrap();
+    let out = in_a_nested_shell(&h, &first, &format!("'{STANDIN}' status"));
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let lines: Vec<&str> = said.lines().filter(|line| line.contains("this shell")).collect();
+    let other = format!("  this shell: off for git, it runs {}", first.join("git").display());
+    assert_eq!(lines, ["  this shell: on for gh", &other, "  this shell: on"], "{}", out.said());
+}
+
+#[test]
+fn a_new_shell_runs_saws_git_again_after_another_folder_came_first() {
+    let h = Home::new("first-again");
+    assert!(h.admin("install", "bin/saw").success());
+    let out = in_a_nested_shell(&h, &h.git_folder, "command -v git");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(said.lines().collect::<Vec<_>>(), [h.git_folder.join("git").display().to_string(), h.shim().join("git").display().to_string()], "{}", out.said());
+}
