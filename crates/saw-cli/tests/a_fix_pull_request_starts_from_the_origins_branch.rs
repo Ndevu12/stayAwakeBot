@@ -26,7 +26,7 @@ use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
-use support::loader_sample::CLEAN_CONFIG;
+use support::loader_sample::{CLEAN_CONFIG, suspected};
 use support::payload_repository::loader_line;
 
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
@@ -142,6 +142,16 @@ fn a_base_that_could_not_be_fetched_is_named_and_the_run_is_not_done() {
     let said = render_fix_verdict(&verdict, true);
     assert!(said.contains("couldn't fetch `dev` from origin") && said.contains("run this again"), "{said}");
     assert!(said.contains("`dev` had no confirmed finding at your last fetch") && !said.contains("already clean"), "{said}");
+}
+
+#[test]
+fn a_suspicious_file_only_the_checkout_has_is_named_with_no_pull_request() {
+    let cloned = Cloned::new("fix-pr-suspicious");
+    fs::write(cloned.clone.join("postcss.config.mjs"), suspected()).unwrap();
+    let verdict = cloned.fixed(&[]);
+    let said = render_fix_verdict(&verdict, true);
+    assert!(said.contains("are in your checkout and not on 'dev'") && said.contains("• postcss.config.mjs"), "{said}");
+    assert!(verdict.base_fix.pull_request.is_none() && !said.contains("already clean") && !said.contains("your checkout is clean"), "{said}");
 }
 
 #[test]

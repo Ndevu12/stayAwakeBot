@@ -27,8 +27,27 @@ fn with_reasons(lead: Vec<String>, found: &CheckoutDetail) -> String {
     lead.into_iter().chain(found.reasons.iter().map(|reason| shown(reason, 300))).collect::<Vec<_>>().join("; ")
 }
 
+/// Say that no confirmed finding is left in a checkout that still holds something to look at, None for one that has some left.
+fn nothing_confirmed_left(state: Checkout, found: &CheckoutDetail, history_follows: bool) -> Option<String> {
+    match state {
+        Checkout::Clean => Some("your checkout has no confirmed finding left".to_string()),
+        Checkout::Cleaned => {
+            let mut line = format!("removed {} confirmed file(s) from your checkout", found.removed);
+            if found.stripped > 0 {
+                line += &format!(" and took what was found out of {} more", found.stripped);
+            }
+            let tail = if history_follows { "; your history still carries it:" } else { "; no confirmed finding is left in it" };
+            Some(line + tail)
+        }
+        Checkout::NotClean | Checkout::Unread => None,
+    }
+}
+
 /// Say what a checkout pass came to, naming paths when asked.
 pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follows: bool, detail: bool) -> String {
+    if found.suspicious.count > 0 && let Some(line) = nothing_confirmed_left(state, found, history_follows) {
+        return line;
+    }
     match state {
         Checkout::Unread => {
             let mut line = "your checkout was not read in full, so it is not called clean".to_string();
@@ -64,28 +83,26 @@ pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follow
 
 /// What a checkout pass did as clauses for a one-line report: nothing when it was clean and nothing was noted.
 pub fn checkout_clauses(state: Checkout, found: &CheckoutDetail) -> Vec<String> {
-    if state == Checkout::Clean && found.notes.is_empty() {
+    if state == Checkout::Clean && found.notes.is_empty() && found.suspicious.count == 0 {
         return Vec::new();
     }
-    std::iter::once(checkout_sentence(state, found, false, true)).chain(found.notes.iter().cloned()).collect()
+    let suspicious = found.suspicious.sentence("").map(|line| format!("{line} — review with `saw scan`"));
+    std::iter::once(checkout_sentence(state, found, false, true)).chain(suspicious).chain(found.notes.iter().cloned()).collect()
 }
 
 /// Say what the run did to the checkout, naming paths when asked.
 fn checkout_line(verdict: &FixVerdict, detail: bool) -> String {
-    let undecided = verdict.arrivals.undecided();
-    if undecided && verdict.checkout == Checkout::Clean {
-        return "your checkout has no confirmed finding left".to_string();
+    let (found, history_follows) = (&verdict.checkout_detail, !verdict.history.holds.is_empty());
+    if verdict.arrivals.undecided() && let Some(line) = nothing_confirmed_left(verdict.checkout, found, history_follows) {
+        return line;
     }
-    if undecided && verdict.checkout == Checkout::Cleaned {
-        let found = &verdict.checkout_detail;
-        let mut line = format!("removed {} confirmed file(s) from your checkout", found.removed);
-        if found.stripped > 0 {
-            line += &format!(" and took what was found out of {} more", found.stripped);
-        }
-        let tail = if verdict.history.holds.is_empty() { "; no confirmed finding is left in it" } else { "; your history still carries it:" };
-        return line + tail;
-    }
-    checkout_sentence(verdict.checkout, &verdict.checkout_detail, !verdict.history.holds.is_empty(), detail)
+    checkout_sentence(verdict.checkout, found, history_follows, detail)
+}
+
+/// Say which suspicious findings are in the checkout, listing the ones the base's own list does not name.
+pub(super) fn suspicious_in_checkout_text(verdict: &FixVerdict) -> Option<String> {
+    let found = &verdict.checkout_detail.suspicious;
+    found.sentence(&shown(&verdict.base_fix.base, 120)).map(|line| line + &found.listed)
 }
 
 /// What the base fix holds a stored version as: "carries it", or "holds" the word given.
@@ -215,6 +232,7 @@ pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
             lines.push(if detail { format!("{line} ({})", paths(&hold.paths)) } else { line });
         }
     }
+    lines.extend(suspicious_in_checkout_text(verdict).map(|text| format!("{INDENT}{text}")));
     if !verdict.base_fix.left_out.is_empty() {
         lines.push(format!("{INDENT}{}", left_out_line(&verdict.base_fix)));
     }

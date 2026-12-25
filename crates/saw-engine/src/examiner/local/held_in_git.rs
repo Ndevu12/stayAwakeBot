@@ -78,7 +78,8 @@ impl<'a> HeldInGit<'a> {
         &self.unread
     }
 
-    /// Name each repository whose index git could not read, on a disk that may take two names for one, by its place in the folder.
+    /// Name the git folder of each repository whose index git could not read, on a disk that may take two names for one, by its place in
+    /// the folder or, for the one kept apart, by its whole path.
     pub fn unlisted(&self) -> &[PathBuf] {
         &self.unlisted
     }
@@ -222,6 +223,7 @@ impl<'a> LocalTarget<'a> {
             target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
             names_folder: self.stands_in.as_ref().map_or_else(|| named.clone(), |stands_in| stands_in.on_disk(&named)).is_dir(),
             resolved: path_text(&self.where_it_leads(&named)),
+            leads_through: named.strip_prefix(self.folder.root()).map_or_else(|_| Vec::new(), |named| self.links_below_the_root(named)),
             name_left_out: false,
         }
     }

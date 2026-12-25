@@ -48,6 +48,11 @@ impl FolderScan {
         self.findings.iter().filter(|finding| finding.confidence == Confidence::Confirmed).cloned().collect()
     }
 
+    /// The findings to review by hand: the heuristic ones.
+    pub fn suspicious(&self) -> Vec<Finding> {
+        self.findings.iter().filter(|finding| finding.confidence == Confidence::Heuristic).cloned().collect()
+    }
+
     fn unread(why: &str) -> FolderScan {
         FolderScan { error: Some(why.to_string()), ..FolderScan::default() }
     }
@@ -106,7 +111,7 @@ impl CheckoutScan for EngineReads<'_> {
             None => self.folder(repo, &display),
             Some(folder) => self.folder_whole(repo, folder, &display),
         };
-        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.shown_on_disk() }
+        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), suspicious: scanned.suspicious(), findings: scanned.shown_on_disk() }
     }
 }
 

@@ -32,7 +32,7 @@ pub type ShowStep<'a> = &'a dyn Fn(&str, &mut dyn FnMut());
 pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &SubmitWords<'_>, submission: &Submission<'_>, show: ShowStep<'_>) -> FixVerdict {
     let fix = match built {
         Ok(fix) => fix,
-        Err(stop) => return verdict(slug, BaseFix { base: stop.base.clone(), ..BaseFix::new(stop.state, &format!("{slug}: {}", stop.text)) }, &stop.checkout, Vec::new()),
+        Err(stop) => return verdict(slug, BaseFix { base: stop.base.clone(), ..BaseFix::new(stop.state, &format!("{slug}: {}", stop.text)) }, &stop.checkout, Vec::new(), words.review),
     };
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let review = left(&fix, words.review);
@@ -63,7 +63,8 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
     let summary = words.pull_request.submitted(&result, slug, &fix.base, partial, &fix.branch)
         + &signing_note(&fix)
         + &words.review.computed(&fix.computed)
-        + &words.review.manual(&fix.manual);
+        + &words.review.manual(&fix.manual)
+        + &words.review.suspicious(&fix.suspicious);
     let (remediation, cause) = remediation_of(&result);
     let base_fix = BaseFix {
         base: fix.base.clone(),
@@ -76,7 +77,7 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
         still_infected: still_infected(&fix),
         ..BaseFix::new(state, &summary)
     };
-    verdict(slug, base_fix, &fix.checkout, review)
+    verdict(slug, base_fix, &fix.checkout, review, words.review)
 }
 
 /// The verdict when nothing was fixable: heuristic findings only, or confirmed ones filed in an issue.
@@ -84,7 +85,7 @@ fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submissi
     let blocked = blocked_by(&fix.manual);
     if fix.manual.is_empty() {
         let base_fix = BaseFix { base: fix.base.clone(), published: true, blocked_by: blocked, ..BaseFix::new(BaseState::SuspiciousOnly, &suspicious_only(slug, fix, words.review)) };
-        return verdict(slug, base_fix, &fix.checkout, review);
+        return verdict(slug, base_fix, &fix.checkout, review, words.review);
     }
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let file = || file_dedup_issue(submission.fetch, owner, name, &words.pull_request.issue(owner, name, &fix.findings), submission.token);
@@ -100,7 +101,7 @@ fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submissi
     );
     let (remediation, cause) = if issue.is_some() { ("issue", "needs-manual-review") } else { ("failed", "issue-not-filed") };
     let base_fix = BaseFix { base: fix.base.clone(), published: true, remediation: remediation.into(), cause: cause.into(), blocked_by: blocked, ..BaseFix::new(BaseState::Manual, &summary) };
-    verdict(slug, base_fix, &fix.checkout, review)
+    verdict(slug, base_fix, &fix.checkout, review, words.review)
 }
 
 /// Name what a submission came to and why.

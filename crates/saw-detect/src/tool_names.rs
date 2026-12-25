@@ -1,5 +1,7 @@
 //! Matches the names tools open files by, in any letter case, the same on every system.
 
+use crate::matchers::base::name_matches;
+
 /// Write a name in the one letter case names are compared in.
 fn folded(name: &str) -> String {
     name.to_uppercase().to_lowercase()
@@ -25,6 +27,11 @@ pub fn is_below_folder_named(path: &str, folder: &str) -> bool {
     let mut names = path.split('/').collect::<Vec<_>>();
     names.pop();
     names.into_iter().any(|name| is_named(name, folder))
+}
+
+/// Tell whether a name matches a shell pattern of a tool's names, in any letter case.
+pub fn matches_in_any_case(name: &str, pattern: &str) -> bool {
+    name_matches(&folded(name), &folded(pattern))
 }
 
 /// Tell whether two relative paths, written with `/`, lie in the same folder, in any letter case.

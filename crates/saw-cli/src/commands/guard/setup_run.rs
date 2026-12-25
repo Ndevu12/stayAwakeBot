@@ -114,6 +114,8 @@ pub(super) fn set_up(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Write
 fn said(unresolved: &Unresolved) -> String {
     match unresolved {
         Unresolved::NotFound => NO_RELEASE.to_string(),
+        Unresolved::NoSuchRelease(release) => format!("SAW Guard has no release {}. Check the name, or leave --ref out to use the latest.", plain(&SurrogateText::from(release.as_str()), PLAIN_LIMIT)),
+        Unresolved::NamedUnanswered(release) => format!("couldn't read SAW Guard release {} from GitHub. Check your connection, then run this again.", plain(&SurrogateText::from(release.as_str()), PLAIN_LIMIT)),
         Unresolved::ScannerUnread => SCANNER_UNREAD.to_string(),
         Unresolved::WithoutLock(release) => format!("SAW Guard {} has no hash lock for saw, which this gate needs. Name v0.3.0 or newer with --ref, or leave --ref out.", plain(&SurrogateText::from(release.as_str()), PLAIN_LIMIT)),
     }

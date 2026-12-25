@@ -96,6 +96,7 @@ fn amended(isolated: &Isolated, repo: &Path) -> AmendOutcome {
         chooser: &chooser,
         resolver: None,
         proven_copies: &|root| proven(&RepositoryQueries::new(session.git(), None, root), root),
+        cloned_by_saw: false,
     };
     let offline = |_: &Request| -> Result<Response, NetworkError> { panic!("an amend with no origin asks GitHub nothing") };
     let github = GithubReach { fetch: &offline, identity_fallback: None };

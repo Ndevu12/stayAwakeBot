@@ -1,0 +1,29 @@
+//! Names the links a path leads through.
+
+use std::path::{Path, PathBuf};
+
+use super::stands_in::walk_down;
+
+/// The most links followed for one path.
+const MOST_LINKS: usize = 64;
+
+/// Name each link followed on the way where an absolute path leads, each once, from what gives the target of a link.
+pub fn links_on_the_way(path: &Path, target_of: &dyn Fn(&Path) -> Option<PathBuf>) -> Vec<PathBuf> {
+    let (mut left, mut met, mut followed) = (Vec::new(), Vec::new(), 0);
+    let Some(mut at) = walk_down(path, &mut left) else { return met };
+    while let Some(part) = left.pop() {
+        if part == ".." {
+            at.pop();
+            continue;
+        }
+        at.push(part);
+        let Some(target) = target_of(&at).filter(|_| followed < MOST_LINKS) else { continue };
+        followed += 1;
+        if !met.contains(&at) {
+            met.push(at.clone());
+        }
+        at.pop();
+        at = walk_down(&target, &mut left).unwrap_or(at);
+    }
+    met
+}

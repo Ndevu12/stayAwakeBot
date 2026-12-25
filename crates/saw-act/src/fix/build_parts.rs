@@ -4,6 +4,7 @@ use saw_model::finding::{Confidence, Finding};
 use saw_model::scan_report::dependency_actions::DependencyAction;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use super::suspicious_in_checkout::beyond_the_base;
 use super::verdict::{Arrivals, BaseState, Checkout, CheckoutDetail, History};
 use crate::remediation::preserve::Preserved;
 use crate::remediation::{Manual, Suggested};
@@ -33,6 +34,8 @@ pub struct CheckoutSeen {
     pub kept_packages: Vec<DependencyAction>,
     pub removed: Vec<SurrogateText>,
     pub preserved: Option<Preserved>,
+    /// The suspicious findings in the checkout that the base's own list does not name.
+    pub suspicious: Vec<Finding>,
     /// The names of the folders the base's scan left out.
     pub left_out: Vec<String>,
 }
@@ -47,8 +50,18 @@ impl Default for CheckoutSeen {
             kept_packages: Vec::new(),
             removed: Vec::new(),
             preserved: None,
+            suspicious: Vec::new(),
             left_out: Vec::new(),
         }
+    }
+}
+
+impl CheckoutSeen {
+    /// Tell the checkout's suspicious findings from the base's: the ones the fix lists, and the ones it took out of the base.
+    pub fn told_apart_from_the_base(&mut self, listed: &[Finding], taken_out: &[Finding], base_read_in_full: bool) {
+        let not_on_base = beyond_the_base(&self.suspicious, listed.iter().chain(taken_out)).len();
+        self.detail.suspicious.not_on_base = base_read_in_full.then_some(not_on_base);
+        self.suspicious = beyond_the_base(&self.suspicious, listed.iter());
     }
 }
 

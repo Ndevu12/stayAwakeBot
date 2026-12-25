@@ -64,11 +64,12 @@ pub struct Shape {
     typed: bool,
     private_index: bool,
     signs: bool,
+    index_read: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false, signs: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false, signs: false, index_read: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -121,6 +122,10 @@ impl Shape {
 
     const fn signing_its_commit(self) -> Shape {
         Shape { signs: true, ..self }
+    }
+
+    const fn reading_the_index(self) -> Shape {
+        Shape { index_read: true, ..self }
     }
 
     /// The context the call runs under.
@@ -181,6 +186,11 @@ impl Shape {
     /// Whether the call may name another git folder.
     pub fn takes_a_git_dir(&self) -> bool {
         self.git_dir
+    }
+
+    /// Whether the call reads the index of the repository it runs in, which git may fill out by writing objects.
+    pub fn reads_the_index(&self) -> bool {
+        self.index_read
     }
 
     /// The call with no values.

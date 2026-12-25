@@ -67,7 +67,7 @@ fn went_in(history: &mut History<'_>, finding: &Finding) -> Option<WentIn> {
         .into_iter()
         .chain(finding.related_paths.iter().map(SurrogateText::from))
         .chain(finding.payload_paths.iter().cloned())
-        .chain(finding.also_reads.iter().cloned())
+        .chain(finding.dated_with.iter().cloned())
         .collect();
     let distinct: BTreeSet<&SurrogateText> = reads.iter().collect();
     match &finding.matched_text {

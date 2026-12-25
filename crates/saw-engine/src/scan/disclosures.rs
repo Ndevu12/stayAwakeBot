@@ -89,6 +89,6 @@ pub fn read_from_git(held: &HeldInGit<'_>) -> Option<String> {
 /// List each file whose place on disk another one has that could not be read from git either, and each repository git could not list.
 pub fn not_read_from_git(held: &HeldInGit<'_>) -> Vec<String> {
     let files = held.unread().iter().map(|name| format!("{}: another file has its place on this disk, and git gave no single version of it", plain(name.exact(), NAME_LENGTH)));
-    let unlisted = held.unlisted().iter().map(|place| format!("{}: git could not list the files of this repository, and this disk can show one file in the place of another", plain(&exact_name(&place.join(".git")), NAME_LENGTH)));
+    let unlisted = held.unlisted().iter().map(|git_dir| format!("{}: git could not list the files of this repository, and this disk can show one file in the place of another", plain(&exact_name(git_dir), NAME_LENGTH)));
     files.chain(unlisted).collect()
 }

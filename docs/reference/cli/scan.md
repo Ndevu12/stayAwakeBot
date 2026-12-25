@@ -70,7 +70,7 @@ committer `date` and `how` saw knows it.
 | `commit` | The finding is in that commit. |
 | `added` | The commit that added the text the finding matched to its file. A later edit of the same line or file does not move it; if the text was removed and brought back, it is the commit that brought it back. |
 | `line` | The last commit that wrote the finding's line, when saw has no matched text to search for. |
-| `files` | The last commit that changed the finding's file, or any other file it reads (`also_reads`, `related_paths`, `payload_paths`). |
+| `files` | The last commit that changed the finding's file, one of its `related_paths` or `payload_paths`, or the tasks file that runs its script. |
 
 `went_in` is `null` when the history cannot tell, and a note says why: a file that differs from
 the last commit or was never committed, a shallow clone (check out with full history, such as

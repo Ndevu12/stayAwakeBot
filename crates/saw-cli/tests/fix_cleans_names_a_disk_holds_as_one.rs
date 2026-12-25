@@ -91,6 +91,19 @@ fn a_payload_that_took_the_place_of_a_link_is_taken_out_of_the_folder() {
 }
 
 #[test]
+fn a_payload_whose_text_git_rewrote_at_checkout_is_taken_out_of_the_folder() {
+    let rewritten = [("*.json ident\n", format!("// $Id$\n{}\n", payload_task())), ("*.json text eol=crlf\n", format!("// one\r\n{}\n", payload_task()))];
+    for (at, (attributes, stored)) in rewritten.iter().enumerate() {
+        let sandbox = Isolated::new(&format!("fix-one-place-rewritten-{at}")).unwrap();
+        let repo = tracking(&sandbox, &[(".gitattributes", attributes), (TASKS_IN_CAPITALS, "{}\n"), (TASKS, stored)]);
+        assert!(holds_the_task(&repo), "{attributes}");
+        assert_ne!(&fs::read_to_string(repo.join(TASKS)).unwrap(), stored, "git rewrote the text at checkout");
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(!holds_the_task(&repo), "{attributes}: {said}");
+    }
+}
+
+#[test]
 fn your_own_file_whose_name_differs_from_a_lockfile_by_letter_case_is_kept() {
     let sandbox = Isolated::new("fix-one-place-own-file").unwrap();
     let repo = tracking(&sandbox, &[(TASKS, &payload_task()), ("package-lock.json", "{\"lockfileVersion\": 3}\n"), ("Package-lock.json", "yours\n")]);

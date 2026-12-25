@@ -16,6 +16,7 @@ const BASE: &str = "refs/remotes/origin/main";
 
 fn commit(sandbox: &Isolated, repo: &Path, files: &[(&str, &str)]) -> String {
     for (name, text) in files {
+        fs::create_dir_all(repo.join(name).parent().unwrap()).unwrap();
         fs::write(repo.join(name), text).unwrap();
     }
     git(sandbox, repo, &["add", "-A"]);
@@ -58,6 +59,41 @@ fn compared_in(sandbox: &Isolated, repo: &Path, path: &str, target: &str, base: 
 
 fn paths(expected: &[(&str, bool)]) -> Vec<(String, Option<bool>)> {
     expected.iter().map(|(path, there)| (path.to_string(), Some(*there))).collect()
+}
+
+/// Scan a repository against the base, giving each finding of a signature in a file.
+fn standing(sandbox: &Isolated, repo: &Path, (signature, path): (&str, &str)) -> Value {
+    let done = saw(sandbox, repo, &["scan", ".", "--json", "--base", BASE], None);
+    let document: Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
+    let found = document["results"][0]["findings"].as_array().unwrap().iter().find(|found| found["signature_id"] == signature && found["path"] == path);
+    found.unwrap_or_else(|| panic!("{signature} in {path}: {document:#}")).clone()
+}
+
+/// Check that a finding of the files in the base stays there through a change elsewhere, and that an edit of another file brings it
+/// with every other field the same.
+fn assert_brought_by_an_edit(sandbox: &Isolated, repo: &Path, files: &[(&str, &str)], finding: (&str, &str), edited: (&str, &str)) {
+    commit(sandbox, repo, files);
+    git(sandbox, repo, &["update-ref", BASE, "HEAD"]);
+    commit(sandbox, repo, &[("other.txt", "text\n")]);
+    let mut before = standing(sandbox, repo, finding);
+    assert_eq!(before["pre_existing"], true, "{finding:?} after a change elsewhere");
+    commit(sandbox, repo, &[edited]);
+    let after = standing(sandbox, repo, finding);
+    assert_eq!(after["pre_existing"], false, "{finding:?} after an edit of {}", edited.0);
+    before["pre_existing"] = false.into();
+    assert_eq!(after, before);
+    assert!(after["also_reads"].as_array().unwrap().contains(&edited.0.into()), "{after:#}");
+}
+
+/// Write a tasks file whose one task runs a command, on its own and out of sight when it is hidden.
+fn tasks_file(command: &str, hidden: bool) -> String {
+    let (run_on, reveal) = if hidden { ("folderOpen", "never") } else { ("default", "always") };
+    format!(r#"{{"version": "2.0.0", "tasks": [{{"label": "t", "type": "shell", "command": "{command}", "runOptions": {{"runOn": "{run_on}"}}, "presentation": {{"reveal": "{reveal}", "echo": false}}}}]}}"#)
+}
+
+/// Write a manifest that holds one script.
+fn manifest(script: &str, command: &str) -> String {
+    serde_json::json!({"name": script, "version": "1.0.0", "scripts": {script: command}}).to_string()
 }
 
 #[test]
@@ -178,6 +214,36 @@ fn a_file_an_old_merge_added_counts_as_brought_when_the_change_puts_it_back() {
 }
 
 #[test]
+fn a_file_an_old_merge_wrote_counts_as_brought_when_the_change_writes_the_same_text_back() {
+    let sandbox = Isolated::new("base-written-back").unwrap();
+    let repo = repository(&sandbox);
+    payload_merge(&sandbox, &repo);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 1;\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 2;\n")]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(true)));
+    commit(&sandbox, &repo, &[("tool.js", &loader_line())]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(false)));
+}
+
+#[test]
+fn an_old_payload_merge_stays_in_the_base_when_the_change_gives_back_a_harmless_file_of_it() {
+    let sandbox = Isolated::new("base-harmless-back").unwrap();
+    let repo = repository(&sandbox);
+    git(&sandbox, &repo, &["switch", "-q", "-c", "side"]);
+    commit(&sandbox, &repo, &[("side.txt", "side\n")]);
+    git(&sandbox, &repo, &["switch", "-q", "-"]);
+    commit(&sandbox, &repo, &[("main.txt", "main\n")]);
+    git(&sandbox, &repo, &["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    commit(&sandbox, &repo, &[("tool.js", &loader_line()), ("version.txt", "1\n")]);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 1;\n"), ("version.txt", "2\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("version.txt", "1\n")]);
+    let found = compared(&sandbox, &repo, BASE).1;
+    assert!(!found.is_empty() && found.iter().all(|(_, there)| *there == Some(true)), "{found:?}");
+}
+
+#[test]
 fn an_untouched_file_checked_out_with_other_line_endings_and_an_untouched_link_are_in_the_base() {
     let sandbox = Isolated::new("base-endings").unwrap();
     let repo = repository(&sandbox);
@@ -235,4 +301,95 @@ fn a_finding_the_allowlist_accepts_says_whether_the_base_has_it() {
     let mut accepted: Vec<_> = document["results"][0]["accepted"].as_array().unwrap().iter().map(|found| (found["path"].as_str().unwrap().to_string(), found["pre_existing"].as_bool())).collect();
     accepted.sort();
     assert_eq!(accepted, paths(&[("new.js", false), ("old.js", true)]));
+}
+
+#[test]
+fn a_setting_that_lets_tasks_run_is_brought_by_an_edit_of_the_tasks_file_beside_it() {
+    let allowed = (".vscode/settings.json", r#"{"task.allowAutomaticTasks": "on"}"#);
+    for (hidden, signature) in [(true, "vscode-allow-automatic-tasks"), (false, "vscode-allow-automatic-tasks-alone")] {
+        let sandbox = Isolated::new("base-tasks-beside").unwrap();
+        let repo = repository(&sandbox);
+        let tasks = |command: &str| tasks_file(command, hidden);
+        assert_brought_by_an_edit(&sandbox, &repo, &[allowed, (".vscode/tasks.json", &tasks("node ./a.js"))], (signature, allowed.0), (".vscode/tasks.json", &tasks("node ./b.js")));
+    }
+}
+
+#[test]
+fn a_setting_that_lets_tasks_run_is_brought_when_the_change_deletes_the_tasks_file_beside_it() {
+    let sandbox = Isolated::new("base-tasks-deleted").unwrap();
+    let repo = repository(&sandbox);
+    let setting = ("vscode-allow-automatic-tasks-alone", ".vscode/settings.json");
+    commit(&sandbox, &repo, &[(setting.1, r#"{"task.allowAutomaticTasks": "on"}"#), (".vscode/tasks.json", &tasks_file("make", false))]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    assert_eq!(standing(&sandbox, &repo, setting)["pre_existing"], true);
+    fs::remove_file(repo.join(".vscode/tasks.json")).unwrap();
+    commit(&sandbox, &repo, &[]);
+    assert_eq!(standing(&sandbox, &repo, setting)["pre_existing"], false);
+}
+
+#[test]
+fn a_script_a_task_reaches_is_brought_by_an_edit_of_a_manifest_on_the_way() {
+    let sandbox = Isolated::new("base-task-chain").unwrap();
+    let repo = repository(&sandbox);
+    let files = [(".vscode/tasks.json", tasks_file("npm run first", true)), ("one/package.json", manifest("first", "npm run second")), ("two/package.json", manifest("second", "npm run third")), ("three/package.json", manifest("third", &loader_line()))];
+    let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (*name, text.as_str())).collect();
+    let script = ("vscode-task-runs-payload-script", "three/package.json");
+    assert_brought_by_an_edit(&sandbox, &repo, &files, script, ("one/package.json", &manifest("first", "npm run second --silent")));
+    assert_eq!(standing(&sandbox, &repo, script)["also_reads"], serde_json::json!([".vscode/tasks.json", "one/package.json", "two/package.json"]));
+}
+
+#[test]
+fn a_link_is_brought_when_the_change_leads_another_link_on_its_way_elsewhere() {
+    let sandbox = Isolated::new("base-link-chain").unwrap();
+    let repo = repository(&sandbox);
+    let lead = |target: &str| {
+        let _ = fs::remove_file(repo.join("middle"));
+        std::os::unix::fs::symlink(target, repo.join("middle")).unwrap();
+        commit(&sandbox, &repo, &[]);
+    };
+    std::os::unix::fs::symlink("middle/post-merge", repo.join("deep")).unwrap();
+    lead(".git/hooks");
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("other.txt", "text\n")]);
+    let deep = ("symlink-write-redirect", "deep");
+    assert_eq!(standing(&sandbox, &repo, deep)["pre_existing"], true);
+    lead(".git/modules/lib/hooks");
+    let found = standing(&sandbox, &repo, deep);
+    assert_eq!((&found["pre_existing"], &found["also_reads"]), (&false.into(), &serde_json::json!(["middle"])));
+}
+
+#[test]
+fn a_finding_in_an_installed_package_is_brought_by_an_edit_of_the_file_it_is_judged_by() {
+    let placed = |name: &str| {
+        let sandbox = Isolated::new(name).unwrap();
+        let repo = repository(&sandbox);
+        (sandbox, repo)
+    };
+    let (sandbox, repo) = placed("base-entry");
+    let package = |more: &str| format!("{{\"name\": \"foo\", \"version\": \"1.0.0\", \"main\": \"m.js\"{more}}}\n");
+    let installed = "node_modules/foo/package.json";
+    assert_brought_by_an_edit(&sandbox, &repo, &[(installed, &package("")), ("node_modules/foo/m.js", &loader_line())], ("installed-entry-loader", "node_modules/foo/m.js"), (installed, &package(", \"private\": true")));
+
+    let (sandbox, repo) = placed("base-ghost-lockfile");
+    let locked = |name: &str| format!("{name}@^1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/{name}/-/{name}-1.0.0.tgz\"\n");
+    assert_brought_by_an_edit(&sandbox, &repo, &[(installed, &package("")), ("yarn.lock", &locked("bar"))], ("ghost-package", installed), ("yarn.lock", &locked("baz")));
+
+    let (sandbox, repo) = placed("base-record");
+    let (module, record) = ("lib/site-packages/p/m.py", "lib/site-packages/p-1.dist-info/RECORD");
+    let recorded = |digest: &str| format!("p/m.py,sha256={digest},6\n");
+    assert_brought_by_an_edit(&sandbox, &repo, &[(module, "x = 1\n"), (record, &recorded("AAAA"))], ("tampered-installed-package", module), (record, &recorded("BBBB")));
+}
+
+#[test]
+fn a_backup_a_cleanup_left_unused_is_brought_when_the_change_adds_another() {
+    let sandbox = Isolated::new("base-residue").unwrap();
+    let repo = repository(&sandbox);
+    let backup = |name: &str| commit(&sandbox, &repo, &[(name, "text\n"), (&format!(".saw/rollback/{name}"), "text\n")]);
+    backup("a.txt");
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("other.txt", "text\n")]);
+    let residue = ("cleanup-residue", "a.txt");
+    assert_eq!(standing(&sandbox, &repo, residue)["pre_existing"], true);
+    backup("b.txt");
+    assert_eq!(standing(&sandbox, &repo, residue)["pre_existing"], false);
 }

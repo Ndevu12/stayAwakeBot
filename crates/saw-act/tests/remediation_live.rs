@@ -45,7 +45,7 @@ struct NamedScan(Vec<SurrogateText>);
 impl CheckoutScan for NamedScan {
     fn read(&self, _repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
         let findings = if within.is_some() { Vec::new() } else { self.0.iter().map(confirmed).collect() };
-        CheckoutRead { findings, unread: false }
+        CheckoutRead { findings, ..CheckoutRead::default() }
     }
 }
 
