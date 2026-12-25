@@ -10,7 +10,6 @@ mod support;
 use std::cell::RefCell;
 use std::fs;
 use std::io::{Empty, Sink};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -65,8 +64,7 @@ impl Cloned {
         let isolated = Isolated::new(name).unwrap();
         let (served, work) = (isolated.folder("served/acme/app.git").unwrap(), isolated.folder("work").unwrap());
         let ssh = isolated.folder("bin").unwrap().join("stand-in-ssh");
-        fs::write(&ssh, "#!/bin/sh\neval \"exec git ${2#git-}\"\n").unwrap();
-        fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+        saw_platform::sandbox::plant_program(&ssh, "#!/bin/sh\neval \"exec git ${2#git-}\"\n", 0o755).unwrap();
         let cloned = Cloned { clone: work.join("app"), served, isolated };
         let address = format!("url.ssh://stand-in-host{}/.insteadOf", cloned.isolated.root().join("served").display());
         for (key, value) in [("core.sshCommand", ssh.to_str().unwrap()), ("ssh.variant", "simple"), ("user.name", "T"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")] {

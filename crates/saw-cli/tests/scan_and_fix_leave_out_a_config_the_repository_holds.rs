@@ -8,7 +8,6 @@ mod loopback_github;
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -65,8 +64,7 @@ impl TwoRepositories {
     fn on_github(self) -> TwoRepositories {
         let served = self.sandbox.folder("served/acme").unwrap();
         let ssh = self.sandbox.folder("stand-ins").unwrap().join("ssh");
-        fs::write(&ssh, "#!/bin/sh\neval \"exec git ${2#git-}\"\n").unwrap();
-        fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+        saw_platform::sandbox::plant_program(&ssh, "#!/bin/sh\neval \"exec git ${2#git-}\"\n", 0o755).unwrap();
         let set = |key: &str, value: &str| git(&self.sandbox, &self.holding, &["config", "--global", "--add", key, value]);
         set("core.sshCommand", ssh.to_str().unwrap());
         set("ssh.variant", "simple");

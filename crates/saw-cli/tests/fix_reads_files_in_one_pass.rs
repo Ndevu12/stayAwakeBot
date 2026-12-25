@@ -5,7 +5,7 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
@@ -24,8 +24,7 @@ fn infected(home: &Home, count: usize) -> PathBuf {
         fs::write(repo.join(format!("src/{number}.txt")), format!("{}\n", number / 2)).unwrap();
     }
     fs::write(repo.join("empty"), "").unwrap();
-    fs::write(repo.join("run.sh"), "#!/bin/sh\n").unwrap();
-    fs::set_permissions(repo.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(repo.join("run.sh"), "#!/bin/sh\n", 0o755).unwrap();
     symlink("src/0.txt", repo.join("linked")).unwrap();
     for content in [CLEAN_CONFIG, &payload_set_apart()] {
         fs::write(repo.join("postcss.config.mjs"), content).unwrap();

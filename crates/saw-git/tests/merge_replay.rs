@@ -35,8 +35,7 @@ fn failing(isolated: &Isolated, git: &Git, subcommand: &str) -> Git {
     let real = git.program.clone().unwrap();
     let program = isolated.folder(&format!("failing-{subcommand}")).unwrap().join("git");
     let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = {subcommand} ] && exit 1; done\nexec '{}' \"$@\"\n", real.display());
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&program, script, 0o755).unwrap();
     Git { program: Some(program), ..git.clone() }
 }
 
@@ -537,8 +536,7 @@ fn finding_a_collision(isolated: &Isolated, git: &Git, oid: &str) -> Git {
     let program = isolated.folder("collision").unwrap().join("git");
     let refusal = format!("echo 'fatal: SHA-1 appears to be part of a collision attack: {oid}' >&2; exit 128");
     let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = index-pack ] && {{ {refusal}; }}; done\nexec '{}' \"$@\"\n", real.display());
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&program, script, 0o755).unwrap();
     Git { program: Some(program), ..git.clone() }
 }
 
@@ -609,8 +607,7 @@ fn trickling(isolated: &Isolated, git: &Git) -> Git {
     let real = git.program.clone().unwrap();
     let program = isolated.folder("trickling").unwrap().join("git");
     let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = --batch ] && while :; do printf a; sleep 0.2; done; done\nexec '{}' \"$@\"\n", real.display());
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&program, script, 0o755).unwrap();
     Git { program: Some(program), ..git.clone() }
 }
 

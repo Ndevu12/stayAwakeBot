@@ -22,10 +22,8 @@ fn as_git(sandbox: &Isolated, program: &Path, here: &Path, path: OsString, args:
 /// Put a program that leaves a mark under git's name in a folder.
 #[cfg(unix)]
 fn plant_git(folder: &Path, mark: &Path) {
-    use std::os::unix::fs::PermissionsExt;
     let planted = folder.join("git");
-    std::fs::write(&planted, format!("#!/bin/sh\necho planted >> {mark:?}\n")).unwrap();
-    std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&planted, format!("#!/bin/sh\necho planted >> {mark:?}\n"), 0o755).unwrap();
 }
 
 /// Put a program that answers nothing git does under git's name in a folder.

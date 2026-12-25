@@ -10,7 +10,6 @@ mod loopback_github;
 
 use std::cell::RefCell;
 use std::ffi::OsString;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -46,8 +45,7 @@ impl Served {
         let isolated = Isolated::new(name).unwrap();
         let served = isolated.folder("served").unwrap();
         let ssh = isolated.folder("bin").unwrap().join("stand-in-ssh");
-        std::fs::write(&ssh, STAND_IN_SSH).unwrap();
-        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        saw_platform::sandbox::plant_program(&ssh, STAND_IN_SSH, 0o755).unwrap();
         let settings = isolated.folder("config").unwrap().join("gitconfig");
         let rewrites: String = ["https://github.com/", "https://x-access-token@github.com/", "git@github.com:"].iter().map(|address| format!("\tinsteadOf = {address}\n")).collect();
         std::fs::write(&settings, format!("[url \"ssh://stand-in-host{}/\"]\n{rewrites}[ssh]\n\tvariant = simple\n", served.display())).unwrap();

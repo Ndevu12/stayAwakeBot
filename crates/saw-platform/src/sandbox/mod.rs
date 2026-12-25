@@ -2,9 +2,12 @@
 //! writes there.
 
 pub mod paths;
+mod planted_program;
 pub mod scratch;
 pub mod stores;
 pub mod write;
+
+pub use planted_program::plant_program;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -123,6 +126,13 @@ impl Isolated {
     pub fn file(&self, relative: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let path = self.path(relative)?;
         fs::write(&path, bytes)?;
+        Ok(path)
+    }
+
+    /// Write a program under the root with a mode, to be started at once.
+    pub fn program(&self, relative: &str, bytes: &[u8], mode: u32) -> io::Result<PathBuf> {
+        let path = self.path(relative)?;
+        plant_program(&path, bytes, mode)?;
         Ok(path)
     }
 

@@ -2,7 +2,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::remote::{GithubCloner, GithubToken, OriginFetch, fetch_origin_branch};
@@ -39,8 +38,7 @@ fn the_origins_default_branch_is_fetched_over_ssh_into_its_remote_tracking_ref_w
     let (remote, remote_head) = repo_with_commit(&isolated, &git, "remote", "theirs");
     let (repo, _) = repo_with_commit(&isolated, &git, "operator", "ours");
     let ssh = isolated.folder("bin").unwrap().join("local-ssh");
-    fs::write(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n").unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n", 0o755).unwrap();
     make(&git, &repo, &["remote", "add", "origin", &format!("ssh://example.invalid{}", remote.display())]);
     make(&git, &repo, &["config", "--global", "core.sshCommand", &ssh.display().to_string()]);
     assert_eq!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main", None), OriginFetch::Fetched);
@@ -73,8 +71,7 @@ fn a_shallow_clone_of_a_github_repository_fetches_its_branches_over_the_way_that
     }
     make(&git, &remote, &["branch", "release/2"]);
     let ssh = isolated.folder("bin").unwrap().join("ssh-stand-in");
-    fs::write(&ssh, format!("#!/bin/sh\ncase \"$*\" in *over-https*) exit 1;; esac\nfor last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}/${{2#/}}\"\n", isolated.root().join("served").display())).unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&ssh, format!("#!/bin/sh\ncase \"$*\" in *over-https*) exit 1;; esac\nfor last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}/${{2#/}}\"\n", isolated.root().join("served").display()), 0o755).unwrap();
     git.inherited.insert("GIT_SSH_COMMAND".into(), ssh.into_os_string());
     make(&git, &remote, &["config", "--global", "url.ssh://over-https/.insteadOf", "https://github.com/"]);
     let clone = isolated.root().join("clone");
@@ -94,8 +91,7 @@ fn a_shallow_clone_of_a_github_repository_fetches_its_branches_over_the_way_that
 /// An SSH program that serves the repository at `remote`, whatever address but `refused` is asked for.
 fn serving_ssh(isolated: &Isolated, remote: &Path) -> PathBuf {
     let ssh = isolated.folder("bin").unwrap().join("serving-ssh");
-    fs::write(&ssh, format!("#!/bin/sh\ncase \"$*\" in *refused*) exit 1;; esac\nfor last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}\"\n", remote.display())).unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&ssh, format!("#!/bin/sh\ncase \"$*\" in *refused*) exit 1;; esac\nfor last; do :; done\neval \"set -- $last\"\nexec git \"${{1#git-}}\" \"{}\"\n", remote.display()), 0o755).unwrap();
     ssh
 }
 
@@ -106,8 +102,7 @@ fn an_origin_only_the_operators_own_ssh_reaches_is_fetched_with_it() {
     let (remote, head) = repo_with_commit(&isolated, &git, "served", "theirs");
     let (clone, _) = repo_with_commit(&isolated, &git, "clone", "ours");
     let refusing = isolated.folder("refusing").unwrap();
-    fs::write(refusing.join("ssh"), "#!/bin/sh\nexit 1\n").unwrap();
-    fs::set_permissions(refusing.join("ssh"), fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(refusing.join("ssh"), "#!/bin/sh\nexit 1\n", 0o755).unwrap();
     let path = std::env::join_paths(std::iter::once(refusing).chain(std::env::split_paths(&git.inherited[std::ffi::OsStr::new("PATH")]))).unwrap();
     git.inherited.insert("PATH".into(), path);
     make(&git, &clone, &["remote", "add", "origin", "git@github.com:acme/app.git"]);

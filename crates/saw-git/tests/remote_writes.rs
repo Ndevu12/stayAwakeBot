@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::remote::{GithubCloner, Transport, branch_patch, fetch_refs, force_update_head, origin_pushes_over_ssh, publish_head, remote_head, remote_tags_at};
@@ -19,8 +18,7 @@ fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
     let stand_in = isolated.folder("bin").unwrap().join("ssh-stand-in");
     let remotes = isolated.folder("remotes").unwrap();
-    fs::write(&stand_in, format!("#!/bin/sh\nfor last; do :; done\ncd '{}' || exit 1\nexec sh -c \"$last\"\n", remotes.display())).unwrap();
-    fs::set_permissions(&stand_in, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&stand_in, format!("#!/bin/sh\nfor last; do :; done\ncd '{}' || exit 1\nexec sh -c \"$last\"\n", remotes.display()), 0o755).unwrap();
     let mut env: BTreeMap<OsString, OsString> = isolated.sandbox().env().os_variables().clone();
     env.insert("GIT_SSH_COMMAND".into(), stand_in.into_os_string());
     Git::new(folders, env)

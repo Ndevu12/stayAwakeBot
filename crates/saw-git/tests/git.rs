@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -48,8 +47,7 @@ impl GitFixture {
     fn marker_program(&self, name: &str) -> (PathBuf, PathBuf) {
         let marker = self.root.join(format!("{name}-ran"));
         let program = self.root.join(name);
-        fs::write(&program, format!("#!/bin/sh\ntouch {}\n", marker.display())).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        saw_platform::sandbox::plant_program(&program, format!("#!/bin/sh\ntouch {}\n", marker.display()), 0o755).unwrap();
         (program, marker)
     }
 }

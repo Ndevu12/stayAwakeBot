@@ -75,8 +75,7 @@ fn only_the_payload_value_of_a_setting_is_taken_out() {
 fn a_hooks_folder_file_is_left_and_named() {
     let sandbox = Isolated::new("git-settings-hook-file").unwrap();
     let root = checkout(&sandbox, "");
-    let hook = sandbox.file("project/.git/hooks/pre-commit", format!("#!/usr/bin/env node\n{PAYLOAD}\n").as_bytes()).unwrap();
-    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let hook = sandbox.program("project/.git/hooks/pre-commit", format!("#!/usr/bin/env node\n{PAYLOAD}\n").as_bytes(), 0o755).unwrap();
     let removal = take_out(&sandbox, &root, &[finding(".git/hooks/pre-commit", "pre-commit")]);
     assert_eq!(removal.left_paths, vec![".git/hooks/pre-commit".to_string()], "{removal:?}");
     assert!(hook.exists());

@@ -3,7 +3,6 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
@@ -43,8 +42,7 @@ pub fn linked_asking_a_saw_program_as(sandbox: &Isolated, tool: &str) -> PathBuf
 
 /// Write a script a shell runs.
 pub fn script(path: &Path, body: &str) {
-    fs::write(path, body).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(path, body, 0o755).unwrap();
 }
 
 /// Take what a script wrote to its log since the last call, none when it did not run.

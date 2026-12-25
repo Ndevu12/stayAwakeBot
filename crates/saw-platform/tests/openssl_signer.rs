@@ -27,9 +27,7 @@ fn system_signer() -> Option<OpensslSigner> {
 
 #[cfg(unix)]
 fn stand_in(sandbox: &Isolated, name: &str, script: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let path = sandbox.file(name, format!("#!/bin/sh\n{script}").as_bytes()).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = sandbox.program(name, format!("#!/bin/sh\n{script}").as_bytes(), 0o755).unwrap();
     path
 }
 

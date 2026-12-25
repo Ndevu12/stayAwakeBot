@@ -6,7 +6,6 @@
 mod fixtures;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -167,8 +166,7 @@ fn a_pull_request_is_planned_on_the_origins_branch_and_no_local_name_that_looks_
         git(at, args);
     }
     let ssh = isolated.folder("bin").unwrap().join("local-ssh");
-    fs::write(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n").unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n", 0o755).unwrap();
     git(&repo, &["config", "--global", "core.sshCommand", &ssh.display().to_string()]);
     git(&repo, &["remote", "add", "origin", &format!("ssh://example.invalid{}", served.display())]);
     let named = repo.display().to_string();
