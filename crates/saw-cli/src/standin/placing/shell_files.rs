@@ -224,7 +224,7 @@ fn write_from(file: &mut fs::File, same: usize, content: &[u8]) -> std::io::Resu
     file.set_len(content.len() as u64)
 }
 
-/// Write a full path as the shell that reads the startup files does: Git Bash takes `C:\folder` as `/c/folder`.
+/// Write a full path in the form the shell of the startup files reads, `/c/folder` in Git Bash.
 fn as_a_shell_names_it(path: &Path) -> String {
     let path = path.to_string_lossy();
     if !cfg!(windows) {
