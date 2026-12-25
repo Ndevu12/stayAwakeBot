@@ -19,6 +19,10 @@ reader, not the mechanism or the weakness it closed.
   the reason.
 
 ### Fixed
+- `saw scan --history` and the check before a push confirm a payload made of two files, an editor
+  setting and the hidden task beside it, also when a merge brings the two together. The check
+  before a push confirms it when the remote already has one of them, and when one of them is clean
+  again before you push.
 - In a terminal `saw govern install` covers, a gh command that brings in files, such as
   `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
 - When the check of a push runs out of time, the next push finishes it. saw kept nothing of what was left, so a later push

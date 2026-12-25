@@ -158,6 +158,10 @@ impl Matcher for StructuralMatcher {
         (is_below_folder_named(path.shown(), ".vscode") && file_is_named(path.shown(), "settings.json")).then(|| path.beside(TASKS_FILE))
     }
 
+    fn is_read_for(&self, path: &FilePath) -> bool {
+        is_below_folder_named(path.shown(), ".vscode") && file_is_named(path.shown(), TASKS_FILE)
+    }
+
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let by_kind = ByKind { signatures };
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
