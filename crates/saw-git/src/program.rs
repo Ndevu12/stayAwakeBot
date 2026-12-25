@@ -9,6 +9,8 @@ use saw_platform::os_text::{os_string_of_text, os_text};
 use saw_platform::search_paths::{os_variable, HOST_DEFAULT_PATH, HOST_PATH_SEPARATOR, PATH};
 use saw_platform::system_programs::is_runnable;
 
+use crate::handed_over::runs_below;
+
 pub const STANDIN_MARK: &[u8] = b"saw-govern-standin";
 const STANDIN_PROGRAMS: &[&str] = &["saw-git-standin", "saw-git-standin.exe"];
 const HEAD_BYTES: u64 = 512;
@@ -31,7 +33,8 @@ fn holds(bytes: &[u8], mark: &[u8]) -> bool {
     false
 }
 
-fn entries(value: &OsStr, separator: char) -> Vec<OsString> {
+/// Split a list such as PATH into its entries.
+pub(crate) fn entries(value: &OsStr, separator: char) -> Vec<OsString> {
     let text = os_text(value);
     text.view().split_where(|point| point == u32::from(separator)).into_iter().filter_map(|entry| os_string_of_text(&entry.to_text())).collect()
 }
@@ -65,12 +68,26 @@ pub fn is_standin(program: &Path) -> bool {
     if !std::fs::metadata(&target).is_ok_and(|found| found.is_file()) {
         return true;
     }
-    let mut head = Vec::new();
-    match std::fs::File::open(&target).and_then(|file| file.take(HEAD_BYTES).read_to_end(&mut head)) {
-        Ok(_) if PROGRAM_STARTS.iter().any(|start| head.starts_with(start)) => std::fs::read(&target).map_or(true, |program| holds(&program, REAL_GIT_SETTING.as_bytes())),
-        Ok(_) => holds(&head, STANDIN_MARK),
+    match head(&target) {
+        Ok(head) if is_a_built_program(&head) => std::fs::read(&target).map_or(true, |program| holds(&program, REAL_GIT_SETTING.as_bytes())),
+        Ok(head) => holds(&head, STANDIN_MARK),
         Err(_) => true,
     }
+}
+
+fn head(program: &Path) -> std::io::Result<Vec<u8>> {
+    let mut head = Vec::new();
+    std::fs::File::open(program)?.take(HEAD_BYTES).read_to_end(&mut head)?;
+    Ok(head)
+}
+
+fn is_a_built_program(head: &[u8]) -> bool {
+    PROGRAM_STARTS.iter().any(|start| head.starts_with(start))
+}
+
+/// Tell whether a file is a script another program reads.
+pub(crate) fn is_a_script(program: &Path) -> bool {
+    head(program).is_ok_and(|head| !is_a_built_program(&head))
 }
 
 /// Find the git saw runs. Takes the inherited environment. Returns the first git on its PATH that
@@ -80,7 +97,7 @@ pub fn real_git(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
 }
 
 /// Find a program saw runs by name, such as `git` or `gh`: the first on the inherited PATH that is
-/// not a git stand-in, or none.
+/// neither a git stand-in nor a script this process runs below, or none.
 pub fn real_program(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let names = names(program, inherited);
     entries(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), HOST_PATH_SEPARATOR)
@@ -88,6 +105,9 @@ pub fn real_program(program: &str, inherited: &BTreeMap<OsString, OsString>) -> 
         .filter(|folder| !folder.is_empty() && Path::new(folder).is_absolute())
         .flat_map(|folder| names.iter().map(move |name| Path::new(&folder).join(name)))
         .find(|candidate| {
-            std::fs::metadata(candidate).is_ok_and(|found| found.is_file()) && is_runnable(candidate) && !is_standin(candidate)
+            std::fs::metadata(candidate).is_ok_and(|found| found.is_file())
+                && is_runnable(candidate)
+                && !is_standin(candidate)
+                && !runs_below(candidate, inherited)
         })
 }

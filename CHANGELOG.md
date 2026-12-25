@@ -23,6 +23,8 @@ reader, not the mechanism or the weakness it closed.
   `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
+  reaches the real one. It ran again and again.
 
 ### Fixed
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file

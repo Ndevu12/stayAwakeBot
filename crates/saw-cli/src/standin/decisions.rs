@@ -13,6 +13,7 @@ use saw_present::standin_messages::{left_unchanged_until_answered, left_unchange
 use super::editor_questions::{Asked, Question, RUN_AS_TYPED};
 use super::local_destinations::run_as_typed_with;
 use super::questions_folder::QuestionsFolder;
+use super::running::variables_for;
 use super::saw::Saw;
 
 const NOT_RUN: i32 = 127;
@@ -90,9 +91,8 @@ fn decide(tool: &str, args: &[String], reason: &str, checked: bool) -> Decision 
 fn run_then_scan(tool: &str, real: &Path, saw: &dyn Saw, args: &[String], folder: &Path) -> i32 {
     let run_with = if tool == GIT { run_as_typed_with(real, args, saw) } else { RunWith::default() };
     let given: Vec<OsString> = run_with.arguments.iter().chain(args).map(OsString::from).collect();
-    let set: Vec<(String, OsString)> = run_with.environment.iter().map(|(name, value)| (name.clone(), OsString::from(value))).collect();
     let here = env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
-    let code = waited_in(real, &given, &here, &[], &set).ok().flatten().unwrap_or(NOT_RUN);
+    let code = waited_in(real, &given, &here, &[], &variables_for(real, &run_with.environment)).ok().flatten().unwrap_or(NOT_RUN);
     saw.scan(folder);
     code
 }

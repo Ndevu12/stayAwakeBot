@@ -17,6 +17,7 @@ pub mod git_dir_pointers;
 pub mod global_settings;
 pub mod global_settings_writes;
 pub mod governed;
+pub mod handed_over;
 pub mod history;
 pub mod history_tips;
 pub mod holds_a_file;
@@ -65,6 +66,7 @@ use std::time::Duration;
 pub use calls::Call;
 use calls::{Arguments, Settings};
 pub use contexts::Context;
+use handed_over::{HANDED_OVER_TO, handing_over_to};
 pub use notice::Notice;
 pub use program::{REAL_GIT_SETTING, is_standin, real_git, real_program};
 pub use stall_record::stalls_recorded;
@@ -310,6 +312,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     if let Some(object_folders) = request.object_folders {
         object_folders.add_to(&mut env);
+    }
+    if let Some(scripts) = handing_over_to(git, &env) {
+        env.insert(HANDED_OVER_TO.into(), scripts);
     }
     Ok(Invocation {
         program: git.to_path_buf(),

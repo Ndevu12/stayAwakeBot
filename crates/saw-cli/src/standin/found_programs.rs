@@ -5,6 +5,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use saw_git::handed_over::runs_below;
 use saw_git::{REAL_GIT_SETTING, is_standin, real_program};
 use saw_platform::env::Environment;
 use saw_platform::files::{identity, FileId, Follow};
@@ -19,13 +20,14 @@ pub fn real_saw() -> Option<PathBuf> {
     placed_program("SAW_BIN", "saw").or_else(|| which("saw", None))
 }
 
-/// Find the real git or gh: the placer's full path to it, else the first on PATH that is no git
-/// stand-in under any name.
+/// Find the real git or gh: the placer's full path to it, else the first on PATH that is neither a
+/// git stand-in under any name nor a script this process runs below.
 pub fn real_tool(tool: &str) -> Option<PathBuf> {
     let setting = if tool == "git" { REAL_GIT_SETTING } else { "SAW_REAL_GH" };
+    let environment = Environment::from_process();
     placed_program(setting, tool)
-        .filter(|placed| !naming_a_standin(setting, tool, placed))
-        .or_else(|| real_program(tool, Environment::from_process().os_variables()))
+        .filter(|placed| !naming_a_standin(setting, tool, placed) && !runs_below(placed, environment.os_variables()))
+        .or_else(|| real_program(tool, environment.os_variables()))
 }
 
 /// Tell whether a placed program is a git stand-in, named once on stderr when it is.
