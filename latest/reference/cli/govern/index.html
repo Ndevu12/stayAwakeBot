@@ -2522,8 +2522,8 @@ acts on, whether it may bring files in (<code>brings_files</code>), and whether 
 (<code>checked</code>), exactly as saw's git stand-in decides in a terminal <code>saw govern</code> covers. A command the
 stand-in runs as typed answers <code>checked: false</code>; every other one, such as <code>git reset --hard</code> to a
 fetched commit or an alias, answers <code>checked: true</code>. One the stand-in leaves undone without a
-terminal, such as <code>git worktree add</code> or <code>git bundle create</code>, also carries the <code>reason</code>. An unreadable
-line, such as one with an unfamiliar option or an alias that runs a shell command, answers
+terminal, such as <code>git worktree add</code> or a <code>git bundle create</code> to a file, also carries the <code>reason</code>.
+An unreadable line, such as one with an unfamiliar option or an alias that runs a shell command, answers
 <code>readable: false</code> with the <code>reason</code>, and is checked. An editor uses it instead of reading git's options itself.</p>
 <p>A command runs as typed only when its options name no program to run, no file to write and no
 fetch. Programs and files named in your own environment, such as <code>GIT_EXTERNAL_DIFF</code>,
