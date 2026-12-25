@@ -7,6 +7,7 @@ pub mod config_secret;
 pub mod content;
 pub mod dependency_audit;
 pub mod destructive;
+pub mod remote_loader;
 pub mod editor_task;
 pub mod file_path;
 pub mod filename;
@@ -42,7 +43,7 @@ use crate::signatures::Signature;
 pub use file_path::FilePath;
 
 /// The name of every matcher a signature may name, in the order main registers them.
-pub const MATCHER_NAMES: [&str; 15] = [
+pub const MATCHER_NAMES: [&str; 16] = [
     "content",
     "filename",
     "structural-json",
@@ -50,6 +51,7 @@ pub const MATCHER_NAMES: [&str; 15] = [
     "git-history",
     "obfuscation",
     "destructive",
+    "remote-loader",
     "npm-manifest",
     "workflow-yaml",
     "dependency-audit",

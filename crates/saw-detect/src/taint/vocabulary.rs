@@ -15,6 +15,16 @@ pub const CHARCODE_DECODES: [&str; 2] = ["fromCharCode", "fromCodePoint"];
 pub const CODE_EVAL_SINKS: [&str; 6] = ["eval", "Function", "runInContext", "runInNewContext", "runInThisContext", "_compile"];
 /// The calls that load their first argument as a module.
 pub const MODULE_SINKS: [&str; 2] = ["import", "Worker"];
+/// The calls that fetch what an address holds.
+pub const NETWORK_CALLS: [&str; 19] = [
+    "fetch", "axios", "axios.get", "axios.post", "axios.request", "got", "got.get", "needle", "needle.get", "superagent.get",
+    "http.get", "https.get", "http.request", "https.request", "undici.request", "undici.fetch", "ky", "ky.get", "request",
+];
+/// The modules whose default export fetches what an address holds.
+pub const NETWORK_MODULES: [&str; 12] =
+    ["node-fetch", "cross-fetch", "isomorphic-fetch", "axios", "got", "needle", "superagent", "undici", "ky", "request", "http", "https"];
+/// The calls that run code a value holds, past those that take it first.
+pub const VM_RUNS: [&str; 4] = ["runInThisContext", "runInNewContext", "runInContext", "compileFunction"];
 /// The child-process calls that run a command.
 pub const CP_RUNNERS: [&str; 7] = ["exec", "execSync", "execFile", "execFileSync", "spawn", "spawnSync", "fork"];
 /// The modules that hold the child-process calls.

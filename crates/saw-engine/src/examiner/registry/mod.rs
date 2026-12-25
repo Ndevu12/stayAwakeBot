@@ -13,6 +13,7 @@ use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::ContentMatcher;
 use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, NoExternalAuditors};
 use saw_detect::matchers::destructive::DestructiveMatcher;
+use saw_detect::matchers::remote_loader::RemoteLoaderMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::git_history::GitHistoryMatcher;
@@ -25,7 +26,7 @@ use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::workflow::WorkflowMatcher;
 use saw_detect::obfuscation::{analyze_delta, analyze_file};
 use saw_detect::signatures::Signature;
-use saw_detect::taint::detect_destructive;
+use saw_detect::taint::{detect_destructive, detect_remote_loader};
 use saw_git::merge::Limits;
 use saw_platform::env::Environment;
 
@@ -69,6 +70,7 @@ pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn
         Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every(), Limits::default())),
         Box::new(ObfuscationMatcher::new(Box::new(analyze_file), corroborators(), every())),
         Box::new(DestructiveMatcher::new(Box::new(detect_destructive), inputs.environment.is_ephemeral_runner())),
+        Box::new(RemoteLoaderMatcher::new(Box::new(detect_remote_loader))),
         Box::new(NpmManifestMatcher),
         Box::new(WorkflowMatcher),
         Box::new(DependencyAuditMatcher::new(database.stores()).with_external_auditors(external)),
