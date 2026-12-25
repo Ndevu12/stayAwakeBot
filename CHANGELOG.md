@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
@@ -34,9 +36,6 @@ reader, not the mechanism or the weakness it closed.
   `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
 - When the check of a push runs out of time, the next push finishes it. saw kept nothing of what was left, so a later push
   could be called clean while earlier commits had never been judged.
-- When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
-  after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
-  reported, and `saw fix` repairs the file where it is and keeps the link.
 - A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
   keeps the upstream it was given when that upstream is a remote the folder already has.
 - `saw fix amend` keeps your own `.vscode/settings.json` when a merge first brought it and malware
