@@ -63,12 +63,10 @@ fn a_variable_that_is_not_utf8_reaches_the_program_unchanged() {
 
 #[test]
 fn a_program_named_through_the_working_folder_is_never_started() {
-    use std::os::unix::fs::PermissionsExt;
     let sandbox = saw_platform::sandbox::Isolated::new("working-folder-program").unwrap();
     let repository = sandbox.folder("repository").unwrap();
     let planted = repository.join("planted");
-    std::fs::write(&planted, "#!/bin/sh\ntouch ran\n").unwrap();
-    std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&planted, "#!/bin/sh\ntouch ran\n", 0o755).unwrap();
     let invocation = Invocation { program: "./planted".into(), cwd: Some(repository.clone()), timeout: Duration::from_secs(5), ..Invocation::default() };
     assert!(matches!(run(&invocation), Err(RunError::NotStarted(error)) if error.kind() == std::io::ErrorKind::NotFound));
     assert!(!repository.join("ran").exists());

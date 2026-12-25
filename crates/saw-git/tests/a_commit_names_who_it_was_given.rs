@@ -72,14 +72,12 @@ fn uncommitted_work_is_saved_under_the_name_it_was_given() {
 #[cfg(unix)]
 #[test]
 fn a_test_signature_is_made_whoever_the_environment_names() {
-    use std::os::unix::fs::PermissionsExt;
 
     use saw_git::write::signing_decision::probe::first_probe_failure;
 
     for (count, person) in PEOPLE.into_iter().enumerate() {
         let place = Place::new(&format!("commit-names-signed-{count}"), person);
-        let signer = place.isolated.file("signer", b"#!/bin/sh\ncat >/dev/null\nprintf '\\n[GNUPG:] SIG_CREATED D 22 8 00 1700000000 X\\n' >&2\nprintf '%s\\n' '-----BEGIN PGP SIGNATURE-----' '' 'aW5lcnQ=' '-----END PGP SIGNATURE-----'\n").unwrap();
-        std::fs::set_permissions(&signer, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let signer = place.isolated.program("signer", b"#!/bin/sh\ncat >/dev/null\nprintf '\\n[GNUPG:] SIG_CREATED D 22 8 00 1700000000 X\\n' >&2\nprintf '%s\\n' '-----BEGIN PGP SIGNATURE-----' '' 'aW5lcnQ=' '-----END PGP SIGNATURE-----'\n", 0o755).unwrap();
         let settings = [("gpg.program".to_string(), signer.display().to_string())].into();
         assert_eq!(first_probe_failure(&place.git, place.isolated.sandbox().scratch(), &settings), None, "{person:?}");
     }

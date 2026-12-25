@@ -6,7 +6,6 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
@@ -44,8 +43,7 @@ impl Home {
         let folder = self.sandbox.folder("run-hooks").unwrap();
         for event in ["post-checkout", "post-merge"] {
             let script = folder.join(event);
-            fs::write(&script, format!("#!/bin/sh\n{variables} exec '{}' hook run {options} {event} \"$@\"\n", env!("CARGO_BIN_EXE_saw"))).unwrap();
-            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+            saw_platform::sandbox::plant_program(&script, format!("#!/bin/sh\n{variables} exec '{}' hook run {options} {event} \"$@\"\n", env!("CARGO_BIN_EXE_saw")), 0o755).unwrap();
         }
         for (key, value) in [("core.hooksPath", folder.to_str().unwrap()), ("user.name", "t"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")] {
             git(&self.sandbox, &self.origin, &["config", "--global", key, value]);

@@ -2,8 +2,6 @@
 //! stand-in `ssh` that runs the far side on this machine.
 #![cfg(unix)]
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::branch_deletion::BranchTip;
@@ -37,8 +35,7 @@ fn repo_with_branches(isolated: &Isolated, git: &Git, name: &str, branches: &[&s
 /// An operator checkout whose origin is reached over SSH by a stand-in that runs the far side here.
 fn checkout_with_ssh_origin(isolated: &Isolated, git: &Git, origin: &Path) -> PathBuf {
     let ssh = isolated.folder("bin").unwrap().join("local-ssh");
-    fs::write(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n").unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n", 0o755).unwrap();
     let repo = repo_with_branches(isolated, git, "operator", &[]);
     make(git, &repo, &["remote", "add", "origin", &format!("ssh://example.invalid{}", origin.display())]);
     make(git, &repo, &["config", "--global", "core.sshCommand", &ssh.display().to_string()]);

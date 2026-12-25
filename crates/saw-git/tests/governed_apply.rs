@@ -108,8 +108,7 @@ fn an_index_lock_someone_holds_stops_the_write_with_nothing_changed() {
 fn a_filter_git_checks_again(isolated: &Isolated, git: &Git, repo: &Path, key: &str) -> PathBuf {
     let marker = isolated.folder("ran").unwrap().join("filter");
     let program = isolated.folder("programs").unwrap().join("filter.sh");
-    fs::write(&program, format!("#!/bin/sh\necho ran >> '{}'\ncat\n", marker.display())).unwrap();
-    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    saw_platform::sandbox::plant_program(&program, format!("#!/bin/sh\necho ran >> '{}'\ncat\n", marker.display()), 0o755).unwrap();
     make(git, repo, &["config", &format!("filter.kept-out.{key}"), &program.display().to_string()]);
     fs::write(repo.join(".gitattributes"), "a.txt filter=kept-out\n").unwrap();
     let a_time = fs::metadata(repo.join("a.txt")).unwrap().modified().unwrap();
