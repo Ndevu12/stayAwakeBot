@@ -242,6 +242,14 @@ signatures:
     shown_as: "code that overwrites and deletes the files in your home folder; if it has run, they cannot be recovered"
     remediation: manual
     confidence: confirmed
+  - id: remote-loader-env-address
+    category: code-loader
+    severity: critical
+    matcher: remote-loader
+    description: "Code decodes an address from an environment value, fetches it and runs what the fetch returns"
+    shown_as: "code that fetches an address hidden in your settings and runs what it returns"
+    remediation: recover
+    confidence: confirmed
 
   # ── VS Code auto-run harness (structured JSON) ───────────────────────────────
   - id: vscode-task-folderopen-exec
