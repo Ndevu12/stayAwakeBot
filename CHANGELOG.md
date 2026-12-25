@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   the reason.
 
 ### Fixed
+- A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
+  keeps the upstream it was given when that upstream is a remote the folder already has.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
 - `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
