@@ -52,6 +52,8 @@ pub struct AuditRun<'a> {
     pub clock: &'a dyn Fn() -> f64,
     /// The command saw runs as.
     pub own_program: Vec<String>,
+    /// Hears the run's verdict and how many hosts it judged, once every check answered.
+    pub verdict_heard: &'a dyn Fn(&str, usize),
 }
 
 /// Run a `saw audit` command line, giving the exit status.
@@ -131,6 +133,13 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
     for reason in session.release() {
         writeln!(stream.writer(), "saw: left behind {}", plain(&SurrogateText::from(reason.as_str()), PLAIN_LIMIT))?;
     }
+    let verdict = match audit_ending(&outcomes, true) {
+        AuditEnding::RotationUnsafe => "rotation unsafe",
+        AuditEnding::Incomplete => "incomplete",
+        AuditEnding::IssuesFound => "issues found",
+        AuditEnding::Passed => "passed",
+    };
+    (needs.verdict_heard)(verdict, 1);
     Ok(match audit_ending(&outcomes, parsed.flag("fail")) {
         AuditEnding::RotationUnsafe => ROTATION_UNSAFE,
         AuditEnding::Incomplete => INCOMPLETE,

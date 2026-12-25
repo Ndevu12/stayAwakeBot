@@ -44,7 +44,7 @@ pub fn govern_on_streams(words: &[OsString]) -> ExitCode {
 /// Run a `saw scan` line on this process's streams. Gives its exit status.
 pub fn scan_on_streams(words: &[OsString]) -> u8 {
     match read_line(words) {
-        Some(parsed) => scan::scanned_into(&parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()),
+        Some(parsed) => scan::scanned_into(&parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal(), &|_, _| {}),
         None => REFUSED,
     }
 }
