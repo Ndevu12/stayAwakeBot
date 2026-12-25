@@ -129,13 +129,18 @@ fn names_versions_and_text_are_read_as_main_reads_them() {
     assert_eq!(canonical("Alpine:v3.16"), SurrogateText::Text("alpine".to_string()));
     let surrogate = SurrogateText::CodePoints(vec![0x50, 0xD800, 0x3A, 0x41]);
     assert_eq!(canonical_ecosystem(&surrogate), SurrogateText::CodePoints(vec![0x70, 0xD800]));
-    let broken = Folder([("x".to_string(), b"a\xffb".to_vec())].into_iter().collect());
+    let broken = Folder([("x".to_string(), b"a\xffb".to_vec())].into_iter().collect(), Vec::new());
     assert_eq!(read_whole(&broken, &FilePath::of_text("x")), "a\u{fffd}b");
 }
 
 /// Name the manifests of a folder that give no exact version, one that was not read with a `?` after it.
 fn unaudited(files: &[(&str, &str)]) -> Vec<String> {
-    let folder = folder(files);
+    unaudited_beside(files, &[])
+}
+
+/// Name them where the project holds these lockfiles beside the files.
+fn unaudited_beside(files: &[(&str, &str)], lockfiles: &[&str]) -> Vec<String> {
+    let folder = Folder(folder(files).0, lockfiles.iter().map(|path| FilePath::of_text(*path)).collect());
     let named = |resolver: &&dyn Resolver| unaudited_manifests(&folder, &folder.files(), *resolver, &resolver.resolve(&folder).unwrap()).unwrap();
     RESOLVERS.iter().flat_map(named).map(|manifest| if manifest.was_read { manifest.path } else { format!("{}?", manifest.path) }).collect()
 }
@@ -157,6 +162,36 @@ fn a_lockfile_above_covers_a_manifest_when_it_lists_what_the_manifest_asks_for()
     assert!(unaudited(&listed).is_empty());
     assert_eq!(unaudited(&[listed.as_slice(), &[("site/package.json", other)]].concat()), ["site/package.json"]);
     assert!(unaudited(&[("package-lock.json", "{"), ("packages/app/package.json", RANGE)]).is_empty(), "the lockfile that does not parse has a note of its own");
+}
+
+#[test]
+fn a_lockfile_the_project_holds_beside_the_files_covers_its_kind_of_manifest_there_and_below() {
+    let kinds: [(&str, &str, &[&str]); 8] = [
+        ("package.json", RANGE, &["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"]),
+        ("pyproject.toml", "[project]\nname = 'x'\ndependencies = ['django>=2.0']\n", &["poetry.lock", "uv.lock", "Pipfile.lock"]),
+        ("Cargo.toml", "", &["Cargo.lock"]),
+        ("Gemfile", "", &["Gemfile.lock"]),
+        ("composer.json", "", &["composer.lock"]),
+        ("App.csproj", "", &["packages.lock.json"]),
+        ("build.gradle", "", &["gradle.lockfile", "buildscript-gradle.lockfile"]),
+        ("pubspec.yaml", "", &["pubspec.lock"]),
+    ];
+    for (manifest, text, own) in kinds {
+        let below = format!("app/{manifest}");
+        for lockfile in own {
+            assert!(unaudited_beside(&[(manifest, text)], &[lockfile]).is_empty(), "{manifest} {lockfile}");
+            assert!(unaudited_beside(&[(&below, text)], &[lockfile]).is_empty(), "{below} {lockfile}");
+            assert_eq!(unaudited_beside(&[(&below, text)], &[&format!("web/{lockfile}")]).len(), 1, "{below} web/{lockfile}");
+        }
+        let of_other_kinds: Vec<&str> = kinds.iter().filter(|(other, ..)| *other != manifest).flat_map(|(_, _, lockfiles)| lockfiles.iter().copied()).collect();
+        assert_eq!(unaudited_beside(&[(manifest, text)], &of_other_kinds).len(), 1, "{manifest}");
+    }
+}
+
+#[test]
+fn a_lockfile_among_the_files_covers_what_it_lists_also_when_the_project_is_said_to_hold_it() {
+    let files = [("package-lock.json", LOCK), ("app/package.json", RANGE), ("site/package.json", r#"{"dependencies": {"react": "^18.0.0"}}"#)];
+    assert_eq!(unaudited_beside(&files, &["package-lock.json"]), ["site/package.json"]);
 }
 
 #[test]

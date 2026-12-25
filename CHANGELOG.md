@@ -308,6 +308,7 @@ reader, not the mechanism or the weakness it closed.
   stopped part-way.
 - On Windows, the Rust build's git stand-in works in a terminal run as administrator. It refused commands there, saying saw's own
   empty hooks folder belongs to someone else.
+- On the Rust build, the check of an incoming update asks for a lockfile only when the update leaves the project without one.
 - On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
   whatever repository is around it.
 - `saw fix amend` on the Rust build keeps the files a sparse checkout leaves out of the folder left out. `git status` showed

@@ -13,6 +13,7 @@ use saw_model::documents::scan::Verdict;
 
 use super::super::held::{HELD_VERDICTS, decision as held_decision, next_steps};
 use super::answers::{Answer, CLEAN, INCOMPLETE, git_stopped, said, unchecked};
+use super::lockfiles_after::Update;
 use super::scan::OutOfTime;
 use super::state::{Judged, write_replayed_state};
 use super::Checking;
@@ -90,7 +91,9 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
         Ok(scanning) => scanning,
         Err(reason) => return unchecked(status, repo, &reason, None),
     };
-    let arrived = match scanning.scanner().arrived(&holding.work, &landing, &landed, &let_in_commit, own, checking.generated_at()) {
+    let removed = result.files.iter().filter(|change| change.mode.is_empty()).map(|change| change.path.clone()).collect();
+    let update = Update { root: &holding.work, tree: &result.files_after, removed };
+    let arrived = match scanning.scanner().arrived(&update, &landing, &landed, &let_in_commit, own, checking.generated_at()) {
         Ok(arrived) => arrived,
         Err(OutOfTime) => return unchecked(status, repo, "the check did not finish before its deadline", None),
     };

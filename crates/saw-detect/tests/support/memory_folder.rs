@@ -8,8 +8,8 @@ use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_detect::matchers::{FilePath, Target};
 
-/// A folder held in memory: each file's bytes.
-pub struct Folder(pub BTreeMap<String, Vec<u8>>);
+/// A folder held in memory: each file's bytes, and the lockfiles its project holds beside them.
+pub struct Folder(pub BTreeMap<String, Vec<u8>>, pub Vec<FilePath>);
 
 impl Target for Folder {
     fn files(&self) -> Vec<FilePath> {
@@ -68,6 +68,10 @@ impl Target for Folder {
         false
     }
 
+    fn lockfiles_beside(&self) -> Vec<FilePath> {
+        self.1.clone()
+    }
+
     fn root_folder(&self) -> Option<&Path> {
         None
     }
@@ -77,5 +81,5 @@ impl Target for Folder {
 
 /// Hold these files, each under exactly its name.
 pub fn folder(files: &[(&str, &str)]) -> Folder {
-    Folder(files.iter().map(|(path, text)| (path.to_string(), text.as_bytes().to_vec())).collect())
+    Folder(files.iter().map(|(path, text)| (path.to_string(), text.as_bytes().to_vec())).collect(), Vec::new())
 }

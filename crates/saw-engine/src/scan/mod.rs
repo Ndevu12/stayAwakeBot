@@ -31,7 +31,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use saw_detect::matchers::Target;
+use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_history::CommitPayloads;
 use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
@@ -168,7 +168,8 @@ impl LocalScan<'_> {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
         };
-        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline).with_merge_scope(planned.changes_since.as_ref().map(|since| since.merges.clone()));
+        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline).with_merge_scope(planned.changes_since.as_ref().map(|since| since.merges.clone()))
+            .with_lockfiles_beside(planned.lockfiles_beside.iter().map(|name| FilePath::new(exact_name(name))).collect());
         if planned.names_one_file() {
             target = target.naming_one_file();
         }
