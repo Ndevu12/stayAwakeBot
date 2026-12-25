@@ -14,6 +14,9 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- Each `saw scan` and `saw audit` you type adds a line to a run history in your state folder, with
+  its verdict, the names of the options you gave and how long it took, and never a path or an option
+  value. `SAW_NO_HISTORY=1` turns it off.
 - `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell and Windows
   Terminal windows check incoming updates to git and gh. Where a git installed for every account
   comes first, saw says new terminals do not check updates yet and what to move. Git Bash always runs
@@ -25,16 +28,27 @@ reader, not the mechanism or the weakness it closed.
   the reason.
 
 ### Fixed
+- `saw scan --history` and the check before a push confirm a payload made of two files, an editor
+  setting and the hidden task beside it, also when a merge brings the two together. The check
+  before a push confirms it when the remote already has one of them, and when one of them is clean
+  again before you push.
 - In a terminal `saw govern install` covers, a gh command that brings in files, such as
   `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
+- When the check of a push runs out of time, the next push finishes it. saw kept nothing of what was left, so a later push
+  could be called clean while earlier commits had never been judged.
 - A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
   keeps the upstream it was given when that upstream is a remote the folder already has.
+- `saw fix amend` keeps your own `.vscode/settings.json` when a merge first brought it and malware
+  came into the tasks file beside it later. The file was taken out of the history before.
+- `saw fix amend` takes the automatic tasks line out of settings beside a link to an infected tasks
+  file, keeps it on a branch that never held malware, and names a tag that still holds an infected
+  commit.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
-- `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
-  that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
+- `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
+  that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 - `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
   shell reads, such as `.zshrc` on a new Mac, it said "on for new shells" while no terminal was checked. Run it again to be
   covered.

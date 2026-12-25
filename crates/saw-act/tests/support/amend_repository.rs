@@ -111,6 +111,15 @@ impl Repository {
         self.git(&["update-ref", "HEAD", &commit]);
     }
 
+    /// Give the last commit another date, in seconds of the Unix clock. Gives the new commit.
+    pub fn date_last_commit(&self, seconds: u64) -> String {
+        let last = self.git(&["cat-file", "commit", "HEAD"]);
+        let dated: Vec<String> = last.lines().map(|line| if line.starts_with("committer ") { format!("committer Ada <ada@example.test> {seconds} +0000") } else { line.to_string() }).collect();
+        let commit = self.stored("commit", &format!("{}\n", dated.join("\n")));
+        self.git(&["reset", "-q", "--soft", &commit]);
+        commit
+    }
+
     pub fn write(&self, files: &[(&str, &str)]) {
         for (path, text) in files {
             self.isolated.file(&format!("repo/{path}"), text.as_bytes()).unwrap();

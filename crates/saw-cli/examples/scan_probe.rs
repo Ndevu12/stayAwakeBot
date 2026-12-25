@@ -49,6 +49,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, asked: &
         transport: &transport,
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
         sign_in: &sign_in,
+        verdict_heard: &|_, _| {},
     };
     Some(scan::run(&parsed, &needs, out, err))
 }

@@ -209,3 +209,31 @@ fn each_commit_names_the_file_and_the_folder_it_holds_at_each_path() {
     assert_eq!(objects.held_at(&commits, &broken), Some(vec![vec![None], vec![id(&format!("{first}:a b 7/c.txt"))]]));
     assert_eq!(objects.held_at(&["0".repeat(40)], &paths[..1]), Some(vec![vec![None]]));
 }
+
+#[test]
+fn each_commit_names_the_file_a_link_leads_to_in_that_commit() {
+    let isolated = Isolated::new("history-store-led-to").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git, "repo");
+    commit(&git, &repo, &[("in/t.json", "one\n"), ("in/a b.json", "file\n")]);
+    for (name, target) in [("in/link", "t.json"), ("in/out", "../../x"), ("in/gone", "nowhere\nat all"), ("in/loop", "loop"), ("in/folder", "../in"), ("in/below", "t.json/x")] {
+        fs::write(isolated.path("target").unwrap(), target).unwrap();
+        let link = make(&git, &repo, &["hash-object", "-w", isolated.path("target").unwrap().to_str().unwrap()]);
+        make(&git, &repo, &["update-index", "--add", "--cacheinfo", &format!("120000,{link},{name}")]);
+    }
+    make(&git, &repo, &["commit", "-q", "-m", "links"]);
+    let first = make(&git, &repo, &["rev-parse", "HEAD"]);
+    let changed = isolated.path("changed").unwrap();
+    fs::write(&changed, "two\n").unwrap();
+    let two = make(&git, &repo, &["hash-object", "-w", changed.to_str().unwrap()]);
+    make(&git, &repo, &["update-index", "--cacheinfo", &format!("100644,{two},in/t.json")]);
+    make(&git, &repo, &["commit", "-q", "-m", "another file behind the link"]);
+    let commits = [first.clone(), make(&git, &repo, &["rev-parse", "HEAD"])];
+    let paths = ["in/link", "in/out", "in/gone", "in/loop", "in/folder", "in/below", "in/none", "in", "in/a b.json", "in/t.json"].map(SurrogateText::from);
+    let id = |name: &str| Some(make(&git, &repo, &["rev-parse", name]));
+    let expected = commits.iter().map(|commit| {
+        let (linked, plain) = (id(&format!("{commit}:in/t.json")), id(&format!("{commit}:in/a b.json")));
+        vec![linked.clone(), None, None, None, None, None, None, None, plain, linked]
+    });
+    assert_eq!(GitRepo::new(&repo, &git, None).files_led_to(&commits, &paths), Some(expected.collect::<Vec<_>>()));
+}

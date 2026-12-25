@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use saw_git::history::{GitRepo, written_versions};
+use saw_git::history::{GitRepo, merge_commits, written_versions};
 use saw_git::pushed::{Introduced, Role};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -25,12 +25,12 @@ impl LocalScan<'_> {
             return;
         }
         let objects = GitRepo::new(root, access.git, access.pass);
-        let Some(written) = written_versions(&objects, None) else {
+        let (Some(written), Some(merges)) = (written_versions(&objects, None), merge_commits(&objects, None)) else {
             tally.unread.extend(judged.keys().map(SurrogateText::with_surrogates_replaced));
             return;
         };
         let wanted: BTreeSet<&SurrogateText> = judged.iter().flat_map(|(path, others)| std::iter::once(path).chain(others)).collect();
-        let commits: Vec<String> = written.iter().filter(|version| wanted.contains(&version.path)).map(|version| version.commit.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+        let commits: Vec<String> = written.iter().filter(|version| wanted.contains(&version.path)).map(|version| version.commit.clone()).chain(merges).collect::<BTreeSet<_>>().into_iter().collect();
         let mut seen = BTreeSet::new();
         let versions: Vec<Introduced> = written
             .iter()

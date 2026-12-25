@@ -1,7 +1,7 @@
 //! Reads what a push sends in main's order: its new work and what its refs will serve, then the
 //! history it carries, then, for a short while, what an earlier check left.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 
 use saw_engine::ledger::push_record::PushRecord;
@@ -27,6 +27,10 @@ pub(super) struct Reader<'r> {
     pub deadline: Deadline,
     pub seen: HashSet<Key>,
     pub fresh: HashSet<Key>,
+    /// The pairs of versions judged together.
+    pub judged_pairs: HashSet<[Key; 2]>,
+    /// Each version confirmed, with what it was confirmed for.
+    pub confirmed_versions: HashSet<(Key, String)>,
 }
 
 impl Reader<'_> {
@@ -37,6 +41,10 @@ impl Reader<'_> {
         let by_role = |role: Role| scope.entries.iter().filter(move |entry| entry.role == role).cloned();
         let ordered: Vec<Introduced> = by_role(Role::NewWork).chain(unnamed.iter().cloned()).chain(by_role(Role::Served)).collect();
         let first = self.unseen(ordered);
+        let named = self.judged_with_another(&scope.entries);
+        let served = scope.entries.iter().filter(|entry| entry.role == Role::Served && named.contains(&entry.path) && !entry.commit.is_empty()).map(|entry| &entry.commit);
+        let tips = served.chain(&scope.trees).collect::<BTreeSet<_>>().into_iter().map(|tip| (tip.clone(), Vec::new(), Role::Served));
+        let commits: Vec<Unlisted> = scope.work.iter().map(|(commit, parents)| (commit.clone(), parents.clone(), Role::NewWork)).chain(tips).collect();
         progress.unlisted_earlier = self.record.unlisted.iter().filter_map(unlisted_commit).collect();
         progress.earlier = self.record.pending.iter().filter_map(pending_version).filter(|entry| !self.record.is_verified(&entry.path, &entry.oid.as_str().into())).collect();
         progress.unlisted_now = scope.history.iter().map(|(commit, parents)| (commit.clone(), parents.clone(), scope.history_role)).collect();
@@ -44,14 +52,17 @@ impl Reader<'_> {
         self.fresh = by_role(Role::NewWork).chain(unnamed.iter().cloned()).map(|entry| key_of(&entry)).collect();
         let (merges, history_merges) = (scope.merges.clone(), scope.history_merges.clone());
         progress.scope = Some(scope);
-        if !self.scan_all(progress, first, &merges, None) || !self.read_history(progress, &history_merges, true, None) {
+        let is_scanned = self.scan_all(progress, first, &merges, None);
+        if !self.read_brought_together(progress, &named, commits, None) || !is_scanned || !self.read_history(progress, &history_merges, true, None) {
             return;
         }
         progress.push_read = true;
         progress.unlisted_earlier.retain(|(commit, _, _)| !progress.listed.contains(commit));
         let until = Instant::now() + EARLIER_CHECK;
+        let named = self.judged_with_another(&progress.earlier);
+        let commits = progress.earlier.iter().filter(|entry| named.contains(&entry.path) && !entry.commit.is_empty()).map(|entry| (entry.commit.clone(), Vec::new(), entry.role)).collect();
         let earlier = self.unseen(progress.earlier.clone());
-        if self.scan_all(progress, earlier, &[], Some(until)) {
+        if self.scan_all(progress, earlier, &[], Some(until)) && self.read_brought_together(progress, &named, commits, Some(until)) {
             self.read_history(progress, &[], false, Some(until));
         }
     }
@@ -77,6 +88,7 @@ impl Reader<'_> {
             if self.stopped(progress) {
                 return false;
             }
+            let named = self.judged_with_another(&listed.entries);
             let later = self.unseen(listed.entries);
             let scope = progress.scope.get_or_insert_with(PushScope::default);
             scope.submodules += listed.submodules;
@@ -91,7 +103,9 @@ impl Reader<'_> {
                 let rest = progress.unlisted_earlier.split_off(chunk.len());
                 progress.unlisted_earlier = rest.into_iter().filter(|(commit, _, _)| !progress.listed.contains(commit)).collect();
             }
-            if !self.scan_all(progress, later, if first { merges } else { &[] }, until) {
+            let is_scanned = self.scan_all(progress, later, if first { merges } else { &[] }, until);
+            let commits = chunk.into_iter().map(|(commit, parents)| (commit, parents, role)).collect();
+            if !self.read_brought_together(progress, &named, commits, until) || !is_scanned {
                 return false;
             }
             first = false;
@@ -99,11 +113,12 @@ impl Reader<'_> {
     }
 
     fn scan_all(&mut self, progress: &mut Progress, entries: Vec<Introduced>, merges: &[String], until: Option<Instant>) -> bool {
-        let mut split = batches(&entries);
+        let (beside_another, alone): (Vec<Introduced>, Vec<Introduced>) = entries.into_iter().partition(|entry| self.run.is_judged_beside(&entry.path));
+        let mut split = batches(&alone);
+        split.extend(batches(&beside_another));
         if split.is_empty() && !merges.is_empty() {
             split.push(Vec::new());
         }
-        let mut held_back: Vec<Introduced> = Vec::new();
         for (index, batch) in split.iter().enumerate() {
             if self.stopped(progress) {
                 return false;
@@ -111,14 +126,14 @@ impl Reader<'_> {
             if until.is_some_and(|until| Instant::now() > until) {
                 return true;
             }
-            if !self.scan_batch(progress, batch, if index == 0 { merges } else { &[] }, &mut held_back) {
+            if !self.scan_batch(progress, batch, if index == 0 { merges } else { &[] }) {
                 return false;
             }
         }
-        self.read_beside_another(progress, &entries, held_back)
+        true
     }
 
-    fn scan_batch(&mut self, progress: &mut Progress, batch: &[Introduced], merges: &[String], held_back: &mut Vec<Introduced>) -> bool {
+    fn scan_batch(&mut self, progress: &mut Progress, batch: &[Introduced], merges: &[String]) -> bool {
         let versions: Vec<PushedVersion> = batch.iter().map(PushedVersion::of).collect();
         let Some(scanned) = finished_before_deadline(|| self.run.pushed_batch(self.git_dir, &versions, merges)) else {
             progress.stop = true;
@@ -131,6 +146,7 @@ impl Reader<'_> {
             let role = entry.map_or(Role::NewWork, |entry| entry.role);
             if finding.confidence == Confidence::Confirmed {
                 confirmed_paths.insert(finding.shown_path().into_owned());
+                self.confirmed_versions.extend(entry.map(|entry| (key_of(entry), finding.signature_id.clone())));
                 progress.confirmed.push((finding, commit, role));
             } else if entry.is_none_or(|entry| self.fresh.contains(&key_of(entry))) {
                 progress.suspicious.push(finding.path.clone());
@@ -140,10 +156,6 @@ impl Reader<'_> {
         for (entry, version) in batch.iter().zip(&versions) {
             let key = key_of(entry);
             let unread = scanned.unread.contains(&version.path);
-            if !unread && !confirmed_paths.contains(&version.path) && self.run.is_judged_beside(&entry.path) {
-                held_back.push(entry.clone());
-                continue;
-            }
             progress.done.insert(key.clone());
             if unread {
                 progress.unread.insert(key);
@@ -154,7 +166,7 @@ impl Reader<'_> {
         true
     }
 
-    fn stopped(&self, progress: &mut Progress) -> bool {
+    pub(super) fn stopped(&self, progress: &mut Progress) -> bool {
         if self.deadline.passed() {
             progress.stop = true;
         }
