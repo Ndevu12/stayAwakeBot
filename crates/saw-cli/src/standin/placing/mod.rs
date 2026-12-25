@@ -3,6 +3,7 @@
 
 mod on_users_path;
 mod shell_files;
+mod startup_files;
 mod stored_paths;
 
 use std::env;

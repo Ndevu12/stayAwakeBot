@@ -12,15 +12,12 @@ use saw_platform::sandbox::write::{AtALink, Mode, remove_file, replace};
 use saw_platform::search_paths::PATH;
 use saw_platform::system_programs::is_runnable;
 use saw_present::standin_messages::placing::{
-    checking_in_terminals, could_not_change, could_not_write, now_checking, nowhere_to_install, on_for_new_shells, taken_back, this_shell_is_off,
+    checking_in_terminals, could_not_change, could_not_write, not_on_for_your_shell, now_checking, nowhere_to_install, on_for_new_shells, taken_back, this_shell_is_off,
     this_shell_is_on, this_shell_runs_another, turn_on_now,
 };
 
-use super::{HOME_VARIABLE, NOT_PLACED};
+use super::{HOME_VARIABLE, NOT_PLACED, startup_files};
 
-/// The shell startup files saw turns the check on in, those present first.
-const RC_NAMES: [&str; 3] = [".zshrc", ".bashrc", ".profile"];
-const DEFAULT_RC: &str = ".profile";
 const BLOCK_BEGIN: &[u8] = b"# >>> saw govern >>>";
 const BLOCK_END: &[u8] = b"# <<< saw govern <<<";
 
@@ -36,7 +33,7 @@ pub fn turn_on(shim: &Path, saw: &str, placed: &[&str]) -> i32 {
     }
     println!("{}", now_checking(placed));
     let mut code = 0;
-    for rc in rc_targets(true) {
+    for rc in startup_files::to_turn_on() {
         let shown = rc.display().to_string();
         match change_in_place(&rc, |content| with_block(content, &activate)) {
             Ok(_) => println!("{}", on_for_new_shells(&shown)),
@@ -47,6 +44,9 @@ pub fn turn_on(shim: &Path, saw: &str, placed: &[&str]) -> i32 {
         }
     }
     println!("{}", turn_on_now(&activate.display().to_string()));
+    if let Some(shell) = startup_files::shell_without_a_file() {
+        eprintln!("{}", not_on_for_your_shell(&shell));
+    }
     code
 }
 
@@ -56,7 +56,7 @@ pub fn turn_off() -> i32 {
         let _ = remove_file(&activate);
     }
     let (mut cleaned, mut code) = (0, 0);
-    for rc in every_rc() {
+    for rc in startup_files::every() {
         match change_in_place(&rc, without_block) {
             Ok(changed) => cleaned += usize::from(changed),
             Err(error) => {
@@ -97,7 +97,7 @@ fn is_saws(program: &Path) -> bool {
 }
 
 /// Give the home folder `HOME` names, none when it is unset or empty.
-fn home() -> Option<PathBuf> {
+pub fn home() -> Option<PathBuf> {
     env::var_os("HOME").filter(|home| !home.is_empty()).map(PathBuf::from)
 }
 
@@ -170,23 +170,6 @@ fn without_block(content: &[u8]) -> Vec<u8> {
     }
     kept.append(&mut block);
     kept
-}
-
-/// List the shell startup files to turn the check on in: those present, else `.profile` when one
-/// may be made.
-fn rc_targets(make_default: bool) -> Vec<PathBuf> {
-    let Some(home) = home() else { return Vec::new() };
-    let present: Vec<PathBuf> = RC_NAMES.iter().map(|name| home.join(name)).filter(|path| path.is_file()).collect();
-    if !present.is_empty() || !make_default {
-        present
-    } else {
-        vec![home.join(DEFAULT_RC)]
-    }
-}
-
-/// List every shell startup file saw may have turned the check on in.
-fn every_rc() -> Vec<PathBuf> {
-    home().map(|home| RC_NAMES.iter().map(|name| home.join(name)).collect()).unwrap_or_default()
 }
 
 /// Change a shell startup file in place, through a link at its name, keeping the file, its owner and its mode. Tells whether it

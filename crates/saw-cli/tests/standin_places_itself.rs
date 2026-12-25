@@ -141,3 +141,72 @@ fn a_new_shell_runs_saws_git_again_after_another_folder_came_first() {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(said.lines().collect::<Vec<_>>(), [h.git_folder.join("git").display().to_string(), h.shim().join("git").display().to_string()], "{}", out.said());
 }
+
+/// Install in a home that holds some startup files, for the shell the operator uses. Gives the home, what saw said and the files that turn the check on.
+fn installed_for(shell: &str, zdotdir: Option<&str>, present: &[&str]) -> (Home, Output, Vec<String>) {
+    let h = Home::new(&format!("shell-{shell}-{}", present.join("")));
+    for name in present {
+        fs::write(h.home.join(name), "export FOO=1\n").unwrap();
+    }
+    let mut variables = h.variables(h.git_folder.clone().into());
+    variables.push(variable("SHELL", format!("/usr/bin/{shell}")));
+    if let Some(folder) = zdotdir {
+        fs::create_dir_all(h.home.join(folder)).unwrap();
+        variables.push(variable("ZDOTDIR", h.home.join(folder)));
+    }
+    let saw = h.home.join("bin/saw").display().to_string();
+    let out = run_in(Path::new(STANDIN), &["install", "--saw", &saw], &h.home, &variables);
+    assert!(out.success(), "{}", out.said());
+    let names = ["zsh/.zshrc", ".zshrc", ".bashrc", ".bash_profile", ".bash_login", ".profile"];
+    let on = names.iter().filter(|name| fs::read_to_string(h.home.join(name)).is_ok_and(|text| text.contains("# >>> saw govern >>>")));
+    let on = on.map(|name| name.to_string()).collect();
+    (h, out, on)
+}
+
+#[test]
+fn install_turns_the_check_on_in_the_files_a_new_terminal_reads() {
+    for (shell, zdotdir, present, expected) in [
+        ("zsh", None, &[][..], &[".zshrc"][..]),
+        ("zsh", None, &[".profile"], &[".zshrc", ".profile"]),
+        ("zsh", None, &[".bashrc"], &[".zshrc", ".bashrc"]),
+        ("zsh", Some("zsh"), &[], &["zsh/.zshrc"]),
+        ("bash", None, &[], &[".bashrc", ".profile"]),
+        ("bash", None, &[".zshrc"], &[".zshrc", ".bashrc", ".profile"]),
+        ("bash", None, &[".bash_profile"], &[".bashrc", ".bash_profile"]),
+        ("bash", None, &[".bashrc", ".bash_login"], &[".bashrc", ".bash_login"]),
+        ("sh", None, &[".bashrc"], &[".bashrc", ".profile"]),
+        ("fish", None, &[".bashrc"], &[".bashrc"]),
+    ] {
+        let (_, out, on) = installed_for(shell, zdotdir, present);
+        assert_eq!(on, expected, "{shell} in a home with {present:?}: {}", out.said());
+        assert_eq!(out.said().contains("not on for new fish terminals"), shell == "fish", "{}", out.said());
+    }
+}
+
+#[test]
+fn a_new_terminal_runs_saws_git_as_a_login_shell_or_not() {
+    let shells: Vec<PathBuf> = ["/bin/bash", "/bin/zsh"].iter().map(PathBuf::from).filter(|shell| shell.is_file()).collect();
+    assert!(!shells.is_empty(), "this test needs bash or zsh");
+    for shell in shells {
+        let name = shell.file_name().unwrap().to_str().unwrap().to_owned();
+        for present in [&[][..], &[".profile"], &[".bash_profile"], &[".bashrc", ".bash_login"], &[".zprofile"], &[".zshrc"]] {
+            let (h, _, _) = installed_for(&name, None, present);
+            let path = std::env::join_paths([h.git_folder.as_path(), Path::new("/usr/bin"), Path::new("/bin")]).unwrap();
+            for kind in ["-ic", "-lic"] {
+                let out = run_in(&shell, &[kind, "command -v git"], &h.home, &h.variables(path.clone()));
+                let found = String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default().to_owned();
+                assert_eq!(found, h.shim().join("git").display().to_string(), "{name} {kind} in a home with {present:?}: {}", out.said());
+            }
+        }
+    }
+}
+
+#[test]
+fn uninstall_takes_the_block_out_of_every_startup_file() {
+    let (h, _, on) = installed_for("bash", None, &[".zshrc", ".bash_profile", ".bash_login", ".profile"]);
+    assert_eq!(on, [".zshrc", ".bashrc", ".bash_profile", ".bash_login", ".profile"]);
+    assert!(h.admin("uninstall", "bin/saw").success());
+    for name in &on {
+        assert!(!fs::read_to_string(h.home.join(name)).unwrap().contains("saw govern"), "{name}");
+    }
+}
