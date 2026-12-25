@@ -75,5 +75,24 @@ class RustDocComments(unittest.TestCase):
                 self.assertEqual([], problems(changed("crates/a/src/lib.rs", line)))
 
 
+class PullRequestBodies(unittest.TestCase):
+    OPENING = "<!-- This is an auto-generated comment: release notes by coderabbit.ai -->"
+    ENDING = "<!-- end of auto-generated comment: release notes by coderabbit.ai -->"
+
+    def problems(self, body: str) -> list[str]:
+        return doc_rules_check.check_prose(doc_rules_check.without_a_bots_text(body), "PR body", 3)
+
+    def test_the_summary_a_review_bot_adds_is_left_out(self):
+        summary = f"{self.OPENING}\n\n## Summary\n\n* **Bug Fixes**\n  * One.\n\n{self.ENDING}"
+        self.assertEqual([], self.problems(f"One change.\n\nRefs #1\n\n{summary}"))
+
+    def test_the_text_around_a_bots_summary_is_still_checked(self):
+        summary = f"{self.OPENING}\nNotes.\n{self.ENDING}"
+        self.assertEqual(["PR body: headings or lists"], self.problems(f"One change.\n\n{summary}\n\n## More"))
+
+    def test_a_mark_that_never_ends_hides_nothing(self):
+        self.assertEqual(["PR body: headings or lists"], self.problems(f"One change.\n\n{self.OPENING}\n\n## More"))
+
+
 if __name__ == "__main__":
     unittest.main()
