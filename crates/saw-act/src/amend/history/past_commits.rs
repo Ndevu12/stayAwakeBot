@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 use saw_git::history_tips::branches::listed_branch_refs;
 use saw_git::history_tips::history_tips;
 use saw_git::own_view::OwnView;
-use saw_git::pushed::{MOST_VERSIONS_LISTED, tip_versions};
+use saw_git::pushed::{Introduced, MOST_VERSIONS_LISTED, tip_versions};
 use saw_model::finding::Finding;
-use saw_git::pushed::Introduced;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use super::beside_another::infected_beside_another;
 use super::placement::{Placing, place_history_finding};
 use super::stored::stored_entry;
 use super::versions_read::{PAST_VERSIONS, PAST_VERSIONS_READ, confirmed_versions, scan_versions};
@@ -31,9 +31,9 @@ pub fn past_versions(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryPay
 
 /// Read the past commits, newest first and up to a bound, and place each confirmed version a branch holds.
 /// A version the checkout still holds is named for recovery by hand, except one of a file judged beside another.
-pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip: Skip<'_>, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
+pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip: Skip<'_>, owned_paths: &BTreeSet<SurrogateText>, planned: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let found = past_versions(reading, skip, out);
-    read_other_refs(reading, skip, out);
+    read_other_refs(reading, skip, planned, out);
     for (finding, entry) in found {
         let held = match stored_entry(reading.objects, "HEAD", &entry.path) {
             Ok(held) => held,
@@ -47,12 +47,12 @@ pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip:
             out.named.insert((entry.path.clone(), entry.oid.clone()));
             continue;
         }
-        place_history_finding(reading.objects, placing, &finding, &entry, owned_paths, out);
+        place_history_finding(reading, placing, &finding, &entry, owned_paths, out);
     }
 }
 
-/// Read what only refs and checkouts other than branches reach, past the versions already read.
-pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryPayloads<'_>) {
+/// Read what only refs and checkouts other than branches reach, past the versions already read, with the paths another step already repairs.
+pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, planned: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'_>) {
     let view = OwnView::new(reading.git, None, reading.repo);
     let listed = listed_branch_refs(&view);
     let (candidates, unsure) = history_tips(&view);
@@ -80,6 +80,9 @@ pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryP
         if commits.is_empty() { Vec::new() } else { confirmed_versions(reading, &commits, &tips, &left_alone, &mut elsewhere, PAST_VERSIONS, Some(PAST_VERSIONS_READ)) };
     found.extend(scan_versions(reading, &entries[..entries.len().min(PAST_VERSIONS_READ)], &[], &left_alone, &mut elsewhere));
     out.on_other_refs.extend(found.into_iter().map(|(_, entry)| entry.oid));
+    let paths: BTreeSet<SurrogateText> = judged.iter().chain(&elsewhere.judged).map(|(path, _)| path).chain(planned).cloned().collect();
+    let commits: Vec<String> = elsewhere.region.keys().cloned().collect();
+    out.on_other_refs.extend(infected_beside_another(reading, &paths, &commits, &mut elsewhere.unread));
     out.unread.extend(elsewhere.unread);
     out.partly_read.extend(elsewhere.partly_read);
     out.runnable.extend(elsewhere.runnable);
