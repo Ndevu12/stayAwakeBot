@@ -112,6 +112,7 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- `saw audit` counts a git hook an earlier saw installed, unchanged, as saw's own, so it no longer reports saw's hooks as an unattributed autorun foothold after an upgrade, nor asks you to hold off rotating credentials because of them.
 - On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
   `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
 - `saw fix` names a suspicious finding that only your checkout has, in a file you have not committed or in a
