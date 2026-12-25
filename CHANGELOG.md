@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
 ### Fixed
 - The container image holds saw alone. The Python packages it installed from before saw became a Rust
   program, which saw never used, are no longer in it.
@@ -2668,7 +2670,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...v1.0.0
 [0.20.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
