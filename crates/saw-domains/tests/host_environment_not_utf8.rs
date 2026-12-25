@@ -153,6 +153,7 @@ fn a_settings_count_that_is_not_utf8_leaves_the_settings_unread() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_helper_set_in_the_environment_with_bytes_that_are_not_utf8_leaves_the_reach_unknown() {
     let isolated = Isolated::new("not-utf8-config-parameters").unwrap();
     if !has_git(&isolated) {
@@ -172,6 +173,7 @@ fn a_helper_set_in_the_environment_with_bytes_that_are_not_utf8_leaves_the_reach
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_global_settings_file_a_variable_names_in_bytes_that_are_not_utf8_is_read() {
     for name in ["GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME", "HOME"] {
         let isolated = Isolated::new("not-utf8-global-settings").unwrap();
@@ -191,6 +193,7 @@ fn a_global_settings_file_a_variable_names_in_bytes_that_are_not_utf8_is_read() 
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn an_include_under_a_home_that_is_not_utf8_is_followed_as_git_follows_it() {
     let isolated = Isolated::new("not-utf8-home-include").unwrap();
     if !has_git(&isolated) {
@@ -204,6 +207,7 @@ fn an_include_under_a_home_that_is_not_utf8_is_followed_as_git_follows_it() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_keyring_under_a_data_folder_that_is_not_utf8_leaves_the_store_unknown() {
     let isolated = Isolated::new("not-utf8-data-home").unwrap();
     let data = path_not_utf8(&isolated, b"d\xffta");
@@ -214,6 +218,7 @@ fn a_keyring_under_a_data_folder_that_is_not_utf8_leaves_the_store_unknown() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_global_git_settings_file_named_in_bytes_that_are_not_utf8_is_not_called_absent() {
     let isolated = Isolated::new("not-utf8-git-config-paths").unwrap();
     let chosen = written(path_not_utf8(&isolated, b"gl\xffbal"), b"[core]\n");
@@ -255,6 +260,7 @@ fn host_in(isolated: &Isolated, environment: Environment, user_name: Option<Surr
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_login_name_that_is_not_utf8_names_the_archive_the_wave_stages() {
     let isolated = Isolated::new("not-utf8-login-name").unwrap();
     let login = not_utf8(b"d\xffev");
@@ -275,6 +281,7 @@ fn a_node_prefix_named_in_bytes_that_are_not_utf8_is_looked_in() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_sideloaded_python_under_a_local_data_folder_that_is_not_utf8_is_found() {
     let isolated = Isolated::new("not-utf8-local-app-data").unwrap();
     let local = path_not_utf8(&isolated, b"l\xffcal");

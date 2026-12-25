@@ -42,8 +42,10 @@ impl CredentialStoreQuestions for NoStores {
     }
 }
 
+/// Run a question against a Linux host with the sandbox's environment and no system settings file.
 fn with_host<T>(isolated: &Isolated, question: impl FnOnce(&CredentialHost) -> T) -> T {
-    let variables = isolated.sandbox().env().os_variables().clone();
+    let mut variables = isolated.sandbox().env().os_variables().clone();
+    variables.insert("GIT_CONFIG_SYSTEM".into(), "/dev/null".into());
     let env = Environment::from_os_variables(variables.clone());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
     let git = Git::new(folders, variables);
@@ -124,6 +126,7 @@ fn a_helper_only_an_included_file_sets_leaves_the_reach_unknown() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_gitfile_is_read_byte_for_byte_the_way_git_reads_it() {
     for (name, written) in [(&b"pointer/wt "[..], &b"gitdir: wt \n"[..]), (b"pointer/g\xff", b"gitdir: g\xff\n"), (b"pointer/ wt", b"gitdir:  wt")] {
         let isolated = Isolated::new("repo-gitfile-bytes").unwrap();

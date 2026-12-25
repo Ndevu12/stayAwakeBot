@@ -161,6 +161,7 @@ fn a_file_you_told_git_to_skip_is_saved_as_you_have_it() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "git stops with a crash when a cone leaves out a file only announced to it")]
 fn a_file_only_announced_to_git_in_a_folder_left_out_is_not_on_the_saved_branch() {
     for (at, form) in [CONE, SPARSE_INDEX, PATTERNS].into_iter().enumerate() {
         let sparse = Sparse::new(&format!("sparse-saved-announced-{at}"));
