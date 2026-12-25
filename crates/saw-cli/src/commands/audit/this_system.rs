@@ -16,7 +16,7 @@ use crate::commands::scan;
 const DID_NOT_RUN: u8 = 4;
 
 /// Run a `saw audit` command line, writing what it prints to the stream given: the exit status.
-pub fn audited_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
+pub fn audited_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool, verdict_heard: &dyn Fn(&str, usize)) -> u8 {
     let environment = Environment::from_process();
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -39,6 +39,7 @@ pub fn audited_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal
         runner: &service_manager_runner(),
         clock: &seconds_now,
         own_program: saw_beside_this_program(),
+        verdict_heard,
     };
     run(parsed, &needs, out, &mut io::stderr())
 }

@@ -39,7 +39,7 @@ impl AuditorPrograms for NoneInstalled {
 fn events_of(isolated: &Isolated, argv: &[&str]) -> (Vec<Json>, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out };
+    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out, verdict_heard: &|_, _| {} };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     let err = String::from_utf8(err).unwrap();

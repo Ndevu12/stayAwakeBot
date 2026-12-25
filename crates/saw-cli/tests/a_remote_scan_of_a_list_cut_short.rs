@@ -46,7 +46,7 @@ fn scanned(isolated: &Isolated, more: &[&str], pages: &[(u16, &str)]) -> (String
         let (status, body) = pages[next.replace(next.get() + 1)];
         Ok(Response { status, headers: Vec::new(), body: body.as_bytes().to_vec() })
     };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NoPrograms, transport: &transport, auditors: Arc::new(NoPrograms), sign_in: &signed_out };
+    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NoPrograms, transport: &transport, auditors: Arc::new(NoPrograms), sign_in: &signed_out, verdict_heard: &|_, _| {} };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status == 0)
