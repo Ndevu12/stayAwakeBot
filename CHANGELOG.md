@@ -13,7 +13,12 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
-
+### Fixed
+- When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
+  after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
+  reported, and `saw fix` repairs the file where it is and keeps the link.
+- `saw scan .vscode` on such a link, on a file in it, or from inside it judges the files by the name an editor opens. An
+  infected file there is reported.
 
 ## [1.1.0] - 2026-12-26
 
