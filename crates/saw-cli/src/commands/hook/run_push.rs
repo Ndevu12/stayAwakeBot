@@ -24,6 +24,7 @@ use saw_present::push_messages::{Page, not_checked, report};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::home_shown;
 
+use super::kept_outcome::SECONDS_TO_KEEP_AN_OUTCOME;
 use super::run_event::{HookRun, folder_named, unnamed_report, words_git_gave};
 use super::scan_policy::{HookPolicy, hook_policy};
 use crate::arguments::Parsed;
@@ -54,12 +55,14 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
         return Ok(2);
     };
     let budget = needs.environment.hook_timeout(Some(EVENT));
-    let deadline = if budget > 0.0 { Deadline::after_seconds(budget) } else { Deadline::none() };
+    let ending_after = |seconds: f64| if budget > 0.0 { Deadline::after_seconds(budget + seconds) } else { Deadline::none() };
+    let deadline = ending_after(0.0);
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
     let stores = session.stores();
     let records_folder = stores.records_folder();
-    let records = Records::new(&records_folder, git);
+    let git_for_records = git.clone().until(ending_after(SECONDS_TO_KEEP_AN_OUTCOME));
+    let records = Records::new(&records_folder, &git_for_records);
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
     let root = top_level(&RepositoryQueries::new(git, None, &working_folder)).and_then(|named| folder_named(&named));
     let head = root.as_deref().and_then(|root| head_commit(&RepositoryQueries::new(git, None, root)));

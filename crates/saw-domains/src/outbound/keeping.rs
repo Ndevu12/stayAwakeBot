@@ -35,7 +35,9 @@ pub(super) fn keep(progress: &Progress, record: &mut PushRecord, records: &Recor
     let mut named: HashSet<String> = HashSet::new();
     let earlier = progress.unlisted_earlier.iter().filter(|(commit, _, _)| !progress.listed.contains(commit)).map(|(commit, parents, role)| (commit, parents, role.kept()));
     let now = progress.unlisted_now.iter().map(|(commit, parents, _)| (commit, parents, Role::History));
-    for (commit, parents, role) in earlier.chain(now) {
+    let trees = progress.scope.iter().flat_map(|scope| &scope.trees).collect::<HashSet<_>>();
+    let unjudged = progress.unjudged.iter().filter(|(commit, _, _)| !trees.contains(commit)).map(|(commit, parents, role)| (commit, parents, role.kept()));
+    for (commit, parents, role) in earlier.chain(now).chain(unjudged) {
         if named.insert(commit.clone()) {
             waiting.push((commit.clone(), parents.clone(), role));
         }

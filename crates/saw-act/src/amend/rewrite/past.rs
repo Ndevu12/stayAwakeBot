@@ -64,6 +64,8 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
     owned.extend(plan.substitutes.by_path.keys().cloned());
     owned.extend(plan.purges.paths.iter().cloned());
     owned.extend(plan.swept.iter().cloned());
+    let mut planned = plan.every_planned_path();
+    planned.extend(decided.iter().map(|(path, _)| path).chain(&undecided).cloned());
     let mut infected_now: BTreeSet<String> = plan.infected.iter().map(|(sha, _)| sha.clone()).collect();
     for commits in [&plan.clean_shas, &plan.removals.commits, &plan.substitutes.commits, &plan.purges.commits] {
         infected_now.extend(commits.iter().cloned());
@@ -82,23 +84,23 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
         }
         let graph_now = if tips.is_empty() { None } else { ordered_graph(at.run.git, at.run.repo, &tips) };
         if infected_now.is_empty() {
-            read_past_commits(reading, placing, &skip, &owned, &mut payloads);
+            read_past_commits(reading, placing, &skip, &owned, &planned, &mut payloads);
         } else if heads_now.is_none() || (!tips.is_empty() && graph_now.is_none()) {
             payloads.unread.push(REWRITTEN_VERSIONS.to_string());
         } else if let Some(graph_now) = graph_now {
             let boundary = rewrite_boundary(&commits_to_rebuild(&graph_now, &infected_now));
             for (finding, entry) in confirmed_versions(reading, &tips, &boundary, &skip, &mut payloads, REWRITTEN_VERSIONS, None) {
-                place_history_finding(at.objects, placing, &finding, &entry, &owned, &mut payloads);
+                place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
             }
             if read_older {
                 repaired_in_the_rewrite = Some(payloads.excise.keys().cloned().collect());
                 rewrite_region = payloads.region.keys().cloned().collect();
                 for (finding, entry) in past_versions(reading, &skip, &mut payloads) {
                     older_found.push(format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit)));
-                    place_history_finding(at.objects, placing, &finding, &entry, &owned, &mut payloads);
+                    place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
                 }
             }
-            read_other_refs(reading, &skip, &mut payloads);
+            read_other_refs(reading, &skip, &planned, &mut payloads);
         }
     }
     let region: Vec<(String, Vec<String>)> = payloads.region.iter().map(|(sha, parents)| (sha.clone(), parents.clone())).collect();

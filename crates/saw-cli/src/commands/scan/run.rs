@@ -57,6 +57,8 @@ pub struct ScanRun<'a> {
     pub auditors: Arc<dyn AuditorPrograms>,
     /// Finds the GitHub sign-in a remote scan clones with.
     pub sign_in: &'a dyn Fn() -> SignIn,
+    /// Hears the run's verdict and how many targets it judged, once its report exists.
+    pub verdict_heard: &'a dyn Fn(&str, usize),
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
