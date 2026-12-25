@@ -143,7 +143,7 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         let changes = changes_since(&queries, &since, head.as_deref()?)?;
         let still_there = |name: &&Vec<u8>| path_of_bytes(name).is_some_and(|path| root.join(path).symlink_metadata().is_ok());
         let files = written.iter().filter(still_there).chain(&changes.files).filter_map(|name| path_of_bytes(name)).collect();
-        Some((since, with_names_through_links(git, &root, files)?, changes.merges))
+        Some((since, with_names_through_links(&queries, &root, files)?, changes.merges))
     });
     let target = match changed {
         Some((since, files, merges)) => whole.changes_since(since, files.into_iter().collect(), merges),

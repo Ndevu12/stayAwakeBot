@@ -4,10 +4,13 @@
 
 mod support;
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+
 use saw_platform::sandbox::Isolated;
 use support::hooked_repository::Hooked;
 use support::linked_tool_folder::{CLEAN_TASKS, committed, linked, payload_agent_settings, payload_tasks, scanned, written};
-use support::payload_repository::{git, repository};
+use support::payload_repository::{git, repository, saw};
 
 #[test]
 fn a_linked_tool_folder_is_judged_by_the_name_of_the_link() {
@@ -32,6 +35,30 @@ fn a_linked_tool_folder_that_holds_a_link_is_judged_too() {
     linked(&repo, "editor", ".vscode");
     committed(&sandbox, &repo);
     assert_eq!(scanned(&sandbox, &repo), ("infected".to_string(), vec![".vscode/tasks.json".to_string()]));
+}
+
+#[test]
+fn a_tracked_link_in_a_tracked_folder_of_packages_is_judged_like_a_folder_there() {
+    let sandbox = Isolated::new("linked-tool-folder-packages").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, "tools/kept/tasks.json", &payload_tasks());
+    linked(&repo, "../../tools/kept", "node_modules/x/.vscode");
+    committed(&sandbox, &repo);
+    assert_eq!(scanned(&sandbox, &repo), ("infected".to_string(), vec!["node_modules/x/.vscode/tasks.json".to_string()]));
+}
+
+#[test]
+fn a_linked_tool_folder_that_cannot_be_opened_is_not_called_clean() {
+    let sandbox = Isolated::new("linked-tool-folder-locked").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, ".gitignore", "dist\n");
+    linked(&repo, "dist/kept", ".vscode");
+    committed(&sandbox, &repo);
+    written(&repo, "dist/kept/tasks.json", &payload_tasks());
+    fs::set_permissions(repo.join("dist"), fs::Permissions::from_mode(0o000)).unwrap();
+    let said = saw(&sandbox, &repo, &["scan", "."], None);
+    fs::set_permissions(repo.join("dist"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(said.said().contains(".vscode") && said.code != Some(0), "{}", said.said());
 }
 
 #[test]

@@ -5,6 +5,11 @@ use crate::matchers::base::name_matches;
 /// Each folder a tool reads files from by their names there, with those names.
 const TOOL_FOLDERS: [(&str, [&str; 2]); 2] = [(".vscode", ["tasks.json", "settings.json"]), (".claude", ["settings.json", "settings.local.json"])];
 
+/// Give each folder a tool reads files from by their names there, with those names.
+pub fn files_tools_read() -> &'static [(&'static str, [&'static str; 2])] {
+    &TOOL_FOLDERS
+}
+
 /// Tell whether a tool reads a file of this name from a folder of this name, in any letter case.
 pub fn is_read_by_a_tool(folder: &str, name: &str) -> bool {
     TOOL_FOLDERS.iter().any(|(tool_folder, names)| is_named(folder, tool_folder) && names.iter().any(|read| is_named(name, read)))
