@@ -27,8 +27,12 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - In a terminal `saw govern install` covers, a gh command that brings in files, such as
   `gh pr checkout`, is checked. saw reported it as an update that cannot be checked.
+- A branch a governed command creates, such as `git switch -c name --track origin/name` or `gh pr checkout`,
+  keeps the upstream it was given when that upstream is a remote the folder already has.
 - On Windows, once you have used git through `saw govern` in a terminal run as administrator, git works in an ordinary
   terminal too. saw refused it there, saying its own empty hooks folder belongs to someone else.
+- `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
+  that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
@@ -36,8 +40,6 @@ reader, not the mechanism or the weakness it closed.
 - `saw govern install` turns the check on for every new bash, zsh and sh terminal. In a home folder without the file your
   shell reads, such as `.zshrc` on a new Mac, it said "on for new shells" while no terminal was checked. Run it again to be
   covered.
-- `saw govern install` keeps every line of your `.zshrc`, `.bashrc` and `.profile`. It erased a file
-  that is not UTF-8. If you ran it with 1.0.0 or 1.0.1, check these files.
 
 ## [1.0.1] - 2026-12-25
 
