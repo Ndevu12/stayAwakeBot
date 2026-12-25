@@ -42,8 +42,7 @@ pub fn shell_without_a_file() -> Option<String> {
     operators_shell().filter(|shell| !["zsh", "bash"].contains(&shell.as_str()) && !PROFILE_SHELLS.contains(&shell.as_str()))
 }
 
-/// List the files a new terminal reads in the operator's shell, as a login shell or not. For a shell that is
-/// not known, `.profile` when no file is present.
+/// List the files a new terminal of the operator's shell reads.
 fn read_in_a_new_terminal(none_present: bool) -> Vec<PathBuf> {
     let Some(home) = home() else { return Vec::new() };
     match operators_shell().as_deref() {
