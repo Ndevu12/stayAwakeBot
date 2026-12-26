@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use saw_model::finding::Finding;
-use saw_platform::files::path_of_text;
+use saw_platform::files::{path_of_text, with_every_folder_there};
 use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
@@ -73,6 +73,7 @@ pub fn digests(repo: &Path, findings: &[Finding], limit: u64) -> HashSet<Vec<u8>
         .iter()
         .filter_map(|path| {
             let target = repo.join(path_of_text(path)?);
+            let target = with_every_folder_there(&target);
             fs::metadata(&target).ok().filter(|meta| meta.is_file() && meta.len() <= limit)?;
             fs::read(&target).ok().map(|bytes| Sha256::digest(&bytes).to_vec())
         })

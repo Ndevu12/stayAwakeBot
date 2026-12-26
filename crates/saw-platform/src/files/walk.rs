@@ -5,6 +5,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::with_every_folder_there;
+
 /// What walking a folder found.
 #[derive(Debug, Default)]
 pub struct Walk {
@@ -66,7 +68,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&Path, &str) -> bo
         let is_link = kind.as_ref().is_ok_and(fs::FileType::is_symlink);
         let is_folder = match kind {
             Ok(kind) if !kind.is_symlink() => kind.is_dir(),
-            _ => fs::metadata(&path).is_ok_and(|m| m.is_dir()),
+            _ => with_every_folder_there(&path).is_dir(),
         };
         if !is_folder {
             if is_link {

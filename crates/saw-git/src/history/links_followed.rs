@@ -9,6 +9,7 @@ use super::GitRepo;
 use super::blob_places::{HeldAt, fits_a_question};
 use super::places_outside::PlacesOutside;
 use super::listed_folders::ListedFolders;
+use super::missing_folders::MissingFolders;
 use super::folders::{StoredEntry, folded, place_below, stored_entries_of};
 use super::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE, TREE_MODE};
 use crate::calls::{CAT_FILE_BATCH, CAT_FILE_BATCH_CHECK};
@@ -30,7 +31,7 @@ const FOLDERS_ASKED: usize = 200;
 
 /// The folder of git's own files, in every checkout and in no commit.
 const GIT_FOLDER: &str = ".git";
-/// Stands for the id of a folder a checkout has whose files no commit of the repository holds.
+/// Stands for the id of a folder that a checkout has or can get, whose files no commit of the repository holds.
 const HELD_BY_NO_COMMIT: &str = "";
 
 /// Where a path leads in one commit: the place without links, and the id of what lies there.
@@ -154,7 +155,7 @@ impl GitRepo<'_> {
         loop {
             let (mut entries, mut texts, mut waiting) = (NamesWanted::new(), BTreeSet::new(), Vec::new());
             while let Some((path, mut walk)) = on_their_way.pop() {
-                match walk.advance(&answered, outside) {
+                match walk.advance(&answered, outside, &self.missing_folders) {
                     None => ends[path].push(Ok(walk.end.unwrap_or(LedTo::Nothing))),
                     Some(Needs::Text(link, name)) if not_held.contains(&link) => ends[path].push(Err(place_below(&walk.place(), &decoded(&name)))),
                     Some(Needs::Version(versions)) => {
@@ -295,7 +296,7 @@ impl Walk {
     }
 
     /// Go on with what git has answered, until the walk ends or needs one more answer.
-    fn advance(&mut self, answered: &Answered, outside: &PlacesOutside<'_>) -> Option<Needs> {
+    fn advance(&mut self, answered: &Answered, outside: &PlacesOutside<'_>, missing_folders: &MissingFolders) -> Option<Needs> {
         while self.end.is_none() {
             if self.outside.is_some() {
                 self.advance_outside(outside);
@@ -315,12 +316,14 @@ impl Walk {
                 }
                 _ if folder == HELD_BY_NO_COMMIT || self.above.is_empty() && is_the_git_folder(&name) => self.above.push((name.0, HELD_BY_NO_COMMIT.to_string())),
                 _ => {
-                    let key = (folder, name);
+                    let key = (folder, name.clone());
                     let held = match (self.version.take(), answered.held.get(&key)) {
                         (None, None) => return Some(Needs::Entry(key)),
                         (None, Some(versions)) if versions.len() > 1 => return Some(Needs::Version(versions.clone())),
                         (version, held) => version.or_else(|| held?.first().cloned()),
                     };
+                    let is_nothing = |held: &Held| held.name != name.0 && self.goes_up_again() && missing_folders.count_other_letters_as_missing();
+                    let held = held.filter(|held| !is_nothing(held));
                     match held {
                         Some(Held { mode, id, name }) if mode == SYMLINK_MODE => {
                             let Some(text) = answered.texts.get(&id) else {
@@ -336,6 +339,7 @@ impl Walk {
                             self.above.push((name, String::new()));
                             self.end = Some(LedTo::File(self.place(), id));
                         }
+                        None if self.goes_up_again() && missing_folders.let_pass() => self.above.push((name.0, HELD_BY_NO_COMMIT.to_string())),
                         _ => self.end = Some(LedTo::Nothing),
                     }
                 }
@@ -343,6 +347,11 @@ impl Walk {
             self.left.pop();
         }
         None
+    }
+
+    /// Tell whether a name left to follow leads up.
+    fn goes_up_again(&self) -> bool {
+        self.left.iter().any(|(name, _)| name == b"..")
     }
 
     /// Take the next name outside the repository, back in where the names are those of the working tree.

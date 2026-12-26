@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
 use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
 use saw_model::finding::{Confidence, Finding, Remediation};
-use saw_platform::files::{passes_through_a_link, path_of_bytes_lossy, path_of_text};
+use saw_platform::files::{passes_through_a_link, path_of_bytes_lossy, path_of_text, with_every_folder_there};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
@@ -51,7 +51,7 @@ fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders, judge: &dyn Co
 
 /// Tell what is at a path: whether anything is, and whether a file or folder is, behind a link too.
 fn held_at(repo: &Path, path: &SurrogateText) -> (bool, bool) {
-    (lexists(repo, path), path_of_text(path).is_some_and(|relative| repo.join(relative).exists()))
+    (lexists(repo, path), path_of_text(path).is_some_and(|relative| with_every_folder_there(&repo.join(relative)).exists()))
 }
 
 /// The suspicious findings a scan gave, each with what was at its path before the run removed anything.
