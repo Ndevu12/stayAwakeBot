@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::one_at_a_time::starting;
 use super::{Invocation, RunError, program_to_start};
 
 const CHUNK_BYTES: usize = 1 << 16;
@@ -37,7 +38,9 @@ pub fn start(invocation: &Invocation) -> Result<Streaming, RunError> {
         .stdin(if invocation.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let starting = starting();
     let mut child = command.spawn().map_err(RunError::NotStarted)?;
+    drop(starting);
     if let Some((bytes, mut pipe)) = invocation.stdin.clone().zip(child.stdin.take()) {
         thread::spawn(move || {
             let _ = pipe.write_all(&bytes);
