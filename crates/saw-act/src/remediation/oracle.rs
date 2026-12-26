@@ -55,7 +55,7 @@ pub fn payload_matchers(signatures: &Signatures) -> Signatures {
 pub struct Survives<'a> {
     repo: &'a GitRepo<'a>,
     judge: &'a dyn ContentJudge,
-    judged: RefCell<HashMap<(String, String), Option<String>>>,
+    judged: RefCell<HashMap<(SurrogateText, String), Option<String>>>,
 }
 
 impl<'a> Survives<'a> {
@@ -65,16 +65,16 @@ impl<'a> Survives<'a> {
     }
 
     /// The signature or error token the path's content in a tree confirms, None when it is clean or absent.
-    pub fn check(&self, treeish: &str, path: &str) -> Option<String> {
-        let Some(entry) = self.repo.entry_at(treeish, &SurrogateText::from(path)) else { return Some(READ_ERROR.into()) };
+    pub fn check(&self, treeish: &str, path: &SurrogateText) -> Option<String> {
+        let Some(entry) = self.repo.entry_at(treeish, path) else { return Some(READ_ERROR.into()) };
         let entry = entry?;
-        let key = (path.to_string(), entry.oid.clone());
+        let key = (path.clone(), entry.oid.clone());
         if let Some(known) = self.judged.borrow().get(&key) {
             return known.clone();
         }
         let verdict = match self.repo.blob_bytes(&entry.oid) {
             None => Some(READ_ERROR.into()),
-            Some(blob) => self.judge.confirms(&blob, path, entry.mode == "120000"),
+            Some(blob) => self.judge.confirms(&blob, &path.with_surrogates_replaced(), entry.mode == "120000"),
         };
         self.judged.borrow_mut().insert(key, verdict.clone());
         verdict

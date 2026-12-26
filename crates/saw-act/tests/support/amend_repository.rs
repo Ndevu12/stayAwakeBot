@@ -178,6 +178,11 @@ impl Repository {
         self.outcome_under("{}\n")
     }
 
+    /// Rewrite the history as `saw fix amend` does before it delivers, asking about what saw leaves to the operator.
+    pub fn outcome_asking(&self, asking: Option<Asking<'_>>) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
+        self.outcome_with("{}\n", asking)
+    }
+
     /// Rewrite the history under the operator's configuration, with nobody to ask.
     pub fn outcome_under(&self, configuration: &str) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
         self.outcome_with(configuration, None)
