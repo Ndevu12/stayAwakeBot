@@ -84,6 +84,26 @@ impl Project {
         self.git(&["rev-parse", "HEAD"])
     }
 
+    /// Commit what is put at some paths by git's store alone, where a disk that ignores letter case joins two spellings of a folder.
+    fn commit_stored(&self, put: &[(&str, Put<'_>)]) -> String {
+        let written = self.repo.with_file_name("written");
+        for (name, what) in put {
+            let (mode, content) = match what {
+                Text(text) => ("100644", text),
+                Link(target) => ("120000", target),
+                Nothing => {
+                    self.git(&["-c", "core.ignorecase=false", "update-index", "--force-remove", name]);
+                    continue;
+                }
+            };
+            fs::write(&written, content).unwrap();
+            let id = self.git(&["hash-object", "-w", "--no-filters", written.to_str().unwrap()]);
+            self.git(&["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("{mode},{id},{name}")]);
+        }
+        self.git(&["commit", "-q", "-m", "stored"]);
+        self.git(&["rev-parse", "HEAD"])
+    }
+
     /// Scan the repository with its past commits, giving what it says of them.
     fn history(&self) -> String {
         let printed = String::from_utf8_lossy(&saw(&self.sandbox, &self.repo, &["scan", "--history", "."], None).stdout).into_owned();
@@ -151,7 +171,7 @@ fn a_file_behind_a_link_is_judged_by_the_name_of_the_link() {
 #[test]
 fn a_change_behind_a_link_the_remote_has_is_judged() {
     let tasks = infected_tasks();
-    let cases: [(&str, Vec<(&str, Put<'_>)>, Vec<(&str, Put<'_>)>); 11] = [
+    let cases: [(&str, Vec<(&str, Put<'_>)>, Vec<(&str, Put<'_>)>); 10] = [
         ("the file", vec![("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../tools/t.json"))], vec![("tools/t.json", Text(&tasks))]),
         ("a file in a linked folder", vec![("tools/e/a", Text("1")), (".vscode", Link("tools/e"))], vec![("tools/e/tasks.json", Text(&tasks))]),
         ("a link on the way", vec![("a/t.json", Text(CLEAN_TASKS)), ("b/t.json", Text(&tasks)), ("tools", Link("a")), (TASKS, Link("../tools/t.json"))], vec![("tools", Link("b"))]),
@@ -161,7 +181,6 @@ fn a_change_behind_a_link_the_remote_has_is_judged() {
         ("a folder two links lead into and out of", vec![("deep/tasks.json", Text(&tasks)), ("x", Link("y")), ("y", Link("deep/dir")), (".vscode", Link("x/.."))], vec![("deep/dir/keep", Text("1"))]),
         ("a link out of the repository and back", vec![("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../../repo/tools/t.json"))], vec![("tools/t.json", Text(&tasks))]),
         ("a folder out of the repository and back", vec![("tools/e/a", Text("1")), (".vscode", Link("../repo/tools/e"))], vec![("tools/e/tasks.json", Text(&tasks))]),
-        ("a file of the same name in other letter case", vec![("tools/T.json", Text(CLEAN_TASKS)), ("tools/t.json", Text(&tasks)), (TASKS, Link("../tools/T.json"))], vec![("tools/T.json", Nothing)]),
         ("the link", vec![("tools/t.json", Text(&tasks))], vec![(TASKS, Link("../tools/t.json"))]),
     ];
     for (at, (what, on_the_remote, change)) in cases.into_iter().enumerate() {
@@ -172,6 +191,16 @@ fn a_change_behind_a_link_the_remote_has_is_judged() {
         assert_names(&project.pushed(&theirs), TASKS);
         assert!(project.history().contains(TASKS));
     }
+}
+
+#[test]
+fn a_file_of_the_same_name_in_other_letter_case_is_judged_once_the_link_leads_to_it() {
+    let tasks = infected_tasks();
+    let project = Project::new("links-other-letter-case");
+    let theirs = project.commit_stored(&[("tools/T.json", Text(CLEAN_TASKS)), ("tools/t.json", Text(&tasks)), (TASKS, Link("../tools/T.json"))]);
+    project.commit_stored(&[("tools/T.json", Nothing)]);
+    assert_names(&project.pushed(&theirs), TASKS);
+    assert!(project.history().contains(TASKS));
 }
 
 #[test]
