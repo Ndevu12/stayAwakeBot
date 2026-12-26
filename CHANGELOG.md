@@ -48,6 +48,8 @@ reader, not the mechanism or the weakness it closed.
   no longer calls the checkout clean. A link to a file your allowlist accepts stays.
 - `saw fix` finds and repairs a payload in `main` behind a link by a whole path, such as `.vscode` leading to
   `/home/you/project/tools/vscode`. It called `main` clean when you ran it from a branch without the link.
+- `saw fix` names the files that are still in your checkout when it runs without a terminal, and in `--json`. It repairs
+  editor settings that `.vscode/settings.json` links to under another file name.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your

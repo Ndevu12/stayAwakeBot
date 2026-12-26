@@ -162,11 +162,15 @@ impl ContentJudge for ByEveryName<'_> {
     }
 }
 
-/// Give a finding at the file behind its name, None when its repair needs the name the file does not have.
+/// Give a finding at the file behind its name with the repair its name calls for, None when it has none.
 fn at_file(finding: &Finding, file: &SurrogateText) -> Option<Finding> {
     let is_named_alike = folder_and_name(file).1 == folder_and_name(&finding.path).1;
     let remediation = match finding.remediation {
-        Remediation::RemoveForeignVscode if !is_named_alike => repair_for(finding).filter(|change| change.action == ChangeAction::Remove).map(|_| Remediation::RemoveFile)?,
+        Remediation::RemoveForeignVscode if !is_named_alike => match repair_for(finding)?.action {
+            ChangeAction::Remove => Remediation::RemoveFile,
+            ChangeAction::StripSettings => Remediation::StripVscodeSettings,
+            _ => return None,
+        },
         kept => kept,
     };
     Some(Finding { path: file.clone(), remediation, ..finding.clone() })
