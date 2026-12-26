@@ -1,18 +1,19 @@
 //! Judges what a command that left an operation in progress brings: carried into the folder by
 //! `saw govern apply`, held, or left out of the folder with the reason.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use saw_git::governed::Replayed;
+use saw_git::governed::{FileChange, Replayed};
 use saw_git::governed::in_progress::{Arrived, UNCARRIED};
-use saw_git::governed::runs_from_the_folder::{hook_files, top_of};
-use saw_git::governed::written::{BlobCopies, copy_out_as_written};
+use saw_git::governed::runs_from_the_folder::{hook_files, own_settings_files, top_of};
+use saw_git::governed::written::{BlobCopies, changes_between, copy_out_as_written};
 use saw_model::documents::govern::{Decision, GovernField, LeaveUnchangedDecision};
 
 use super::super::held::{HELD_VERDICTS, absolute, decision as held_decision, next_steps};
 use super::answers::{Answer, CLEAN, INCOMPLETE, said, unchecked};
 use super::arrived_state::{Checked, cannot_carry, capitalised, what_is_left, write_arrived_state};
-use super::judge::verdict_text;
+use super::judge::{changes_your_settings, verdict_text};
 use super::lockfiles_after::{Update, removed_between};
 use super::scan::OutOfTime;
 use super::Checking;
@@ -54,7 +55,10 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
     }
     let paths: Vec<String> = arrived.paths.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
     let hooks = hook_files(checking.git, Path::new(repo), &paths);
-    let asks = scanned_clean && hooks.as_ref().is_none_or(|hooks| !hooks.is_empty());
+    let settings = changes_brought(checking, &arrived).and_then(|changes| own_settings_files(checking.git, Path::new(repo), &arrived.root, &changes));
+    let changes_hooks = scanned_clean && hooks.as_ref().is_none_or(|hooks| !hooks.is_empty());
+    let changes_settings = scanned_clean && settings.as_ref().is_none_or(|settings| !settings.is_empty());
+    let asks = changes_hooks || changes_settings;
     let releasable = scanned_clean && !asks;
     if releasable {
         status.write(Path::new(repo), "checking", Some(&verdict), &[], Some("checked; ready to apply"));
@@ -79,10 +83,13 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
         }
         steps.push(what_is_left(stopped, false));
     }
-    if asks {
+    let short: String = arrived.commit.chars().take(12).collect();
+    if changes_hooks {
         let named = hooks.filter(|hooks| !hooks.is_empty()).map_or_else(|| "the folder git runs hooks from".to_string(), |hooks| hooks.join(", "));
-        let short: String = arrived.commit.chars().take(12).collect();
         steps.push(format!("The update changes {named}, which git runs as a hook in this folder. Check it, then let {short} in."));
+    }
+    if changes_settings {
+        steps.push(changes_your_settings(settings.as_deref(), &short));
     }
     if !steps.is_empty() {
         fields.push(GovernField::NextSteps(steps));
@@ -97,12 +104,20 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
     (fields, code)
 }
 
+/// List what the update changes in the folder, each file in a conflict too. None when git could not.
+fn changes_brought(checking: &Checking<'_>, arrived: &Arrived) -> Option<Vec<FileChange>> {
+    let mut changes = changes_between(checking.git, &arrived.root, &arrived.base, arrived.files_at())?;
+    let listed: BTreeSet<Vec<u8>> = changes.iter().map(|change| change.path.clone()).collect();
+    changes.extend(arrived.paths.iter().filter(|path| !listed.contains(*path)).map(|path| FileChange { path: path.clone(), ..FileChange::default() }));
+    Some(changes)
+}
+
 /// Copy out and scan the files the update leaves in the folder and each other version it brings.
 fn scan(checking: &Checking<'_>, result: &Replayed, arrived: &Arrived) -> Result<Scanned, String> {
     let open = absolute(Path::new(checking.repo));
     let open = std::fs::canonicalize(&open).unwrap_or(open);
     let store = result.holding.bare.join("objects");
-    let files_at = arrived.stopped.as_ref().map_or(arrived.commit.as_str(), |stopped| stopped.landed.as_str());
+    let files_at = arrived.files_at();
     let landing = copy_out_as_written(checking.git, checking.scratch, &open, &arrived.root, &store, files_at, &arrived.paths, "the files an update brought in", &[]);
     let sides: Vec<BlobCopies> = arrived.versions.iter().map(|(commit, names)| copy_out_as_written(checking.git, checking.scratch, &open, &arrived.root, &store, commit, names, "the files an update brings, as one side has them", &[])).collect();
     let fingerprint = checking.fingerprint();

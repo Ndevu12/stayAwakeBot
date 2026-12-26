@@ -31,18 +31,32 @@ pub fn hooks_folder(git: &Git, repo: &Path) -> Option<PathBuf> {
 pub fn hook_files(git: &Git, repo: &Path, paths: &[String]) -> Option<Vec<String>> {
     let top = top_of(git, repo)?;
     let folder = hooks_folder(git, repo)?;
-    let (folds, composes) = (case_folds(&folder), composes_names(&folder));
-    let compared = |path: &Path| {
-        let spelled = path.to_string_lossy();
-        let spelled = if composes { composed_path(&spelled, false) } else { spelled.into_owned() };
-        if folds { casefold(&spelled) } else { spelled }
-    };
-    let hooks = compared(&real_path(&folder));
+    let names = NamesAlike::below(&folder);
+    let hooks = names.compared(&real_path(&folder));
     let inside = format!("{}{}", hooks.trim_end_matches(std::path::MAIN_SEPARATOR), std::path::MAIN_SEPARATOR);
     Some(paths.iter().filter(|rel| {
-        let at = compared(&normalised(&top.join(rel.as_str())));
+        let at = names.compared(&normalised(&top.join(rel.as_str())));
         at == hooks || at.starts_with(&inside)
     }).cloned().collect())
+}
+
+/// How the filesystem holding a folder tells names apart.
+pub(super) struct NamesAlike {
+    folds_case: bool,
+    composes: bool,
+}
+
+impl NamesAlike {
+    pub(super) fn below(folder: &Path) -> NamesAlike {
+        NamesAlike { folds_case: case_folds(folder), composes: composes_names(folder) }
+    }
+
+    /// Write a path the same for every spelling the filesystem reads as one.
+    pub(super) fn compared(&self, path: &Path) -> String {
+        let spelled = path.to_string_lossy();
+        let spelled = if self.composes { composed_path(&spelled, false) } else { spelled.into_owned() };
+        if self.folds_case { casefold(&spelled) } else { spelled }
+    }
 }
 
 /// List the hook files in a folder and below, samples left out.

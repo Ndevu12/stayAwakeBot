@@ -37,6 +37,13 @@ pub struct Arrived {
     pub left_out: String,
 }
 
+impl Arrived {
+    /// Name the commit or tree the folder holds once the update is in.
+    pub fn files_at(&self) -> &str {
+        self.stopped.as_ref().map_or(self.commit.as_str(), |stopped| stopped.landed.as_str())
+    }
+}
+
 /// Describe what a command left in progress in the holding copy brings, given its work tree, its
 /// git directory, the open folder's commit, the command's kind and whether git finished it.
 pub fn arrived_in_progress(git: &Git, scratch: &Scratch, work: &Path, holding: &Path, base: &str, kind: &str, finished: bool) -> Result<Arrived, String> {
