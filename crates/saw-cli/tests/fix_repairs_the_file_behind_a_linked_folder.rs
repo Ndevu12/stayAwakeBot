@@ -64,7 +64,7 @@ fn the_payload_behind_a_linked_folder_is_removed_and_the_link_stays() {
     committed(&sandbox, &repo);
     let said = fixed(&sandbox, &repo);
     assert!(said.contains("prepared 1 change(s)") && said.contains("removed 1 confirmed file(s) from your checkout"), "{said}");
-    assert!(said.contains("changed in the folder a link leads to: tools/e/tasks.json (opened as .vscode/tasks.json)"), "{said}");
+    assert!(said.contains("changed behind a link: tools/e/tasks.json (opened as .vscode/tasks.json)"), "{said}");
     assert!(!repo.join("tools/e/tasks.json").exists() && repo.join(".vscode").is_symlink());
     assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\ttools/e/tasks.json");
     assert_eq!((scanned(&sandbox, &repo).0.as_str(), scanned_branch(&sandbox, &repo).as_str()), ("clean", "clean"));

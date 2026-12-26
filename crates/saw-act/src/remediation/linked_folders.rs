@@ -1,4 +1,4 @@
-//! Tells the name a tool opens a file by, through a link to its folder, from the stored file a repair acts on.
+//! Tells the name a tool opens a file by, through a link to the file or its folder, from the file a repair acts on.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -8,12 +8,13 @@ use saw_detect::tool_names::{is_a_tool_folder, is_read_by_a_tool};
 use saw_git::Git;
 use saw_git::history::reads::SYMLINK_MODE;
 use saw_git::working_tree::listed_entries::{Entries, head_entries, index_entries};
-use saw_model::finding::{Confidence, Finding};
+use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::files::{links_on_the_way, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
 use saw_utils::safe_text::plain;
 
+use super::changes::{ChangeAction, repair_for};
 use super::oracle::{ContentJudge, could_not_judge};
 
 /// What the mode of every regular file starts with.
@@ -26,20 +27,20 @@ pub struct LinkedFolders {
 }
 
 impl LinkedFolders {
-    /// Find the linked tool folders of a checkout among what its index and its current commit store.
-    pub fn in_checkout(git: &Git, repo: &Path) -> LinkedFolders {
+    /// Find the linked tool folders of a checkout, and the links to files its findings name, among what its index and its current commit store.
+    pub fn in_checkout(git: &Git, repo: &Path, findings: &[Finding]) -> LinkedFolders {
         let mut stored = index_entries(git, repo).unwrap_or_default();
         for (path, listed) in head_entries(git, repo).unwrap_or_default() {
             stored.entry(path).or_default().extend(listed);
         }
-        LinkedFolders::among(repo, &stored)
+        LinkedFolders::among(repo, &stored, findings)
     }
 
-    /// Find the linked tool folders among stored entries whose files are below a root.
-    pub fn among(root: &Path, stored: &Entries) -> LinkedFolders {
+    /// Find the linked tool folders, and the links to files some findings name, among stored entries whose files are below a root.
+    pub fn among(root: &Path, stored: &Entries, findings: &[Finding]) -> LinkedFolders {
         let mut links_to: BTreeMap<SurrogateText, Vec<&SurrogateText>> = BTreeMap::new();
         for link in stored_with(stored, SYMLINK_MODE).filter(|link| folder_and_name(link).1.as_str().is_some_and(is_a_tool_folder)) {
-            if let Some(folder) = folder_behind_one_link(root, link) {
+            if let Some(folder) = behind_one_link(root, link) {
                 links_to.entry(folder).or_default().push(link);
             }
         }
@@ -50,7 +51,7 @@ impl LinkedFolders {
                 opened_as.entry(file.clone()).or_default().insert(joined([link.view(), name], "/"));
             }
         }
-        LinkedFolders { opened_as }
+        LinkedFolders { opened_as }.and(&LinkedFolders::behind_file_links(root, stored, findings))
     }
 
     /// Add the linked folders found in another place.
@@ -72,6 +73,18 @@ impl LinkedFolders {
         LinkedFolders { opened_as }
     }
 
+    /// Find the stored file behind each confirmed finding at a link to a file.
+    fn behind_file_links(root: &Path, stored: &Entries, findings: &[Finding]) -> LinkedFolders {
+        let is_stored = |file: &SurrogateText| stored.get(file).is_some_and(|listed| listed.iter().any(|(mode, _)| mode.starts_with(REGULAR_FILE)));
+        LinkedFolders::behind_findings(root, findings).only(|file, name| is_stored(file) && behind_one_link(root, name).as_ref() == Some(file))
+    }
+
+    /// Tell whether a finding is at a link to a file the operator's allowlist accepts it at.
+    pub fn leads_to_an_accepted_file(&self, finding: &Finding, judge: &dyn ContentJudge) -> bool {
+        let file = self.file_behind(&finding.path);
+        file != &finding.path && judge.is_accepted_at_its_file(finding, file)
+    }
+
     /// Tell whether a link gives a file this name.
     pub fn gives(&self, file: &SurrogateText, name: &SurrogateText) -> bool {
         self.opened_as.get(file).is_some_and(|names| names.contains(name))
@@ -84,6 +97,11 @@ impl LinkedFolders {
             !names.is_empty()
         });
         self
+    }
+
+    /// Give every name a link gives a file.
+    pub fn names(&self) -> BTreeSet<SurrogateText> {
+        self.opened_as.values().flatten().cloned().collect()
     }
 
     /// Give each file a link leads to.
@@ -108,8 +126,7 @@ impl LinkedFolders {
         let mut placed: Vec<Finding> = Vec::with_capacity(findings.len());
         for finding in findings {
             let file = Some(self.file_behind(&finding.path)).filter(|file| finding.confidence == Confidence::Confirmed && !judge.is_accepted_at_its_file(&finding, file));
-            let path = file.unwrap_or(&finding.path).clone();
-            let finding = Finding { path, ..finding };
+            let finding = file.and_then(|file| at_file(&finding, file)).unwrap_or(finding);
             if !self.opened_as.contains_key(&finding.path) || !placed.contains(&finding) {
                 placed.push(finding);
             }
@@ -145,6 +162,16 @@ impl ContentJudge for ByEveryName<'_> {
     }
 }
 
+/// Give a finding at the file behind its name, None when its repair needs the name the file does not have.
+fn at_file(finding: &Finding, file: &SurrogateText) -> Option<Finding> {
+    let is_named_alike = folder_and_name(file).1 == folder_and_name(&finding.path).1;
+    let remediation = match finding.remediation {
+        Remediation::RemoveForeignVscode if !is_named_alike => repair_for(finding).filter(|change| change.action == ChangeAction::Remove).map(|_| Remediation::RemoveFile)?,
+        kept => kept,
+    };
+    Some(Finding { path: file.clone(), remediation, ..finding.clone() })
+}
+
 /// Give the paths stored under a mode that starts this way.
 fn stored_with<'e>(stored: &'e Entries, mode_start: &'static str) -> impl Iterator<Item = &'e SurrogateText> {
     stored.iter().filter(move |(_, listed)| listed.iter().any(|(mode, _)| mode.starts_with(mode_start))).map(|(path, _)| path)
@@ -160,8 +187,8 @@ fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
     folder_and_name(link).1.as_str().zip(name.as_str()).is_some_and(|(folder, name)| is_read_by_a_tool(folder, name))
 }
 
-/// Name the folder below the root that a link leads to with no other link on the way.
-fn folder_behind_one_link(root: &Path, link: &SurrogateText) -> Option<SurrogateText> {
+/// Name the file or folder below the root that a link leads to with no other link on the way.
+fn behind_one_link(root: &Path, link: &SurrogateText) -> Option<SurrogateText> {
     let root = real_path(root);
     let place = root.join(path_of_text(link)?);
     let links = links_on_the_way(&place, &|at| fs::read_link(at).ok());
