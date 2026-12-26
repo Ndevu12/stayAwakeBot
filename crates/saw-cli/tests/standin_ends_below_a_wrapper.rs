@@ -61,7 +61,7 @@ fn each_wrapper_runs_once_and_then_the_real_git() {
 /// Give the lines a script starts with to count its runs, ending by itself after many.
 fn counted(sandbox: &Isolated, name: &str) -> String {
     let log = sandbox.root().join("runs.log");
-    format!("#!/bin/sh\necho {name} >> {log:?}\n[ $(wc -l < {log:?}) -gt 200 ] && exit 99\n")
+    format!("#!/bin/sh\necho {name} >> {log:?}\n[ $(/usr/bin/wc -l < {log:?}) -gt 200 ] && exit 99\n")
 }
 
 fn assert_reached_git(done: &Output) {
@@ -70,7 +70,7 @@ fn assert_reached_git(done: &Output) {
 
 #[test]
 fn a_script_that_empties_its_environment_reaches_the_real_git() {
-    for run in ["exec env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"", "env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"\nexit $?"] {
+    for run in ["exec /usr/bin/env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"", "/usr/bin/env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"\nexit $?"] {
         let sandbox = Isolated::new("standin-wrapper-emptied").unwrap();
         let git = real_git(&sandbox);
         let one = sandbox.folder("one").unwrap().join("git");
@@ -87,7 +87,7 @@ fn a_command_saw_reads_the_repository_for_ends_below_a_script_that_empties_its_e
     let sandbox = Isolated::new("standin-wrapper-emptied-reads").unwrap();
     let git = real_git(&sandbox);
     let one = sandbox.folder("one").unwrap().join("git");
-    script(&one, &format!("{}exec env -i HOME=\"$HOME\" GIT_CONFIG_NOSYSTEM=1 PATH=\"$PATH\" git \"$@\"\n", counted(&sandbox, "one")));
+    script(&one, &format!("{}exec /usr/bin/env -i HOME=\"$HOME\" GIT_CONFIG_NOSYSTEM=1 PATH=\"$PATH\" git \"$@\"\n", counted(&sandbox, "one")));
     run_in(&git, &["init", "-q"], &work_folder(&sandbox), &sandbox_variables(&sandbox));
     let done = checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["status", "--short"]);
     assert!(done.success(), "{}", done.said());
@@ -151,7 +151,7 @@ fn a_script_runs_for_each_command_of_a_clean_shell_it_opened() {
     let sandbox = Isolated::new("standin-wrapper-clean-shell").unwrap();
     let git = real_git(&sandbox);
     let (one, typed) = (sandbox.folder("one").unwrap().join("git"), sandbox.root().join("typed.log"));
-    let clean = "[ \"$1\" = clean ] && exec env -i HOME=\"$HOME\" PATH=\"$PATH\" sh -c 'git --version; git --version'\n";
+    let clean = "[ \"$1\" = clean ] && exec /usr/bin/env -i HOME=\"$HOME\" PATH=\"$PATH\" /bin/sh -c 'git --version; git --version'\n";
     script(&one, &format!("{}echo \"$1\" >> {typed:?}\n{clean}exec git \"$@\"\n", counted(&sandbox, "one")));
     assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["clean"]));
     assert_eq!(took(&typed).unwrap().lines().filter(|word| *word == "--version").count(), 2);
