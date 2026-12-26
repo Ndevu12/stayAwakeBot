@@ -49,6 +49,18 @@ fn a_payload_the_branch_keeps_is_not_said_to_be_removed() {
 }
 
 #[test]
+fn a_payload_left_in_a_file_of_yours_is_said_to_be_in_your_commits_too() {
+    let home = Home::new(Isolated::new("fix-left-committed").unwrap());
+    let repo = home.repository("project");
+    commit(&home, &repo, &[("../postcss.config.mjs", CLEAN_CONFIG)]);
+    home.real(&repo, &["checkout", "-q", "-b", "work"]);
+    commit(&home, &repo, &[("../postcss.config.mjs", &config_with_the_payload_after_it())]);
+    let said = fixed(&home, &repo, &["--json"]);
+    assert!(said.contains("still in it: postcss.config.mjs") && said.contains("saw fix amend removes it from your commits"), "{said}");
+    assert!(said.contains("\"history_holds_payload\": true"), "{said}");
+}
+
+#[test]
 fn a_payload_removed_with_its_folder_is_not_said_to_be_in_the_checkout() {
     let home = Home::new(Isolated::new("fix-left-none").unwrap());
     let repo = home.repository("project");

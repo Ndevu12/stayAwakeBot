@@ -153,7 +153,7 @@ fn a_run_that_removes_a_payload_names_the_suspicious_file_it_leaves() {
     commit(&home, &repo, DISGUISED, SCRIPT);
     write(&repo, SETTINGS, &hook_starting("x.js"));
     let said = fixed(&home, &repo);
-    assert!(said.contains("removed 1 confirmed file(s) from your checkout") && !said.contains("your checkout is cleaned"), "{said}");
+    assert!(said.contains("your checkout has no confirmed finding left — removed 1 file(s)") && !said.contains("your checkout is cleaned"), "{said}");
     assert!(said.contains(ONLY_HERE) && said.contains(NAMED), "{said}");
     assert!(!repo.join(DISGUISED).exists() && repo.join(SETTINGS).exists());
 }

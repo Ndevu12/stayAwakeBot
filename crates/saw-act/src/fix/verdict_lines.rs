@@ -37,25 +37,24 @@ fn with_reasons(lead: Vec<String>, found: &CheckoutDetail) -> String {
     lead.into_iter().chain(found.reasons.iter().map(|reason| shown(reason, 300))).collect::<Vec<_>>().join("; ")
 }
 
-/// Say that no confirmed finding is left in a checkout that still holds something to look at, None for one that has some left.
-fn nothing_confirmed_left(state: Checkout, found: &CheckoutDetail, history_follows: bool) -> Option<String> {
-    match state {
-        Checkout::Clean => Some("your checkout has no confirmed finding left".to_string()),
-        Checkout::Cleaned => {
-            let mut line = format!("removed {} confirmed file(s) from your checkout", found.removed);
-            if found.stripped > 0 {
-                line += &format!(" and took what was found out of {} more", found.stripped);
-            }
-            let tail = if history_follows { "; your history still carries it:" } else { "; no confirmed finding is left in it" };
-            Some(line + tail)
-        }
-        Checkout::NotClean | Checkout::Unread => None,
+/// Say how many files a checkout pass removed or took something out of, empty when it changed none.
+fn files_changed(found: &CheckoutDetail) -> String {
+    match (found.removed, found.stripped) {
+        (0, 0) => String::new(),
+        (removed, 0) => format!(" — removed {removed} file(s)"),
+        (0, stripped) => format!(" — took what was found out of {stripped} file(s)"),
+        (removed, stripped) => format!(" — removed {removed} file(s); took what was found out of {stripped} more"),
     }
 }
 
+/// Say that no confirmed finding is left in a checkout that still holds something to look at, None for one that has some left.
+fn nothing_confirmed_left(state: Checkout, found: &CheckoutDetail) -> Option<String> {
+    matches!(state, Checkout::Clean | Checkout::Cleaned).then(|| format!("your checkout has no confirmed finding left{}", files_changed(found)))
+}
+
 /// Say what a checkout pass came to, naming paths when asked.
-pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follows: bool, detail: bool) -> String {
-    if found.suspicious.count > 0 && let Some(line) = nothing_confirmed_left(state, found, history_follows) {
+pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, detail: bool) -> String {
+    if found.suspicious.count > 0 && let Some(line) = nothing_confirmed_left(state, found) {
         return line;
     }
     match state {
@@ -77,14 +76,7 @@ pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follow
             };
             with_reasons(vec![head], found)
         }
-        Checkout::Cleaned if history_follows => "your checkout is cleaned; your history still carries it:".to_string(),
-        Checkout::Cleaned => {
-            let mut line = format!("your checkout is cleaned — removed {} file(s)", found.removed);
-            if found.stripped > 0 {
-                line += &format!("; took what was found out of {} more", found.stripped);
-            }
-            line
-        }
+        Checkout::Cleaned => format!("your checkout is cleaned{}", files_changed(found)),
         Checkout::Clean => "your checkout is clean".to_string(),
     }
 }
@@ -95,16 +87,16 @@ pub fn checkout_clauses(state: Checkout, found: &CheckoutDetail) -> Vec<String> 
         return Vec::new();
     }
     let suspicious = found.suspicious.sentence("").map(|line| format!("{line} — review with `saw scan`"));
-    std::iter::once(checkout_sentence(state, found, false, true)).chain(suspicious).chain(found.left_behind.iter().chain(&found.notes).cloned()).collect()
+    std::iter::once(checkout_sentence(state, found, true)).chain(suspicious).chain(found.left_behind.iter().chain(&found.notes).cloned()).collect()
 }
 
 /// Say what the run did to the checkout, naming paths when asked.
 fn checkout_line(verdict: &FixVerdict, detail: bool) -> String {
-    let (found, history_follows) = (&verdict.checkout_detail, !verdict.history.holds.is_empty());
-    if verdict.arrivals.undecided() && let Some(line) = nothing_confirmed_left(verdict.checkout, found, history_follows) {
+    let found = &verdict.checkout_detail;
+    if verdict.arrivals.undecided() && let Some(line) = nothing_confirmed_left(verdict.checkout, found) {
         return line;
     }
-    checkout_sentence(verdict.checkout, found, history_follows, detail)
+    checkout_sentence(verdict.checkout, found, detail)
 }
 
 /// Say which suspicious findings are in the checkout, listing the ones the base's own list does not name.
@@ -152,8 +144,12 @@ pub(super) fn hold_line(hold: &HistoryHold, fix: &BaseFix, it: &str) -> String {
     match hold.remedy {
         Remedy::NamedOnly => format!("stash entry {name} {}", carries(it)),
         Remedy::FixPr => {
-            let subject = if hold.place == HoldPlace::Head { "the commit you are on".to_string() } else { format!("branch '{name}'") };
-            format!("{subject} is also on '{base}'{}", fix_pr_tail(fix, &hold.paths, it))
+            let subject = match hold.place {
+                HoldPlace::Head => format!("the commit you are on is also on '{base}'"),
+                _ if name == base => format!("branch '{name}' {}", carries(it)),
+                _ => format!("branch '{name}' is also on '{base}'"),
+            };
+            subject + &fix_pr_tail(fix, &hold.paths, it)
         }
         Remedy::Amend if hold.place == HoldPlace::Head => {
             let place = if hold.on_remote { format!("is not on '{base}'") } else { "is only on this machine".to_string() };
@@ -232,9 +228,7 @@ pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
     lines.push(format!("{INDENT}{}", checkout_line(verdict, detail)));
     lines.extend(verdict.checkout_detail.left_behind.iter().chain(&verdict.checkout_detail.notes).map(|note| format!("{INDENT}{}", shown(note, 300))));
     if !verdict.history.holds.is_empty() {
-        if verdict.checkout != Checkout::Cleaned {
-            lines.push(format!("{INDENT}your history still carries it:"));
-        }
+        lines.push(format!("{INDENT}your history still carries it:"));
         for hold in &verdict.history.holds {
             let line = format!("{HOLD_INDENT}{}", hold_line(hold, &verdict.base_fix, "it"));
             lines.push(if detail { format!("{line} ({})", paths(&hold.paths)) } else { line });
