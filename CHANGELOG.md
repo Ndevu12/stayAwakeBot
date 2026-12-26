@@ -60,6 +60,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` of a bare repository finds what a scan of a checkout finds: a payload that a link such as
   `.vscode/tasks.json` opens, and a merge that adds code of its own. It called such a repository clean. With
   `--branches`, a link to a folder of your project named `hooks` or `config` is no longer reported there.
+- A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
+  followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
+  `saw fix` takes it out. Both called the repository clean until the folder was there.
 - `saw scan --history` no longer calls an editor setting and a hidden task a payload when no commit held the two
   together.
 - When `.vscode/tasks.json` is itself a link to an infected file of your repository, `saw fix` repairs that file and keeps

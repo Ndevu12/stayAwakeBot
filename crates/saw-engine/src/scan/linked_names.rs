@@ -8,7 +8,7 @@ use saw_detect::tool_names::files_tools_read;
 use saw_git::history::reads::SYMLINK_MODE;
 use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::listed_entries::{Entries, entries_in_the_index};
-use saw_platform::files::{links_on_the_way, path_of_text, path_text};
+use saw_platform::files::{links_on_the_way, path_of_text, path_text, with_every_folder_there};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::git_paths::composed_path;
 
@@ -44,7 +44,7 @@ fn names_through_links(queries: &RepositoryQueries<'_>, root: &Path, listing: &m
     let mut named = Vec::new();
     for link in links {
         let read_through_it = listing.of(&link).ok()?;
-        if root.join(&link).is_dir() {
+        if with_every_folder_there(&root.join(&link)).is_dir() {
             named.extend(read_through_it);
         } else {
             named.push(link);

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
 use saw_detect::write_sinks::link_sink_label;
-use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular};
+use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular, with_every_folder_there};
 use saw_platform::sandbox::paths::real_path;
 
 use saw_detect::matchers::FilePath;
@@ -22,8 +22,7 @@ impl Folder {
     /// not limited, is a link into a sensitive file, or cannot be read, which is recorded.
     pub fn read_bytes(&self, name: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
         let path = self.path_of(name)?;
-        let found = fs::symlink_metadata(&path).ok()?;
-        let found = if found.file_type().is_symlink() { fs::metadata(&path).ok()? } else { found };
+        let found = fs::metadata(with_every_folder_there(&path)).ok()?;
         if !found.is_file() || (limit.is_none() && self.over_the_limit(found.len())) {
             return None;
         }
@@ -64,7 +63,7 @@ impl Folder {
     /// Returns the size, or None for a file that is gone, is not a regular file, or cannot be looked
     /// at, which is recorded.
     pub(super) fn regular_size(&self, name: &FilePath, path: &Path) -> Option<u64> {
-        match fs::metadata(path) {
+        match fs::metadata(with_every_folder_there(path)) {
             Ok(found) => found.is_file().then(|| found.len()),
             Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(error) => {
@@ -85,7 +84,7 @@ impl Folder {
         if self.leads_into_a_sensitive_file(path) {
             return None;
         }
-        match open_regular(path, Follow::Links, None) {
+        match open_regular(&with_every_folder_there(path), Follow::Links, None) {
             Ok((file, _)) => Some(file),
             Err(stopped) => {
                 self.note_not_opened(name, path, stopped);
@@ -110,7 +109,7 @@ impl Folder {
             return Vec::new();
         }
         let half = u64::try_from(self.max_file_bytes.div_euclid(2).max(1)).unwrap_or(1);
-        match head_and_tail(path, half, Follow::Links) {
+        match head_and_tail(&with_every_folder_there(path), half, Follow::Links) {
             Ok((head, tail)) => [head.as_slice(), TRUNCATION_MARKER, tail.as_slice()].concat(),
             Err(stopped) => {
                 self.note_not_opened(&file_name, path, stopped);

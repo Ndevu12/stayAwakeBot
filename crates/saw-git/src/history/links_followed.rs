@@ -30,7 +30,7 @@ const FOLDERS_ASKED: usize = 200;
 
 /// The folder of git's own files, in every checkout and in no commit.
 const GIT_FOLDER: &str = ".git";
-/// Stands for the id of a folder a checkout has whose files no commit of the repository holds.
+/// Stands for the id of a folder that a checkout has or can get, whose files no commit of the repository holds.
 const HELD_BY_NO_COMMIT: &str = "";
 
 /// Where a path leads in one commit: the place without links, and the id of what lies there.
@@ -315,7 +315,7 @@ impl Walk {
                 }
                 _ if folder == HELD_BY_NO_COMMIT || self.above.is_empty() && is_the_git_folder(&name) => self.above.push((name.0, HELD_BY_NO_COMMIT.to_string())),
                 _ => {
-                    let key = (folder, name);
+                    let key = (folder, name.clone());
                     let held = match (self.version.take(), answered.held.get(&key)) {
                         (None, None) => return Some(Needs::Entry(key)),
                         (None, Some(versions)) if versions.len() > 1 => return Some(Needs::Version(versions.clone())),
@@ -336,7 +336,8 @@ impl Walk {
                             self.above.push((name, String::new()));
                             self.end = Some(LedTo::File(self.place(), id));
                         }
-                        _ => self.end = Some(LedTo::Nothing),
+                        None => self.above.push((name.0, HELD_BY_NO_COMMIT.to_string())),
+                        Some(_) => self.end = Some(LedTo::Nothing),
                     }
                 }
             }

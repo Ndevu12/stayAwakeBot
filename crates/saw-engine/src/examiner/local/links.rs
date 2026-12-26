@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
-use saw_platform::files::{LinkMet, links_on_the_way, path_text, walk_by_path};
+use saw_platform::files::{LinkMet, links_on_the_way, path_text, walk_by_path, with_every_folder_there};
 use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
@@ -53,7 +53,7 @@ impl LocalTarget<'_> {
             .filter(|path| fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()))
             .map(|path| LinkMet {
                 left_out: path.file_name().and_then(|name| name.to_str()).is_some_and(|name| self.folder.coverage().folder(&relative_or_whole(root, &path), name) != FolderReading::Read),
-                names_folder: fs::metadata(&path).is_ok_and(|meta| meta.is_dir()),
+                names_folder: with_every_folder_there(&path).is_dir(),
                 path: relative_or_whole(root, &path),
             })
             .collect()
