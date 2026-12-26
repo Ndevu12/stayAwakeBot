@@ -75,7 +75,7 @@ impl StandsIn {
         StandsIn { folder_id: identity(&folder, Follow::Links).ok(), folder, copy: real_path(copy), as_made: copy.to_path_buf(), tracked, submodules: Vec::new(), stored_links: BTreeMap::new(), git_folder: None }
     }
 
-    /// Read a copy as a checkout of a bare repository, at a place beside the repository that nothing else has.
+    /// Let a copy stand for a checkout of a bare repository, at a free place beside it.
     pub fn a_checkout_of(bare_repository: &Path, copy: &Path) -> StandsIn {
         let git_folder = real_path(bare_repository);
         let beside = |name: String| git_folder.with_file_name(name);
