@@ -100,6 +100,8 @@ pub enum SettingsOf {
     TheCopy,
     /// The repository's own as they apply with the copy checked out: a path that leads into the repository leads to the copy's file.
     ACheckout(StandsIn),
+    /// The repository's own as its folder holds them: it is bare, and only the links of the copy lead where they do in a checkout.
+    ABareRepository(StandsIn),
 }
 
 /// The commit a reading of only the later changes starts from, and the merges made after it.

@@ -164,6 +164,12 @@ impl<'a> CommitCopy<'a> {
         is_there.then(|| PlannedTarget { within: None, include_only: Some(vec![file]), kind: TargetKind::OneFile, ..whole })
     }
 
+    /// Plan the copy in the place of a bare repository, which keeps the git settings and hooks its own folder holds.
+    pub(super) fn in_place_of_a_bare_repository(&self, planned: &PlannedTarget) -> Option<PlannedTarget> {
+        let stands_for = RepositoryRevision { settings_of: SettingsOf::ABareRepository(self.stands_in.clone()), ..self.as_a_checkout() };
+        Some(PlannedTarget { stands_for: Some(stands_for), ..self.in_place_of(planned)? })
+    }
+
     fn as_a_checkout(&self) -> RepositoryRevision {
         RepositoryRevision { repository: self.repo.clone(), revision: self.commit.clone(), settings_of: SettingsOf::ACheckout(self.stands_in.clone()) }
     }

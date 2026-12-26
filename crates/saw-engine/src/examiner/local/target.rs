@@ -12,6 +12,7 @@ use saw_platform::deadline::Deadline;
 
 use super::{GitAccess, LocalTarget, TargetMark};
 use crate::examiner::matcher_runs::Examined;
+use crate::planner::SettingsOf;
 use crate::policy::Coverage;
 
 impl<'a> Examined for LocalTarget<'a> {
@@ -149,9 +150,9 @@ impl Target for LocalTarget<'_> {
 impl LocalTarget<'_> {
     /// Read what git would execute for the target's repository, None for a folder that is none.
     pub(super) fn what_git_runs(&self) -> Option<&ExecSurface> {
-        let read = || match (self.git?, &self.stands_in) {
-            (GitAccess { git, pass, .. }, Some(stands_in)) => read_exec_surface_with(git, pass, self.git_folder(), stands_in),
-            (GitAccess { git, pass, .. }, None) => read_exec_surface(git, pass, self.git_folder()),
+        let read = || match (self.git?, self.history_at.as_ref().map(|at| &at.settings_of)) {
+            (GitAccess { git, pass, .. }, Some(SettingsOf::ACheckout(stands_in))) => read_exec_surface_with(git, pass, self.git_folder(), stands_in),
+            (GitAccess { git, pass, .. }, _) => read_exec_surface(git, pass, self.git_folder()),
         };
         self.exec_surface.get_or_init(read).as_ref()
     }
