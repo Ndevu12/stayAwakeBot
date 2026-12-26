@@ -19,6 +19,9 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- `saw auth app register --no-browser` shows each address to open in a browser, where it showed
+  none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
+  GitHub with the commands that sign you in.
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
 - When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook

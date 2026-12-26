@@ -21,7 +21,7 @@ saw auth app show [--no-stream]
 | `app register` | Register and install an App through GitHub's browser manifest flow, storing the credentials locally (mode `0600`). Idempotent: with an App already configured it points you at installing that same App elsewhere. |
 | `app show` | Whether a local App config is present, with its install and settings URLs. |
 | `--name NAME` | App display name (default: `StayAwakeBot`). |
-| `--no-browser` | Print the manifest URL instead of opening a browser. |
+| `--no-browser` | Show each address to open in a browser instead of opening one. |
 | `--replace` | Register a brand-new App even if one is configured. |
 
 Which credential `saw` picks, and the least privilege each command needs, are in

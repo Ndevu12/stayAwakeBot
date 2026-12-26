@@ -12,8 +12,8 @@ pub fn phrase(cause: Cause) -> &'static str {
     match cause {
         Cause::NotAGitRepository => "not a git repository",
         Cause::WorkingTreeNotClean => "working tree is not clean; commit or stash first",
-        Cause::NoRemote => "no remote",
-        Cause::NoCredential => "no credential",
+        Cause::NoRemote => "no GitHub remote",
+        Cause::NoCredential => "not signed in to GitHub: run `gh auth login` or `saw auth app register`",
         Cause::ScanDidNotFinish => "the scan did not finish",
         Cause::NoConfirmedPayload => "no confirmed payload in the checkout or in the repository's past commits",
         Cause::ManyConfirmedCommits => "{detail} confirmed past commits",

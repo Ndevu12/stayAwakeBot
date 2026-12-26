@@ -41,9 +41,10 @@ pub fn already_registered(app: &AppView, confirmed: bool, drawing: Drawing) -> S
 }
 
 /// Say a new App is being registered and what the browser will ask for.
-pub fn registering(drawing: Drawing) -> String {
+pub fn registering(drawing: Drawing, opens_a_browser: bool) -> String {
     let mut lines = vec![drawing.painted("Registering a StayAwakeBot GitHub App", "info")];
-    lines.extend(drawing.block("a browser will open: create App → install on your account/org → return here", 2));
+    let how = if opens_a_browser { "a browser will open" } else { "open each address below in a browser" };
+    lines.extend(drawing.block(&format!("{how}: create App → install on your account/org → return here"), 2));
     joined(&lines)
 }
 
@@ -65,7 +66,7 @@ pub struct NewApp {
 /// Write what register prints once a new App is registered.
 pub fn registered(app: &NewApp, drawing: Drawing) -> String {
     let mut lines = vec![drawing.painted(&format!("✓ registered App id={} slug={}", app.id, app.slug), "ok")];
-    lines.extend(drawing.block(&format!("credentials saved to {} (mode 0600)", app.config_path), 2));
+    lines.extend(drawing.block(&format!("saw signs in as this App from {}, which only you can read", app.config_path), 2));
     match &app.installation_id {
         Some(installation_id) => lines.extend(drawing.marked(&format!("installed (installation_id={installation_id})"), 2, "✓ ", "ok")),
         None => {
@@ -76,6 +77,6 @@ pub fn registered(app: &NewApp, drawing: Drawing) -> String {
     lines.push(String::new());
     lines.push(drawing.painted("next", "info") + "  · confirm open_guard_pr is allowed");
     lines.push(drawing.command_line("saw auth status", 2));
-    lines.extend(drawing.block("this App is operator-managed — you own the registration and credentials.", 2));
+    lines.extend(drawing.block("this App is yours, and you manage it on GitHub.", 2));
     joined(&lines)
 }
