@@ -19,20 +19,27 @@ pub struct LinkedFiles {
 }
 
 impl LinkedFiles {
-    /// Follow each name in one commit and keep the ones a link leads elsewhere, None when git could not answer. Where a folder on the
-    /// way that the commit does not hold leaves the end in doubt, `opens` tells whether a name leads to a stored file, given its id.
-    pub fn followed_in(objects: &GitRepo<'_>, commit: &str, names: BTreeSet<SurrogateText>, opens: impl Fn(&SurrogateText, &SurrogateText, &str) -> bool) -> Option<LinkedFiles> {
+    /// Follow each name in one commit and keep the ones a link leads elsewhere, None when git could not answer. A name that goes over
+    /// a folder the commit does not hold leads to the files `is_infected` confirms under it, or to the one file there is when `opens` says it does.
+    pub fn followed_in(
+        objects: &GitRepo<'_>,
+        commit: &str,
+        names: BTreeSet<SurrogateText>,
+        is_infected: impl Fn(&SurrogateText, &SurrogateText, &str) -> bool,
+        opens: impl Fn(&SurrogateText, &SurrogateText) -> bool,
+    ) -> Option<LinkedFiles> {
         let asked: Vec<(String, SurrogateText)> = names.into_iter().map(|name| (commit.to_string(), name)).collect();
         let mut linked = LinkedFiles::default();
         let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to(&asked))?;
         for (at, (_, name)) in asked.iter().enumerate() {
-            let is_certain = in_each_view.iter().all(|led_to| led_to[at] == in_each_view[0][at]);
-            for led_to in &in_each_view {
-                match &led_to[at] {
-                    LedTo::File(file, id) if is_certain || opens(name, file, id) => linked.add(file, name),
-                    _ => {}
-                }
+            let ends: Vec<&LedTo> = in_each_view.iter().map(|led_to| &led_to[at]).collect();
+            let is_certain = ends.iter().all(|end| *end == ends[0]);
+            let files: BTreeMap<&SurrogateText, &String> = ends.into_iter().filter_map(|end| if let LedTo::File(file, id) = end { Some((file, id)) } else { None }).collect();
+            let mut led_to: Vec<&SurrogateText> = files.iter().filter(|(file, id)| is_certain || is_infected(name, file, id)).map(|(file, _)| *file).collect();
+            if led_to.is_empty() && files.len() == 1 {
+                led_to.extend(files.into_keys().filter(|file| opens(name, file)));
             }
+            led_to.into_iter().for_each(|file| linked.add(file, name));
         }
         Some(linked)
     }
