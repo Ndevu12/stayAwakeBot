@@ -70,6 +70,7 @@ pub fn replay_with(git: &Git, holding: &Holding, command: &ReplayedCommand, sign
     let words: Vec<&str> = command.rest.iter().map(String::as_str).collect();
     let mut request = Request::new(Some(&place), shape.with(&words));
     request.typed_options = options;
+    request.identity = command.identity();
     request.timeout = LOCAL_TIMEOUT * REPLAY_TIME_FACTOR;
     let done = ran(git, &request);
     let exit_code = done.as_ref().and_then(|done| done.code);

@@ -176,3 +176,16 @@ fn a_checkout_with_suspicious_findings_is_never_called_clean() {
     assert_eq!(clauses, ["your checkout has no confirmed finding left", "1 suspicious (heuristic) finding is in your checkout — review with `saw scan`"]);
     assert!(checkout_clauses(Checkout::Clean, &detail(0, None)).is_empty());
 }
+
+#[test]
+fn a_line_names_the_first_files_still_in_the_checkout_and_the_record_names_all() {
+    let _isolated = Isolated::new("verdict-names-files").unwrap();
+    let still_in: Vec<SurrogateText> = (1..=7).map(|at| format!("lib/{at}.js").into()).collect();
+    let checkout_detail = CheckoutDetail { still_in, left_behind: vec!["read this file, and delete it when nothing needs it: /mine/t.json".into()], ..CheckoutDetail::default() };
+    let verdict = FixVerdict { checkout_detail, ..FixVerdict::new("acme/app", prepared(BaseState::NothingToFix), Checkout::NotClean) };
+    let said = render_fix_verdict(&verdict, false);
+    assert!(said.contains("7 confirmed file(s) are still in it: lib/1.js, lib/2.js, lib/3.js, lib/4.js, lib/5.js and 2 more") && said.contains("/mine/t.json"), "{said}");
+    assert!(render_fix_verdict(&verdict, true).contains("lib/5.js, lib/6.js, lib/7.js"));
+    let record = remediation_record("acme/app", Some(&verdict), &[]).to_string();
+    assert!(record.contains("lib/7.js") && record.contains("/mine/t.json"), "{record}");
+}

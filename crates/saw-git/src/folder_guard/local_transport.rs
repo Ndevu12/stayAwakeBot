@@ -10,7 +10,7 @@ use saw_platform::files::path_of_bytes;
 
 use super::git::Git;
 use super::starts_no_program::names_a_repository_or_settings;
-use super::{paths, Environment};
+use super::Environment;
 use crate::command_typing::command_line::{self, configured_alias};
 use crate::command_typing::destinations::{addresses_of, is_network_address};
 use crate::command_typing::git_reads::{AnswersReads, Call};
@@ -67,12 +67,6 @@ pub fn reached_here(git: &Git, folder: &Path, args: &[String], environ: &Environ
         return ReachedHere::Unknown(GIVES_ITS_OWN_SETTINGS.to_string());
     }
     let place = (sub != CLONE).then_some(target.as_path());
-    if place.is_none() {
-        match paths::no_hooks_folder(environ) {
-            Ok(no_hooks) => git.use_no_hooks_folder(&no_hooks),
-            Err(why) => return ReachedHere::Unknown(why),
-        }
-    }
     let Some(addresses) = addresses_of(&named, sub == PUSH, place, git) else { return ReachedHere::Unknown(NOT_NAMED.to_string()) };
     let mut reached = Vec::new();
     let mut relative_from = None;

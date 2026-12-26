@@ -37,7 +37,7 @@ pub fn command() -> Command {
             shared_options::stream(),
             shared_options::no_stream(),
             Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
+            shared_options::config(),
             Opt::flag(&["-r", "--remote"], "remote", "scan GitHub repos instead of local: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
             Opt::repeated(&["--user"], "user", Some("USER"), "scan this GitHub user's repos (repeatable; implies --remote)"),
             Opt::repeated(&["--org"], "org", Some("ORG"), "scan this GitHub org's repos (repeatable; implies --remote)"),

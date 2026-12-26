@@ -11,7 +11,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::RewriteRun;
 use super::own_lines::KeptText;
-use crate::amend::history::{Reading, Repair};
+use crate::amend::history::{LinkedFiles, Reading, Repair};
 use crate::amend::plan::{TextCheck, Holders, PlanRepo, Purges, Removals, Substitutes, Survives};
 use crate::fix::arrival_questions::Asking;
 use crate::remediation::delivery::{Brought, Ordered};
@@ -25,6 +25,8 @@ pub struct At<'c, 'a, 'r> {
     pub survives: Survives<'c>,
     pub reading: &'c Reading<'c>,
     pub resolver: Option<Asking<'r>>,
+    /// The files the scan found through links in the last commit.
+    pub linked: &'c LinkedFiles,
 }
 
 /// A path repaired in place: whether a text carries the payload, and the text without it.
@@ -103,6 +105,8 @@ pub struct Plan<'a> {
     pub blocked_infected: BTreeMap<String, (String, String)>,
     /// The scan's findings, with those of the committed files when the checkout has changes.
     pub scan_findings: Vec<saw_model::finding::Finding>,
+    /// Whether an uncommitted change infects a file the last commit holds clean.
+    pub infected_uncommitted: bool,
 }
 
 impl Plan<'_> {

@@ -283,3 +283,37 @@ fn an_export_is_saved_in_a_run_folder_that_goes_when_the_download_stops() {
     let run = saved[0].ancestors().find(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(ROOT_PREFIX)));
     assert!(run.is_some_and(|run| !run.exists()), "{saved:?}");
 }
+
+/// Update a database from several threads at once, each with an ecosystem and an export of its own.
+fn update_at_once(cache: &Path, updates: &[(&str, &[u8])]) {
+    std::thread::scope(|all| {
+        for (ecosystem, record) in updates {
+            all.spawn(|| update(&[ecosystem.to_string()], cache, &served(&[("a.json", record)]), &NOW, &mut |_| {}).unwrap());
+        }
+    });
+}
+
+#[test]
+fn updates_at_the_same_moment_leave_a_database_that_holds_them_all() {
+    let sandbox = Isolated::new("advisory-update-at-once").unwrap();
+    for round in 0..40 {
+        let cache = sandbox.root().join(format!("advisories-{round}"));
+        update_at_once(&cache, &[("npm", MALWARE), ("npm", VULNERABILITY), ("pypi", MALWARE), ("cargo", MALWARE)]);
+        let status = health(&cache, &NOW);
+        assert_eq!((names_held(&status).len(), status.mismatches, status.integrity_ok), (3, Vec::new(), true), "round {round}");
+    }
+}
+
+#[test]
+fn a_database_read_during_updates_is_read_whole() {
+    let sandbox = Isolated::new("advisory-update-while-read").unwrap();
+    let cache = sandbox.root().join("advisories");
+    update_at_once(&cache, &[("npm", MALWARE), ("pypi", MALWARE)]);
+    std::thread::scope(|all| {
+        let updating = all.spawn(|| (0..40).for_each(|round| update_at_once(&cache, &[("npm", [MALWARE, VULNERABILITY][round % 2])])));
+        while !updating.is_finished() {
+            let reading = load_corpus(&cache);
+            assert_eq!((reading.warnings, reading.verification), (Vec::new(), RecordsVerification::EveryFileVerified));
+        }
+    });
+}

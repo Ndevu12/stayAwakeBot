@@ -20,14 +20,15 @@ pub use messages::tracking_branch;
 pub const UNLISTED: &str = "the pull gives an option git does not list";
 pub const UNKNOWN_GIT_VERSION: &str = "the version of git could not be read";
 
-/// The copy a pull replays in: its work tree, its git folder, its object format, and the `-c`
-/// settings each step after the fetch takes.
+/// The copy a pull replays in: its work tree, its git folder, its object format, the `-c` settings
+/// each step after the fetch takes, and who each commit a step makes names.
 #[derive(Debug, Clone)]
 pub struct PullCopy {
     pub work: PathBuf,
     pub git_dir: PathBuf,
     pub object_format: String,
     pub settings: Vec<String>,
+    pub identity: crate::commit_identity::CommitIdentity,
 }
 
 /// Whether a replayed pull finished, and what it wrote to its output and to its errors.

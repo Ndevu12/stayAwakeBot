@@ -5,7 +5,7 @@
 mod support;
 
 use std::cell::Cell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_act::amend::history::{CommittedFiles, Placing, VersionScan, VersionsScanned};
 use saw_act::amend::rewrite::{Found, RewriteGithub, RewriteRun, Rewritten, rewrite_history};
@@ -56,6 +56,10 @@ impl CommittedFiles for MarkScan<'_> {
         let stored = |path: &&str| self.objects.entry_at(commit, &SurrogateText::from(*path)).flatten();
         let carried = ["near/a.txt", "far/b.txt"].into_iter().filter(|path| stored(path).is_some_and(|entry| self.carries(&entry.oid)));
         Some(FolderScan { findings: carried.map(finding).collect(), ..FolderScan::default() })
+    }
+
+    fn scan_checkout(&self, repo: &Path, commit: &str, _files: Vec<PathBuf>) -> Option<FolderScan> {
+        self.scan_commit(repo, commit)
     }
 }
 

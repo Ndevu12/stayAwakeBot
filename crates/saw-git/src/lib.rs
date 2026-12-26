@@ -49,6 +49,7 @@ pub mod stall_record;
 pub mod stored;
 pub mod streaming;
 pub mod submodules;
+pub mod system_places;
 pub mod tracked_content;
 pub mod transfer;
 pub mod unchecked_path;
@@ -135,11 +136,18 @@ pub fn is_owned(path: &Path) -> bool {
     owned().lock().expect("the owned set is never poisoned").contains(&key(path))
 }
 
-/// saw's own folders git runs with: an empty hooks folder, and a folder outside any repository.
+/// The folders git runs with: a hooks folder without hooks, and a folder outside any repository.
 #[derive(Debug, Clone)]
 pub struct Folders {
     pub empty_hooks: PathBuf,
     pub neutral: PathBuf,
+}
+
+impl Folders {
+    /// Name the places of the operating system that serve as both.
+    pub fn of_the_system() -> Folders {
+        Folders { empty_hooks: system_places::no_hooks_place(), neutral: system_places::outside_every_repository() }
+    }
 }
 
 /// One git command to run.

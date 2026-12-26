@@ -83,11 +83,12 @@ pub fn report(page: &Page, facts: &PushCheckFacts) -> String {
             lines.extend(page.fix(&format!("saw scan --history {display}"), "check"));
         }
         PushVerdict::Confirmed => {}
-        PushVerdict::Read { checked, read_in_part, outside_git, submodules, merges } => {
+        PushVerdict::Read { checked, read_in_part, outside_git, submodules, links_not_held, merges } => {
             let skipped: Vec<String> = [
                 counted(*read_in_part, "file too large to read in full", "files too large to read in full"),
                 counted(*outside_git, "Git LFS file", "Git LFS files"),
                 counted(*submodules, "submodule", "submodules"),
+                counted(*links_not_held, "link that is not on this disk", "links that are not on this disk"),
             ]
             .into_iter()
             .filter(|said| !said.is_empty())

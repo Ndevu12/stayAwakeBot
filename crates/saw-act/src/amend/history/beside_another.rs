@@ -21,7 +21,7 @@ pub fn is_malware_in(reading: &Reading<'_>, commit: &str, entry: &Introduced, li
 
 /// List the commits where a file is malware beside one of the listed files.
 fn infected_with(reading: &Reading<'_>, path: &SurrogateText, listed: &BTreeSet<SurrogateText>, commits: &[String], unread: &mut Vec<String>) -> BTreeSet<String> {
-    let held = |path: &SurrogateText| reading.objects.held_at(commits, std::slice::from_ref(path)).map(|held| held.into_iter().map(|mut here| here.pop().flatten()).collect::<Vec<_>>());
+    let held = |path: &SurrogateText| reading.objects.files_led_to(commits, std::slice::from_ref(path)).map(|held| held.into_iter().map(|mut here| here.pop().flatten()).collect::<Vec<_>>());
     let mut infected = BTreeSet::new();
     let Some(own) = held(path) else {
         unread.push(every_copy(path));
