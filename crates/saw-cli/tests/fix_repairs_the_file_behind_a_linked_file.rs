@@ -180,8 +180,8 @@ fn a_file_behind_a_second_link_stays_on_your_disk_with_your_edit() {
 }
 
 #[test]
-fn a_staged_file_that_is_still_infected_on_your_disk_or_still_staged_is_not_said_to_be_removed() {
-    for state in ["behind-two-links", "index-locked"] {
+fn a_staged_file_is_said_to_be_removed_only_when_it_left_the_disk_or_the_staged_changes() {
+    for (state, removed) in [("behind-two-links", vec![]), ("index-locked", vec![]), ("index-locked-and-on-disk", vec![FILE])] {
         let (sandbox, repo) = sandboxed(&format!("fix-staged-still-{state}"));
         written(&repo, FILE, &payload_tasks());
         if state == "behind-two-links" {
@@ -193,13 +193,15 @@ fn a_staged_file_that_is_still_infected_on_your_disk_or_still_staged_is_not_said
         git(&sandbox, &repo, &["add", "-A"]);
         if state == "index-locked" {
             fs::remove_file(repo.join(NAME)).unwrap();
+        }
+        if state != "behind-two-links" {
             fs::write(repo.join(".git/index.lock"), "").unwrap();
         }
         let done = saw(&sandbox, &repo, &["fix", "--json", "."], None);
         let record: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap();
         let result = &record["results"][0];
-        assert!(result["removed"] == serde_json::json!([]) && done.said().contains("your checkout is not clean"), "{state}: {result} {}", done.said());
-        assert!(repo.join(FILE).exists(), "{state}: {}", done.said());
+        assert!(result["removed"] == serde_json::json!(removed) && done.said().contains("your checkout is not clean"), "{state}: {result} {}", done.said());
+        assert_eq!(repo.join(FILE).exists(), removed.is_empty(), "{state}: {}", done.said());
     }
 }
 

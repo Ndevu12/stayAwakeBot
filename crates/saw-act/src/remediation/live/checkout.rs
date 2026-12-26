@@ -252,7 +252,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let fresh = StoredContent::new(checkout.git, repo, judge_of_staged);
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
     let still_carries = |path: &SurrogateText| carries_where_it_leads(&repo.join(path_of_text(path)?), &path.with_surrogates_replaced(), judge_of_staged);
-    let not_taken_out = staged.iter().chain(staged_only.iter().filter(|path| still_carries(path) != Some(false))).cloned().collect();
+    let not_taken_out = staged_only.iter().filter(|path| staged.contains(path) || still_carries(path) != Some(false)).cloned().collect();
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
         suspicious: to_review.left(repo),

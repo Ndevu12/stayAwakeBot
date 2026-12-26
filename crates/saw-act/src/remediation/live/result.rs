@@ -60,7 +60,7 @@ pub struct CheckoutResult {
     pub staged: Vec<SurrogateText>,
     pub unstaged: Vec<SurrogateText>,
     pub cleared: Vec<SurrogateText>,
-    /// The paths among them that are still staged, or were staged and still carry the payload on the disk.
+    /// The staged payloads among them that are still staged or still on the disk.
     pub not_taken_out: Vec<SurrogateText>,
     pub index_unread: String,
     pub settings_left: Vec<String>,
