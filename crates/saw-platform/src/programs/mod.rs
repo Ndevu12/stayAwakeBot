@@ -32,6 +32,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::own_search_path::{for_lookups, lies_in_the_working_folder, program_path, with_program_path};
+use crate::search_paths::PATH;
+
 /// What saw hands a program. Its Debug form names the environment's variables and hides their values.
 #[derive(Clone, Default)]
 pub struct Invocation {
@@ -101,14 +104,19 @@ impl std::error::Error for RunError {}
 const POLL: Duration = Duration::from_millis(5);
 
 fn program_to_start(invocation: &Invocation) -> Result<PathBuf, RunError> {
-    on_path::resolved(&invocation.program, &crate::env::Environment::from_process()).map_err(RunError::NotStarted)
+    let program = on_path::resolved(&invocation.program, &for_lookups(&crate::env::Environment::from_process())).map_err(RunError::NotStarted)?;
+    if lies_in_the_working_folder(&program) {
+        let refused = format!("{} is in the folder saw runs in", program.display());
+        return Err(RunError::NotStarted(io::Error::new(io::ErrorKind::PermissionDenied, refused)));
+    }
+    Ok(program)
 }
 
 /// Run one program on saw's terminal. Takes the invocation. Returns the exit code, none when a
 /// signal ended it, or why it did not finish.
 pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(invocation.arguments()).env_clear().envs(&invocation.env);
+    command.args(invocation.arguments()).env_clear().envs(with_program_path(&invocation.env, &[]));
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }
@@ -190,7 +198,7 @@ pub fn process_id() -> u32 {
 /// Run one program to completion. Takes the invocation. Returns what it did, or why it did not finish.
 pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.env_clear().envs(&invocation.env);
+    command.env_clear().envs(with_program_path(&invocation.env, &[]));
     completed(command, invocation)
 }
 
@@ -198,7 +206,14 @@ pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
 /// Takes the invocation, whose environment is not read. Returns what it did, or why it did
 /// not finish.
 pub fn run_in_saws_environment(invocation: &Invocation) -> Result<Finished, RunError> {
-    completed(Command::new(program_to_start(invocation)?), invocation)
+    let mut command = Command::new(program_to_start(invocation)?);
+    if let Some(path) = std::env::var_os(PATH) {
+        match program_path(&path, &[]) {
+            Some(path) => command.env(PATH, path),
+            None => command.env_remove(PATH),
+        };
+    }
+    completed(command, invocation)
 }
 
 fn completed(command: Command, invocation: &Invocation) -> Result<Finished, RunError> {

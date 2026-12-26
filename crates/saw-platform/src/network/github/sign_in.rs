@@ -8,6 +8,7 @@ use saw_utils::characters::is_space;
 
 use super::app_installation::{installation_token, AppFailure, AppMinting};
 use crate::env::{Environment, GH_SECURITY_TOKEN, GITHUB_TOKEN};
+use crate::own_search_path::for_lookups;
 use crate::programs::on_path::program_on_path;
 use crate::programs::Asker;
 
@@ -54,7 +55,7 @@ impl std::fmt::Debug for SignIn {
 
 /// Find the GitHub CLI on PATH. Takes the environment. Returns its path, or none.
 pub fn gh_path(env: &Environment) -> Option<PathBuf> {
-    program_on_path("gh", env)
+    program_on_path("gh", &for_lookups(env))
 }
 
 /// Tell whether the GitHub CLI is on PATH. Takes the environment. Returns the answer.

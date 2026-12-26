@@ -29,7 +29,7 @@ pub struct Streaming {
 /// program, or why it did not start.
 pub fn start(invocation: &Invocation) -> Result<Streaming, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(invocation.arguments()).env_clear().envs(&invocation.env);
+    command.args(invocation.arguments()).env_clear().envs(crate::own_search_path::with_program_path(&invocation.env, &[]));
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }

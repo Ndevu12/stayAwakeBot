@@ -6,9 +6,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use crate::env::Environment;
-use crate::sandbox::paths::real_path;
 use crate::files::same_file;
 use crate::os_text::{os_string_of_text, os_text};
+use crate::working_folder::WorkingFolder;
 
 pub const PATH: &str = "PATH";
 pub const PYTHONPATH: &str = "PYTHONPATH";
@@ -114,30 +114,19 @@ pub fn names_the_working_folder(entry: &str, rules: &SearchRules) -> bool {
     Path::new(folder).is_absolute() && is_the_working_folder_or_in_it(Path::new(folder), rules)
 }
 
-fn is_the_working_folder_or_in_it(folder: &Path, rules: &SearchRules) -> bool {
-    let Some(working) = rules.working_folder.as_deref() else { return false };
-    let working = normcase(&real_path(working));
-    let place = normcase(&real_path(folder));
-    let home_unknown = rules.home.to_string_lossy().starts_with('~');
-    let above_home = !home_unknown && holds(&working, &normcase(&real_path(&rules.home)));
-    if place == working || above_home {
-        return place == working;
-    }
-    holds(&working, &place)
+/// Tell whether the absolute PATH folders in the working folder are left out: true for a known
+/// working folder that holds none of the system's own program folders.
+pub fn guards_absolute_folders(rules: &SearchRules, variables: &BTreeMap<String, String>) -> bool {
+    let Some(working) = rules.working_folder.as_deref().map(WorkingFolder::at) else { return false };
+    let system = system_program_folders(variables, rules.windows).unwrap_or_default();
+    let mut folders = system.split(separator(rules.windows)).filter(|folder| !folder.is_empty());
+    !folders.any(|folder| working.holds(Path::new(folder)))
 }
 
-#[cfg(windows)]
-fn normcase(path: &Path) -> PathBuf {
-    PathBuf::from(path.to_string_lossy().replace('/', "\\").to_lowercase())
-}
-
-#[cfg(not(windows))]
-fn normcase(path: &Path) -> PathBuf {
-    path.to_path_buf()
-}
-
-fn holds(folder: &Path, path: &Path) -> bool {
-    folder.is_absolute() == path.is_absolute() && path.starts_with(folder)
+/// Tell whether an absolute folder is the working folder or a folder in it, counting only the
+/// working folder itself when that is the home folder or a folder above it.
+pub fn is_the_working_folder_or_in_it(folder: &Path, rules: &SearchRules) -> bool {
+    WorkingFolder::of(rules).is_some_and(|working| working.holds(folder))
 }
 
 fn absolute_from(working: &Path, entry: &str) -> PathBuf {
@@ -220,16 +209,15 @@ pub fn system_program_folders(variables: &BTreeMap<String, String>, windows: boo
     (!kept.is_empty()).then(|| kept.join(&separator(windows).to_string()))
 }
 
-/// Remove from PATH every entry that means the working folder or a folder in it, an empty or
-/// relative one. A PATH that is set but empty counts as one empty entry. When no absolute entry is
-/// left, PATH becomes the system's own program folders. Takes the variables and the rules. Returns
-/// the removed entries.
+/// Remove from PATH, and give, each entry that is empty, relative, or the working folder or a folder
+/// in it. With no absolute entry left, PATH names the system's own program folders.
 pub fn path_off_the_working_directory(variables: &mut BTreeMap<String, String>, rules: &SearchRules) -> Vec<String> {
     let when_none_is_left = system_program_folders(variables, rules.windows);
+    let absolute_folders_there_count = guards_absolute_folders(rules, variables);
     entries_off_the_working_directory(variables, rules, Removal {
         name: PATH,
         keep: None,
-        absolute_folders_there_count: false,
+        absolute_folders_there_count,
         empty_value_is_an_entry: true,
         when_none_is_left,
     })

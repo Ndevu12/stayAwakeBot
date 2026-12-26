@@ -5,6 +5,7 @@ pub mod bundle_to_the_output;
 pub mod command_line;
 pub mod config_and_init;
 pub mod destinations;
+pub mod folders_named;
 pub mod git_reads;
 pub mod named_by_options;
 pub mod runs_directly;

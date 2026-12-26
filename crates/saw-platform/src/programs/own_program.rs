@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::on_path::program_on_path;
 use super::{Invocation, RunError, run_in_saws_environment};
 use crate::env::Environment;
+use crate::own_search_path::for_lookups;
 
 /// The file this process runs, on Linux also when it has no name any more.
 const THIS_PROGRAM: &str = "/proc/self/exe";
@@ -104,7 +105,7 @@ fn tried(program: &Path) -> io::Result<()> {
 /// Find the file at the name this process was started by, looked up like a terminal does.
 fn name_started_by() -> Option<PathBuf> {
     let name = PathBuf::from(std::env::args_os().next()?);
-    if name.is_absolute() { Some(name) } else { program_on_path(name.to_str()?, &Environment::from_process()) }
+    if name.is_absolute() { Some(name) } else { program_on_path(name.to_str()?, &for_lookups(&Environment::from_process())) }
 }
 
 /// Find where the file of this process lies, and whether another file, or none, lies there by now.

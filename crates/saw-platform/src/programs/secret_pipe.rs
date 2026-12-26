@@ -11,7 +11,7 @@ pub fn run_reading_secret(invocation: &Invocation, secret: &[u8], arguments: &dy
 
 fn command_for(invocation: &Invocation) -> Result<Command, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.env_clear().envs(&invocation.env);
+    command.env_clear().envs(crate::own_search_path::with_program_path(&invocation.env, &[]));
     Ok(command)
 }
 
