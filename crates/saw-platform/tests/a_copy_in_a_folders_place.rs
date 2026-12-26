@@ -89,6 +89,7 @@ fn a_copy_of_a_bare_repository_is_followed_like_a_checkout_beside_it() {
     for made in [bare.join("hooks"), bare.join("own"), copy.join("hooks"), copy.join("tools"), above.join("checkout-0")] {
         fs::create_dir_all(made).unwrap();
     }
+    put_link(Path::new("../elsewhere"), &bare.join("modules")).unwrap();
     let stands_in = StandsIn::a_checkout_of(&bare, &copy).with_submodules(vec![PathBuf::from("vendor/lib")]);
     let checkout = above.join("checkout-1");
     for (target, expected, on_disk, way) in [

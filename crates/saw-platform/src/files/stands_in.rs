@@ -129,7 +129,7 @@ impl StandsIn {
         Ok(names.into_iter().filter(|name| self.read_at(&led_to.join(name)).symlink_metadata().is_ok()).map(|name| folder.join(name)).collect())
     }
 
-    /// Follow every link and `..` of a path as they lead with the copy at the folder's place. What lies in the copy is named as in the folder.
+    /// Follow every link and `..` of a path as they lead with the copy at the folder's place, the links a bare repository has in its own folder left out. What lies in the copy is named as in the folder.
     pub fn real_path(&self, path: &Path) -> PathBuf {
         self.followed(path).0
     }
@@ -157,6 +157,9 @@ impl StandsIn {
                 continue;
             }
             at.push(part);
+            if self.in_the_git_folder(&at).is_some() {
+                continue;
+            }
             let stored = at.strip_prefix(&self.folder).ok().and_then(|inside| self.stored_links.get(inside).cloned());
             if let Some(target) = stored.or_else(|| fs::read_link(self.read_at(&at)).ok()) {
                 links += 1;
