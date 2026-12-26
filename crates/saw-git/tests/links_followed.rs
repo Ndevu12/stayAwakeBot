@@ -63,7 +63,7 @@ impl Repository {
         let repository = GitRepo::new(Path::new(&self.path), &self.git, None);
         let led_to = repository.led_to(&asked).unwrap();
         for ((commit, path), led_to) in asked.iter().zip(&led_to) {
-            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).unwrap();
+            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).remove(0).unwrap();
             match (led_to, &in_an_index) {
                 (LedTo::Folder(place, _), LedTo::Folder(there, _)) => assert_eq!(place, there, "{path:?}"),
                 _ => assert_eq!(led_to, &in_an_index, "{path:?}"),
@@ -219,4 +219,26 @@ fn a_link_out_of_the_repository_leads_back_in_by_the_name_of_any_of_its_checkout
             assert_eq!(led_to, [file.clone(), file.clone(), file.clone(), file.clone(), LedTo::Nothing], "{address} {}", checkout.display());
         }
     }
+}
+
+#[test]
+fn a_path_of_an_index_is_followed_to_each_end_the_versions_of_a_conflict_give_it() {
+    let repository = Repository::new("links-versions");
+    let commit = repository.commit(&["a/t.json", "b/t.json", "c/other", "e/t.json"], &[("to-a", "a"), ("to-b", "b"), ("to-c", "c"), ("to-link", "folder/t.json")]);
+    let listed = repository.listed(&commit);
+    let version = |path: &str| listed[&SurrogateText::from(path)][0].clone();
+    let follow = |entries: Vec<(&str, Vec<&str>)>| {
+        let mut held = listed.clone();
+        held.extend(entries.into_iter().map(|(path, versions)| (SurrogateText::from(path), versions.into_iter().map(version).collect())));
+        let ends = GitRepo::new(&repository.path, &repository.git, None).led_to_in_a_listing(&held, &["link".into()])?;
+        let mut files: Vec<String> = ends[0].iter().filter_map(|end| if let Ok(LedTo::File(file, _)) = end { Some(file.with_surrogates_replaced().to_string()) } else { None }).collect();
+        files.sort();
+        Some(files)
+    };
+    let conflict = vec![("link", vec!["to-link", "a/t.json"]), ("folder", vec!["to-a", "to-b", "to-c"])];
+    assert_eq!(follow(conflict).unwrap(), ["a/t.json", "b/t.json", "link"]);
+    let link_beside_its_own_folder = vec![("link", vec!["to-link"]), ("folder", vec!["to-a"]), ("folder/t.json", vec!["e/t.json"])];
+    assert_eq!(follow(link_beside_its_own_folder).unwrap(), ["a/t.json", "folder/t.json"]);
+    let without_an_end = vec![("link", vec!["to-link"; 3]), ("folder", vec!["to-link"; 3])];
+    assert_eq!(follow(without_an_end), None);
 }

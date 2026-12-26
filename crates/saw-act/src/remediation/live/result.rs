@@ -1,9 +1,11 @@
 //! What a run did to the live checkout, and what it found there and did about it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use saw_model::finding::Finding;
+use saw_platform::files::path_of_text;
 use saw_platform::os_text::os_text;
+use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::installed::Report;
@@ -99,6 +101,12 @@ impl CheckoutResult {
             }
         }
         found
+    }
+
+    /// Name what the run took out, but for a file it only unstaged and left on the disk.
+    pub fn taken_out(&self, repo: &Path) -> Vec<SurrogateText> {
+        let is_left = |path: &SurrogateText| path_of_text(path).is_some_and(|below| self.removed.left_behind.iter().any(|(_, file)| *file == real_path(&repo.join(&below))));
+        self.cleared.iter().filter(|path| !self.unstaged.contains(path) || !is_left(path)).cloned().collect()
     }
 
     /// Tell whether the checkout can be called clean.

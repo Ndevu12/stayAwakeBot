@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::linked_tool_folder::{committed, linked, payload_tasks, scanned, written};
-use support::payload_repository::{git, repository, saw};
+use support::payload_repository::{git, ran, repository, saw};
+use support::running::real_git;
 
 const NAME: &str = ".vscode/tasks.json";
 const FILE: &str = "tools/t.json";
@@ -22,6 +23,12 @@ fn sandboxed(name: &str) -> (Isolated, PathBuf) {
     git(&sandbox, &repo, &["config", "user.name", "Operator"]);
     git(&sandbox, &repo, &["config", "user.email", "operator@example.invalid"]);
     (sandbox, repo)
+}
+
+/// Run a git command that leaves the staged changes with a conflict.
+fn conflicting(sandbox: &Isolated, repo: &Path, args: &[&str]) {
+    let done = ran(sandbox, &real_git(sandbox), args, repo, None);
+    assert!(!done.success() && !git(sandbox, repo, &["ls-files", "-u"]).is_empty(), "git {args:?}: {}", done.said());
 }
 
 /// Accept the payload at its own path in the operator's config, giving the config.
@@ -150,6 +157,65 @@ fn a_staged_payload_leaves_your_staged_changes_when_the_file_behind_the_link_is_
         let said = saw(&sandbox, &repo, &["fix", "."], None).said();
         assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && !said.contains("not clean"), "{change}: {said}");
         assert_eq!((git(&sandbox, &repo, &["ls-files", FILE]).as_str(), repo.join(NAME).is_symlink()), ("", true), "{change}: {said}");
+    }
+}
+
+#[test]
+fn a_file_behind_a_second_link_stays_on_your_disk_with_your_edit() {
+    for state in ["staged", "committed"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-second-link-{state}"), NAME, FILE, "../middle");
+        linked(&repo, "tools/t.json", "middle");
+        git(&sandbox, &repo, &["add", "-A"]);
+        if state == "committed" {
+            committed(&sandbox, &repo);
+        }
+        let edited = format!("{}\n\n", payload_tasks());
+        written(&repo, FILE, &edited);
+        let done = saw(&sandbox, &repo, &["fix", "--json", "."], None);
+        let (said, record) = (done.said(), String::from_utf8_lossy(&done.stdout).split_whitespace().collect::<String>());
+        assert!(said.contains(NOT_CLEAN) && !said.contains("removed, because a removed link led to it"), "{state}: {said}");
+        assert!(record.contains(&format!("\"removed\":[\"{NAME}\"]")), "{state}: {record}");
+        assert_eq!(fs::read_to_string(repo.join(FILE)).unwrap(), edited, "{state}: {said}");
+    }
+}
+
+#[test]
+fn a_staged_payload_that_any_versions_of_a_conflict_open_leaves_your_staged_changes() {
+    for merge in ["stash", "resolve"] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-versions-{merge}"));
+        let (file, gone) = if merge == "stash" { (FILE, NAME) } else { ("tools/e/tasks.json", ".vscode") };
+        if merge == "stash" {
+            written(&repo, "tools/clean.json", "{}\n");
+            linked(&repo, "../tools/none.json", NAME);
+            committed(&sandbox, &repo);
+            for (link, middle, change) in [("../tools/clean.json", "tools/clean.json", "stash"), ("../middle", FILE, "staged")] {
+                fs::remove_file(repo.join(NAME)).unwrap();
+                linked(&repo, link, NAME);
+                linked(&repo, middle, "middle");
+                if change == "stash" {
+                    git(&sandbox, &repo, &["add", "-A"]);
+                    git(&sandbox, &repo, &["stash", "push", "-q"]);
+                }
+            }
+            written(&repo, FILE, &payload_tasks());
+            git(&sandbox, &repo, &["add", "-A"]);
+            conflicting(&sandbox, &repo, &["stash", "apply"]);
+        } else {
+            written(&repo, "a.js", "1\n");
+            committed(&sandbox, &repo);
+            git(&sandbox, &repo, &["switch", "-qc", "theirs"]);
+            written(&repo, file, &payload_tasks());
+            linked(&repo, "tools/e", ".vscode");
+            committed(&sandbox, &repo);
+            git(&sandbox, &repo, &["switch", "-q", "main"]);
+            written(&repo, NAME, "{}\n");
+            committed(&sandbox, &repo);
+            conflicting(&sandbox, &repo, &["merge", "-s", "resolve", "theirs"]);
+        }
+        fs::remove_file(repo.join(gone)).unwrap();
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{merge}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", file]).as_str(), repo.join(file).exists()), ("", true), "{merge}: {said}");
     }
 }
 

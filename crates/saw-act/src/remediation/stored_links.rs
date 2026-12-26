@@ -20,33 +20,23 @@ pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders
     }
     let asked: Vec<(String, SurrogateText)> = names_through_links(&head_entries(git, repo)?).into_iter().map(|name| ("HEAD".to_string(), name)).collect();
     let led_to = GitRepo::new(repo, git, None).led_to_where_held(&asked)?;
-    Some(files_led_to(asked.into_iter().map(|(_, name)| name), led_to))
+    Some(files_led_to(asked.into_iter().map(|(_, name)| name).zip(led_to)))
 }
 
-/// Find each file the index gives a tool's name through links, None when git could not answer.
+/// Find each file the index gives a tool's name through links, whichever versions of a conflict are kept. None when git could not answer.
 pub fn opened_in_the_index(git: &Git, repo: &Path) -> Option<LinkedFolders> {
     if is_repository(git, repo) == Some(false) {
         return Some(LinkedFolders::default());
     }
     let staged = index_entries(git, repo)?;
-    let mut opened = LinkedFolders::default();
-    for version in versions_of(&staged) {
-        let names: Vec<SurrogateText> = names_through_links(&version).into_iter().collect();
-        let led_to = GitRepo::new(repo, git, None).led_to_in_a_listing(&version, &names)?;
-        opened = opened.and(&files_led_to(names.into_iter(), led_to));
-    }
-    Some(opened)
-}
-
-/// Give the index once for each version its conflicts hold, a path with fewer versions by its last one.
-fn versions_of(staged: &Entries) -> impl Iterator<Item = Entries> {
-    let most = staged.values().map(Vec::len).max().unwrap_or(0);
-    (0..most).map(move |at| staged.iter().filter_map(|(path, held)| Some((path.clone(), vec![held.get(at).or(held.last())?.clone()]))).collect())
+    let names: Vec<SurrogateText> = names_through_links(&staged).into_iter().collect();
+    let led_to = GitRepo::new(repo, git, None).led_to_in_a_listing(&staged, &names)?;
+    Some(files_led_to(names.into_iter().zip(led_to).flat_map(|(name, ends)| ends.into_iter().map(move |led_to| (name.clone(), led_to)))))
 }
 
 /// Pair each file with the name that led to it, a name that is the file itself left out.
-fn files_led_to(names: impl Iterator<Item = SurrogateText>, led_to: Vec<Followed>) -> LinkedFolders {
-    let files = names.zip(led_to).filter_map(|(name, led_to)| match led_to {
+fn files_led_to(names: impl Iterator<Item = (SurrogateText, Followed)>) -> LinkedFolders {
+    let files = names.filter_map(|(name, led_to)| match led_to {
         Ok(LedTo::File(file, _)) if file != name => Some((file, name)),
         _ => None,
     });

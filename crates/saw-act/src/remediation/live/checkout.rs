@@ -121,14 +121,17 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let links_unread = if opened_in_the_last_commit.is_some() && opened_in_the_index.is_some() { "" } else { LINKS_UNREAD };
     let opened_in_the_index = opened_in_the_index.unwrap_or_default();
     let no_longer_opened = opened_in_the_last_commit.unwrap_or_default().no_longer_opened(repo);
-    let every_name = linked.clone().and(&no_longer_opened).and(&opened_in_the_index);
-    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &every_name };
+    let linked_or_committed = linked.clone().and(&no_longer_opened);
+    let every_name = linked_or_committed.clone().and(&opened_in_the_index);
+    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked_or_committed };
+    let judge_of_staged: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &every_name };
     let mut findings = confirmed_once(&reads, &linked, judge);
     let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
     let infected_behind_links = InfectedBehindLinks::among(repo, &every_first, judge).and_stored(repo, &no_longer_opened.clone().and(&opened_in_the_index.no_longer_opened(repo)), live.judge);
     let settings = (live.take_settings)(&every_first);
     let stored = StoredContent::new(checkout.git, repo, judge);
-    let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
+    let stored_in_the_index = StoredContent::new(checkout.git, repo, judge_of_staged);
+    let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored, &stored_in_the_index);
     committed_payloads = once(committed_payloads.into_iter().chain(committed_payloads_among(&checkout, &stored, no_longer_opened.files())));
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
@@ -141,6 +144,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
     payload_digests.extend(stored.confirmed_digests());
+    payload_digests.extend(stored_in_the_index.confirmed_digests());
     let (mut report, mut failure): (Option<Report>, String) = (None, String::new());
     let (mut theirs, mut present): (Vec<Vec<u8>>, Vec<Vec<u8>>) = (Vec::new(), Vec::new());
     let mut blocker = can_hold(&checkout);
@@ -225,7 +229,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         };
         let confirms = |data: &[u8], path: &[u8], is_symlink: bool| {
             payload_digests.contains(&Sha256::digest(data).to_vec())
-                || judge.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
+                || judge_of_staged.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
         };
         kept = preserve(checkout, Some(&theirs), &named_paths, Some(&confirms), limit, live.stamp).unwrap_or_else(|error| Preserved {
             reason: format!("git could not list your uncommitted work ({error})"),
@@ -241,11 +245,11 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let cleared: BTreeSet<&SurrogateText> = taken_out().collect();
     let gone = once(named.iter().filter(|path| cleared.contains(path)).cloned().chain(staged_only.iter().cloned()));
     let history_only: Vec<SurrogateText> = committed_payloads.iter().filter(|path| !gone.contains(path)).cloned().collect();
-    let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored, &left_out_before) };
+    let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored_in_the_index, &left_out_before) };
     if untouched {
         failure = joined(&failure, "your staged changes could not be rewritten");
     }
-    let fresh = StoredContent::new(checkout.git, repo, judge);
+    let fresh = StoredContent::new(checkout.git, repo, judge_of_staged);
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),

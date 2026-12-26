@@ -51,7 +51,7 @@ pub fn tracked_as_committed(checkout: &Checkout<'_>, path: &SurrogateText) -> bo
 
 /// The paths whose staged content carries a payload HEAD does not, the paths where HEAD holds a
 /// payload the index or the disk differs from, and why the index could not be read, empty when it could.
-pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (Vec<SurrogateText>, Vec<SurrogateText>, String) {
+pub fn index_payloads(checkout: &Checkout<'_>, committed_content: &StoredContent<'_>, staged_content: &StoredContent<'_>) -> (Vec<SurrogateText>, Vec<SurrogateText>, String) {
     let (Some(repository), Some(head)) = (is_repository(checkout.git, checkout.repo), has_head(checkout.git, checkout.repo)) else {
         return (Vec::new(), Vec::new(), "git could not run".to_string());
     };
@@ -67,7 +67,7 @@ pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (V
     let changed: BTreeSet<SurrogateText> = differs.iter().map(|path| decoded(path)).collect();
     let (mut found, mut committed, mut unreadable) = (Vec::new(), Vec::new(), false);
     for path in changed.iter().filter(|path| tree.contains_key(*path)) {
-        let held: Vec<Option<bool>> = tree[path].iter().map(|entry| stored.confirms(path, entry)).collect();
+        let held: Vec<Option<bool>> = tree[path].iter().map(|entry| committed_content.confirms(path, entry)).collect();
         if held.contains(&Some(true)) {
             committed.push(path.clone());
         }
@@ -76,7 +76,7 @@ pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (V
     for (path, staged) in &index {
         let at_head = tree.get(path);
         let verdicts: Vec<Option<bool>> =
-            staged.iter().filter(|entry| !at_head.is_some_and(|held| held.contains(entry))).map(|entry| stored.confirms(path, entry)).collect();
+            staged.iter().filter(|entry| !at_head.is_some_and(|held| held.contains(entry))).map(|entry| staged_content.confirms(path, entry)).collect();
         if verdicts.contains(&Some(true)) {
             found.push(path.clone());
         } else if verdicts.contains(&None) {

@@ -99,7 +99,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         applied.extend(lockfiles.iter().filter_map(|path| folders.all().find_map(|folder| stored_name(&folder.dir, path))).map(|path| Applied::new("remove", &path, "")));
     }
     let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch, environment: parts.environment, resolver: parts.resolver }, &checkout.cleared, &findings, &stored);
-    let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
+    let mut removed = checkout.taken_out(repo);
     for path in lockfiles.iter().map(|path| SurrogateText::from(path.display().to_string())) {
         if !removed.contains(&path) {
             removed.push(path);
