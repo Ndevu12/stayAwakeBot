@@ -1,6 +1,6 @@
 //! Finds the staged links that open an infected file the last commit already holds, and judges each of them a payload.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use saw_git::history::links_followed::{LedTo, WayTaken};
 use saw_git::working_tree::listed_entries::{blob, has_head, head_entries, index_entries};
@@ -18,7 +18,7 @@ const OPENS_A_PAYLOAD: &str = "link-opens-a-payload";
 pub type LinksWithTargets = BTreeSet<(String, Vec<u8>)>;
 
 /// Find each staged link on the way from a tool's name to an infected file that the last commit holds and does not open by that name.
-/// None when git could not answer.
+/// None when git could not answer or such a file could not be judged.
 pub fn links_to_committed_payloads(checkout: &Checkout<'_>, ways: &[(SurrogateText, WayTaken)], opened_in_the_last_commit: &LinkedFolders, judge: &dyn ContentJudge) -> Option<LinksWithTargets> {
     let mut found = LinksWithTargets::new();
     let (git, repo) = (checkout.git, checkout.repo);
@@ -26,14 +26,21 @@ pub fn links_to_committed_payloads(checkout: &Checkout<'_>, ways: &[(SurrogateTe
         return Some(found);
     }
     let (staged, committed) = (index_entries(git, repo)?, head_entries(git, repo)?);
+    let mut contents: HashMap<&String, Vec<u8>> = HashMap::new();
     for (name, way) in ways {
         let Ok(LedTo::File(file, id)) = &way.led_to else { continue };
         let is_committed = staged.get(file).is_some_and(|held| held.iter().any(|(_, staged)| staged == id)) && committed.get(file).is_some_and(|held| held.iter().any(|(_, stored)| stored == id));
         if way.links.is_empty() || !is_committed || opened_in_the_last_commit.gives(file, name) {
             continue;
         }
-        let said = judge.confirms_behind_a_link(&blob(git, repo, id)?, &name.with_surrogates_replaced(), file).filter(|said| !said.is_empty());
-        if said.is_none() || could_not_judge(said.as_deref()) {
+        if !contents.contains_key(id) {
+            contents.insert(id, blob(git, repo, id)?);
+        }
+        let said = judge.confirms_behind_a_link(&contents[id], &name.with_surrogates_replaced(), file).filter(|said| !said.is_empty());
+        if could_not_judge(said.as_deref()) {
+            return None;
+        }
+        if said.is_none() {
             continue;
         }
         for (link, target) in way.links.iter().filter(|(link, target)| !committed.get(link).is_some_and(|held| held.iter().any(|(_, stored)| stored == target))) {
