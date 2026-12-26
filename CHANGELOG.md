@@ -82,6 +82,8 @@ reader, not the mechanism or the weakness it closed.
   too. saw called it a confirmed payload.
 - A `.gitignore` whose environment section ignores `.env` after two or more blank lines, or by `/.env`, `**/.env` or
   `*.env`, no longer gets the note that it may not ignore your environment file.
+- Under `saw govern`, `git --version`, `git --exec-path` and `git` alone print what git prints, with no warning about the
+  folder's settings, and `git --help` runs. `git -p` without a command no longer starts a pager the repository chose.
 
 ## [1.1.0] - 2026-12-26
 
