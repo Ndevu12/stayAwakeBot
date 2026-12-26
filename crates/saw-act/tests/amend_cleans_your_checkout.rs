@@ -77,7 +77,12 @@ fn repository(isolated: &Isolated, versions: &[&str]) -> PathBuf {
 
 /// Amend the repository as its operator, offline.
 fn amended(isolated: &Isolated, repo: &Path) -> AmendOutcome {
-    let config = isolated.file("saw.yml", b"{}\n").unwrap();
+    amended_under(isolated, repo, "{}\n")
+}
+
+/// Amend the repository as its operator, offline, with a configuration.
+fn amended_under(isolated: &Isolated, repo: &Path, configuration: &str) -> AmendOutcome {
+    let config = isolated.file("saw.yml", configuration.as_bytes()).unwrap();
     let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
     let policy = resolve(&request).policy.unwrap();
     let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
@@ -129,4 +134,56 @@ fn a_copy_an_older_fix_kept_is_removed_once_its_fix_is_committed() {
     let outcome = amended(&isolated, &repo);
     assert!(!copy.exists(), "{:?}", outcome.checkout);
     assert!(outcome.checkout.iter().any(|clause| clause.contains("removed 1 file(s) an older `saw fix` kept")), "{:?}", outcome.checkout);
+}
+
+/// A task that runs a payload's font on opening the folder.
+fn infected_tasks() -> String {
+    ["{\"version\": \"2.0.0\", \"tasks\": [{\"label\": \"x\", \"type\": \"shell\", \"command\": \"node ./public/fonts/fa-solid-", "400.woff2\", \"runOptions\": {\"runOn\": \"folder", "Open\"}}]}\n"].concat()
+}
+
+/// A repository whose tasks file is a link to an infected file, given the file and what the link says.
+fn with_linked_tasks(isolated: &Isolated, file: &str, target: &str) -> PathBuf {
+    isolated.file(file, infected_tasks().as_bytes()).unwrap();
+    isolated.file("repo/.gitignore", b"ignored/\n").unwrap();
+    isolated.folder("repo/.vscode").unwrap();
+    std::os::unix::fs::symlink(target, isolated.root().join("repo/.vscode/tasks.json")).unwrap();
+    repository(isolated, &["export const one = 1;\n"])
+}
+
+#[test]
+fn an_infected_file_a_removed_link_led_to_is_named_when_the_repository_has_no_remote() {
+    for (at, (file, target)) in [("mine/t.json", "../../mine/t.json"), ("repo/ignored/t.json", "../ignored/t.json")].into_iter().enumerate() {
+        let isolated = Isolated::new(&format!("amend-linked-file-{at}")).unwrap();
+        let repo = with_linked_tasks(&isolated, file, target);
+        let outcome = amended(&isolated, &repo);
+        let left = isolated.root().join(file);
+        assert!(left.exists() && !repo.join(".vscode/tasks.json").is_symlink() && !outcome.checkout_settled, "{:?}", outcome.checkout);
+        let note = format!("{} (was opened as .vscode/tasks.json)", left.display());
+        assert_eq!(outcome.checkout.iter().filter(|clause| clause.contains(&note)).count(), 1, "{:?}", outcome.checkout);
+    }
+}
+
+#[test]
+fn a_link_to_a_file_the_allowlist_accepts_stays_in_the_checkout() {
+    let isolated = Isolated::new("amend-linked-file-accepted").unwrap();
+    let repo = with_linked_tasks(&isolated, "repo/tools/t.json", "../tools/t.json");
+    let outcome = amended_under(&isolated, &repo, &["allowlist:\n  - signature: vscode-task-", "runs-font\n    path_glob: 'tools/t.json'\n"].concat());
+    assert!(repo.join(".vscode/tasks.json").is_symlink() && repo.join("tools/t.json").exists(), "{:?}", outcome.checkout);
+    let named = "left, because your allowlist accepts it: tools/t.json (opened as .vscode/tasks.json)";
+    assert!(outcome.checkout.iter().any(|clause| clause == named), "{:?}", outcome.checkout);
+}
+
+#[test]
+fn a_file_the_last_commit_stores_is_named_when_only_the_checkout_has_the_link_to_it() {
+    let isolated = Isolated::new("amend-linked-file-untracked-link").unwrap();
+    isolated.file("repo/tools/t.json", infected_tasks().as_bytes()).unwrap();
+    let repo = repository(&isolated, &["export const one = 1;\n"]);
+    isolated.folder("repo/.vscode").unwrap();
+    std::os::unix::fs::symlink("../tools/t.json", repo.join(".vscode/tasks.json")).unwrap();
+    let outcome = amended(&isolated, &repo);
+    let named = "still in your last commit: tools/t.json (opened as .vscode/tasks.json, through a link in your checkout)";
+    assert!(outcome.checkout.iter().any(|clause| clause.starts_with(named)) && !outcome.checkout_settled, "{:?}", outcome.checkout);
+    support::fixture_git(isolated.sandbox().env().os_variables(), &repo, &["-c", "commit.gpgsign=false", "commit", "-q", "-am", "what saw changed"], &[]);
+    let after = amended(&isolated, &repo);
+    assert!(after.checkout_settled && !after.checkout.iter().any(|clause| clause.contains("tools/t.json")), "{:?}", after.checkout);
 }

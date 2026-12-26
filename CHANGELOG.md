@@ -41,6 +41,9 @@ reader, not the mechanism or the weakness it closed.
   reported, and `saw fix` repairs the file where it is and keeps the link.
 - `saw scan .vscode` on such a link, on a file in it, or from inside it judges the files by the name an editor opens. An
   infected file there is reported.
+- When `.vscode/tasks.json` is itself a link to an infected file of your repository, `saw fix` repairs that file and keeps
+  the link. Where the file is not in your commits, saw removes the link, names the file that is still on your disk and
+  no longer calls the checkout clean. A link to a file your allowlist accepts stays.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
