@@ -2337,8 +2337,9 @@ removes it.</p>
 </ul>
 <p><code>saw watch status</code> says whether <code>saw watch</code> is in place. Whether it is running is asked of the
 system, not read from the file: one command stops the check without changing a byte. If it says
-<code>saw watch</code> has not run recently, run <code>saw watch stop</code>, then <code>saw watch</code>; do the
-same once after upgrading saw.</p>
+<code>saw watch</code> has not run recently, run <code>saw watch stop</code>, then <code>saw watch</code>.</p>
+<p>After you upgrade saw on macOS or Linux, <code>saw watch</code> goes on with the new program by itself within two
+minutes. On Windows, run <code>saw watch stop</code>, then <code>saw watch</code>, once after an upgrade.</p>
 <p>It is set up from the copy of saw you run it with, so run it from an installed one. A copy inside a temporary directory is refused: the check would work until that directory is cleaned up. If the check ever stops, <code>saw audit</code> says so.</p>
 
 
