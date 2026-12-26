@@ -62,6 +62,7 @@ fn a_replayed_merge_names_each_file_it_writes_and_moves_the_branch_in_the_copy_o
     assert!(result.finished, "{}", result.said);
     let written: Vec<(String, String)> = result.files.iter().map(|file| (String::from_utf8_lossy(&file.path).into_owned(), file.mode.clone())).collect();
     assert_eq!(written, vec![("a.txt".to_string(), "100644".to_string()), ("b.txt".to_string(), "100644".to_string())]);
+    assert_eq!(result.files_after, places.git_in(&repo, &["rev-parse", "topic^{tree}"]));
     assert_eq!(result.refs.iter().map(|change| (change.name.as_slice(), change.new.as_str())).collect::<Vec<_>>(), vec![(b"refs/heads/main".as_slice(), topic.as_str())]);
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "one\n");
     assert_eq!(places.git_in(&repo, &["rev-parse", "main"]), holding.base);
