@@ -115,7 +115,9 @@ fn a_push_and_the_past_commits_name_a_payload_over_a_name_the_commit_has_in_othe
         written(&repo, "tools/t.json", &payload_tasks());
         linked(&repo, &format!("../{over}/../tools/t.json"), TASKS);
         let commit = committed(&sandbox, &repo);
-        assert_eq!(confirmed(&result_of(&sandbox, &repo, &["--history"])), [TASKS], "{name}");
+        let history = saw(&sandbox, &repo, &["scan", ".", "--history"], None);
+        let history = String::from_utf8_lossy(&history.stdout);
+        assert!(history.contains(&format!("still stored with the payload in this repository's history: {TASKS}")), "{name}: {history}");
         let pushed = format!("refs/heads/main {commit} refs/heads/main {NO_COMMIT}\n");
         let push = saw(&sandbox, &repo, &["hook", "run", "pre-push", "origin", "https://example.invalid/repo.git"], Some(pushed.as_bytes()));
         assert!(!push.success() && push.said().contains(TASKS), "{name}: {}", push.said());
