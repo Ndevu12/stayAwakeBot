@@ -2,13 +2,14 @@
 //! a version batch the engine leaves unscanned read as not read.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_act::amend::history::{CommittedFiles, VersionScan, VersionsScanned};
 use saw_act::fix::FolderScan;
 use saw_engine::policy::Policy;
 use saw_engine::scan::{HeldTogether, LocalRun, ScanSession};
 use saw_git::pushed::Introduced;
+use saw_model::scan_report::ScanResult;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Scans stored versions with the policy's payload matchers through the engine's session.
@@ -53,7 +54,14 @@ pub struct EngineCommittedFiles<'a> {
 
 impl CommittedFiles for EngineCommittedFiles<'_> {
     fn scan_commit(&self, repo: &Path, commit: &str) -> Option<FolderScan> {
-        let result = self.run.committed_files(repo, commit)?;
-        Some(FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: String::new(), left_out: result.left_out, ..FolderScan::default() })
+        self.run.committed_files(repo, commit).map(as_a_folder_scan)
     }
+
+    fn scan_checkout(&self, repo: &Path, commit: &str, files: Vec<PathBuf>) -> Option<FolderScan> {
+        self.run.files_checked_out(repo, commit, files).map(as_a_folder_scan)
+    }
+}
+
+fn as_a_folder_scan(result: ScanResult) -> FolderScan {
+    FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, left_out: result.left_out, ..FolderScan::default() }
 }

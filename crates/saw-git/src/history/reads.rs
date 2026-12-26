@@ -9,6 +9,10 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub const TREE_MODE: &str = "040000";
 /// The mode git stores a submodule under.
 pub const GITLINK_MODE: &str = "160000";
+/// The mode git gives an ordinary file.
+pub const FILE_MODE: &str = "100644";
+/// The mode git gives a file that can be run.
+pub const EXECUTABLE_MODE: &str = "100755";
 /// The mode git stores a symbolic link under.
 pub const SYMLINK_MODE: &str = "120000";
 

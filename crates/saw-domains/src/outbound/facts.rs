@@ -56,6 +56,7 @@ pub(super) fn facts_of(progress: &Progress, scope: &PushScope, kept: &Kept, show
             read_in_part: progress.read_in_part,
             outside_git: progress.outside_git,
             submodules: scope.submodules,
+            links_not_held: scope.links_not_held.len(),
             merges: !scope.merges.is_empty(),
         }
     };

@@ -23,6 +23,7 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
         let mut held: BTreeSet<SurrogateText> = plan.clean.keys().cloned().collect();
         held.extend(plan.removals.blobs.keys().cloned());
         held.extend(plan.swept.iter().cloned());
+        held.extend(held.clone().iter().flat_map(|file| at.linked.names_of(file)).cloned());
         let (deliveries, brought) = (plan.deliveries.clone(), plan.brought.clone());
         let origin = |path: &SurrogateText| origin_of(path, &deliveries, &brought);
         for item in uncertain_items(at.objects, &plan.scan_findings.clone(), &held, &origin, &mut plan.unread) {
@@ -35,7 +36,7 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
     let taken: BTreeSet<SurrogateText> = plan.infected.iter().flat_map(|(_, paths)| paths.iter().cloned()).collect();
     let mut unhandled = still_unhandled(at, plan, &taken, false);
     if at.resolver.is_some() && !unhandled.is_empty() {
-        for item in unhandled_items(at.plan_repo, &plan.scan_findings.clone(), &unhandled.iter().cloned().collect(), Some(at.survives), &mut plan.unread) {
+        for item in unhandled_items(at.plan_repo, &plan.scan_findings.clone(), at.linked, &unhandled.iter().cloned().collect(), Some(at.survives), &mut plan.unread) {
             let path = SurrogateText::from(item.path.as_str());
             if let Some(answer) = answered(at, plan, &item)
                 && answer_unhandled(at, plan, &path, answer) == Some(Scheduled::TooLarge)
@@ -100,7 +101,7 @@ fn still_unhandled(at: &At<'_, '_, '_>, plan: &Plan<'_>, taken: &BTreeSet<Surrog
     if with_substitutes {
         handled.extend(plan.substitutes.by_path.keys().cloned());
     }
-    let found = unhandled_confirmed(&plan.scan_findings, at.run.placing, taken, &plan.cleaned_head, &handled);
+    let found = unhandled_confirmed(&plan.scan_findings, at.linked, at.run.placing, taken, &plan.cleaned_head, &handled);
     found.into_iter().filter(|path| !at.run.keep_operator_changes || committed_anywhere(at.objects, path)).collect()
 }
 

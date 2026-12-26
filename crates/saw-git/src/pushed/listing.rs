@@ -1,7 +1,8 @@
 //! The git questions a push check asks: what commits add, what a tree holds, which commits lie
 //! between tips, what pushed objects name and which objects the repository holds.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::btree_map::Entry as MapEntry;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -10,8 +11,8 @@ use super::{Collected, CommitWithParents, Introduced, Role};
 use crate::calls::{CAT_FILE_BATCH_CHECK, DIFF_TREE_INTRODUCED, LS_TREE_ALL, REV_LIST_PARENTS_BETWEEN, REV_LIST_PARENTS_PAST_A_REMOTE};
 use crate::own_view::OwnView;
 
-const FILE_MODES: [&[u8]; 2] = [b"100644", b"100755"];
-const LINK_MODE: &[u8] = b"120000";
+pub(super) const FILE_MODE: &[u8] = b"100644";
+pub(super) const LINK_MODE: &[u8] = b"120000";
 const EXECUTABLE_MODE: &[u8] = b"100755";
 const SUBMODULE_MODE: &[u8] = b"160000";
 pub(super) const INTRODUCING: [u8; 3] = [b'A', b'M', b'T'];
@@ -72,15 +73,25 @@ pub(super) fn diff_entries(raw: &[u8]) -> Vec<Listed> {
 
 /// Keep each file version once, in order, and count submodule commits, up to a bound.
 pub(super) fn collect(found: impl IntoIterator<Item = (Listed, Role)>, limit: usize) -> Collected {
-    let mut seen: BTreeSet<(Vec<u32>, String)> = BTreeSet::new();
+    let mut seen: BTreeMap<(Vec<u32>, String), Option<usize>> = BTreeMap::new();
     let mut collected = Collected { complete: true, ..Collected::default() };
     for (entry, role) in found {
-        if !INTRODUCING.contains(&entry.status) || !seen.insert((entry.path.code_points(), entry.oid.clone())) {
+        if !INTRODUCING.contains(&entry.status) {
             continue;
+        }
+        let is_a_file = [FILE_MODE, EXECUTABLE_MODE].contains(&entry.mode.as_slice());
+        match seen.entry((entry.path.code_points(), entry.oid.clone())) {
+            MapEntry::Vacant(place) => _ = place.insert((entry.mode == LINK_MODE).then_some(collected.entries.len())),
+            MapEntry::Occupied(known) => {
+                if let Some(link) = known.get().and_then(|at| collected.entries.get_mut(at)).filter(|_| is_a_file) {
+                    link.link = false;
+                }
+                continue;
+            }
         }
         if entry.mode == SUBMODULE_MODE {
             collected.submodules += 1;
-        } else if FILE_MODES.contains(&entry.mode.as_slice()) || entry.mode == LINK_MODE {
+        } else if [FILE_MODE, EXECUTABLE_MODE, LINK_MODE].contains(&entry.mode.as_slice()) {
             collected.entries.push(Introduced {
                 link: entry.mode == LINK_MODE,
                 executable: entry.mode == EXECUTABLE_MODE,
@@ -98,14 +109,14 @@ pub(super) fn collect(found: impl IntoIterator<Item = (Listed, Role)>, limit: us
     collected
 }
 
-/// List every entry a tree holds, each one added. Gives None when git could not answer.
-pub(super) fn whole_tree(view: &OwnView, tree_ish: &str) -> Option<Vec<Listed>> {
+/// List every entry a tree holds, or those of one mode, each one added. Gives None when git could not answer.
+pub(super) fn whole_tree(view: &OwnView, tree_ish: &str, only: Option<&[u8]>) -> Option<Vec<Listed>> {
     let raw = view.fed(LS_TREE_ALL.with(&[tree_ish]), Vec::new())?;
     let mut entries = Vec::new();
     for record in raw.split(|byte| *byte == 0) {
         let Some(tab) = record.iter().position(|byte| *byte == b'\t') else { continue };
         let parts: Vec<&[u8]> = record[..tab].split(|byte| *byte == b' ').collect();
-        if parts.len() == 3 {
+        if parts.len() == 3 && only.is_none_or(|mode| mode == parts[0]) {
             entries.push(Listed {
                 commit: String::new(),
                 mode: parts[0].to_vec(),

@@ -3,6 +3,7 @@
 
 mod beside_another;
 mod committed_scan;
+mod linked_files;
 mod past_commits;
 mod payload_versions;
 mod placement;
@@ -22,9 +23,10 @@ use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use committed_scan::{CommittedFiles, add_file_findings, committed_scan};
+pub use linked_files::{ByEveryName, LinkedFiles};
 pub use past_commits::{past_versions, read_other_refs, read_past_commits};
 pub use payload_versions::{arrived_versions, every_copy, merge_payload, payload_blobs};
-pub use placement::{Placing, code_loader_repair, place_history_finding, repair_checks};
+pub use placement::{Placing, code_loader_repair, place_history_findings, repair_checks};
 pub use reach::{branches_carrying_any, committed_anywhere, reached_from, same_checkout};
 pub use stored::{PathCheck, carries_in, holds, judged, naming_unread, payload_left, stored_entry, stored_text};
 pub use versions_read::{PAST_VERSIONS, PAST_VERSIONS_READ, REWRITTEN_VERSIONS, confirmed_versions, note_decided, partly_read_reasons, rewrite_boundary, scan_versions};
@@ -99,8 +101,12 @@ pub struct HistoryPayloads<'a> {
     pub named: BTreeSet<Version>,
     /// The versions read.
     pub judged: BTreeSet<Version>,
+    /// The versions an earlier read judged, not read again.
+    pub judged_before: BTreeSet<Version>,
     /// The versions found malicious.
     pub confirmed: BTreeSet<Version>,
+    /// The stored files the confirmed versions were read from through links.
+    pub linked: LinkedFiles,
     /// The commits read, with their parents.
     pub region: BTreeMap<String, Vec<String>>,
     pub unread: Vec<String>,

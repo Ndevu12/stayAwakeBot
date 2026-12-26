@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
+use saw_detect::tool_names::READ_BY_TOOLS;
 use saw_engine::scan::batches;
 use saw_git::history::GitRepo;
 use saw_git::pushed::{CommitWithParents, Introduced, MOST_VERSIONS_LISTED, Role, commits_reached, history_entries};
@@ -11,6 +12,7 @@ use saw_model::fix_report::amend_outcome::{DETAIL_ROOM, Reason, names_that_fit};
 use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use super::linked_files::stored_files;
 use super::stored::stored_entry;
 use super::payload_versions::every_copy;
 use super::{HistoryPayloads, Reading, Skip, Version, VersionsScanned};
@@ -47,7 +49,7 @@ pub fn note_decided(objects: &GitRepo<'_>, treeish: &str, path: &SurrogateText, 
 /// Gives each confirmed finding with its version.
 pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[String], skip: Skip<'_>, out: &mut HistoryPayloads<'_>, subject: &str, limit: Option<usize>) -> Vec<(Finding, Introduced)> {
     let commits = commits_reached(reading.git, None, reading.repo, tips, boundary);
-    let listed = commits.as_ref().and_then(|commits| history_entries(reading.git, None, reading.repo, commits, Role::History, limit.unwrap_or(MOST_VERSIONS_LISTED)));
+    let listed = commits.as_ref().and_then(|commits| history_entries(reading.git, None, reading.repo, commits, Role::History, READ_BY_TOOLS, limit.unwrap_or(MOST_VERSIONS_LISTED)));
     let (Some(commits), Some(listed)) = (commits, listed) else {
         out.unread.push(subject.to_string());
         return Vec::new();
@@ -55,6 +57,9 @@ pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[St
     let read: Vec<String> = commits.iter().map(|(commit, _)| commit.clone()).collect();
     out.region.extend(commits);
     out.submodules += listed.submodules;
+    if !listed.links_not_held.is_empty() {
+        out.unread.push(subject.to_string());
+    }
     match limit {
         Some(bound) if !listed.complete => out.cut_at = bound,
         None if !listed.complete => out.unread.push(subject.to_string()),
@@ -67,7 +72,8 @@ pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[St
 /// holds with it, except those `skip` leaves to another step, noting in `out` what was judged, confirmed and not read.
 pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], commits: &[String], skip: Skip<'_>, out: &mut HistoryPayloads<'_>) -> Vec<(Finding, Introduced)> {
     let mut confirmed = Vec::new();
-    let to_judge: Vec<Introduced> = entries.iter().filter(|entry| !skip(&entry.path, &entry.oid) && !out.confirmed.contains(&version_of(entry))).cloned().collect();
+    let left_alone = left_to_another_step(reading, entries, commits, skip, out);
+    let to_judge: Vec<Introduced> = entries.iter().filter(|entry| !left_alone.contains(&version_of(entry)) && !out.confirmed.contains(&version_of(entry)) && !out.judged_before.contains(&version_of(entry))).cloned().collect();
     let fresh: Vec<Introduced> = to_judge.iter().filter(|entry| !out.judged.contains(&version_of(entry))).cloned().collect();
     out.judged.extend(fresh.iter().map(version_of));
     let (beside_another, alone): (Vec<Introduced>, Vec<Introduced>) = fresh.into_iter().partition(|entry| reading.scan.is_judged_beside(&entry.path));
@@ -84,6 +90,17 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], commits: &[S
         keep_confirmed(pair, result, out, &mut confirmed);
     }
     confirmed
+}
+
+/// List the versions `skip` leaves to another step at every stored file their name leads to in the commits.
+fn left_to_another_step(reading: &Reading<'_>, entries: &[Introduced], commits: &[String], skip: Skip<'_>, out: &mut HistoryPayloads<'_>) -> BTreeSet<Version> {
+    let mut left: BTreeSet<Version> = entries.iter().filter(|entry| skip(&entry.path, &entry.oid)).map(version_of).collect();
+    let names: BTreeSet<SurrogateText> = left.iter().map(|(name, _)| name.clone()).collect();
+    match stored_files(reading.objects, commits.iter(), &names.iter().collect()) {
+        None => out.unread.extend(names.iter().map(every_copy)),
+        Some(stored) => left.retain(|(name, oid)| stored.get(&(name.clone(), oid.clone())).is_none_or(|files| files.keys().all(|file| skip(file, oid)))),
+    }
+    left
 }
 
 fn version_of(entry: &Introduced) -> Version {

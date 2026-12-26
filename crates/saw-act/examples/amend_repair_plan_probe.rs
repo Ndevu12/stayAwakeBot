@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
-use saw_act::amend::history::{PathCheck, Placing, carries_in};
+use saw_act::amend::history::{LinkedFiles, PathCheck, Placing, carries_in};
 use saw_act::amend::plan::{
     PlanRepo, Purges, Removals, Scheduled, Stop, Substitutes, add_version_carriers, branches_left, carrying_commits, checkout_in_the_way, clean_ancestor,
     commits_after, confirmed_deliveries, content_targets, delivered_removals, foreign_history, foreign_targets, former_paths, holding_a_confirmed_version,
@@ -87,17 +87,17 @@ fn answered(git: &Git, request: &Value) -> Value {
     let mut unread = Vec::new();
     let answer = match text(request, "op").as_str() {
         "content_targets" => {
-            let found = content_targets(&objects, &findings, &placing, &mut unread);
+            let found = content_targets(&objects, &findings, &LinkedFiles::default(), &placing, &mut unread);
             json!(found.iter().map(|target| json!([target.finding.path.with_surrogates_replaced(), target.cleaned])).collect::<Vec<_>>())
         }
         "predates_content_targets" => {
             let found = predates_content_targets(&objects, &findings, &placing, &paths(&request["already"]).into_iter().collect(), &mut unread);
             json!(found.iter().map(|(path, _)| path.with_surrogates_replaced()).collect::<Vec<_>>())
         }
-        "foreign_targets" => json!(shown(&foreign_targets(&findings))),
+        "foreign_targets" => json!(shown(&foreign_targets(&findings, &LinkedFiles::default(), &MarkJudge(Vec::new())))),
         "unhandled_confirmed" => {
             let cleaned: BTreeMap<SurrogateText, String> = request["cleaned_head"].as_object().into_iter().flatten().map(|(path, text)| (SurrogateText::from(path.as_str()), text.as_str().unwrap_or_default().to_string())).collect();
-            json!(shown(&unhandled_confirmed(&findings, &placing, &paths(&request["revert"]).into_iter().collect(), &cleaned, &paths(&request["remove"]).into_iter().collect())))
+            json!(shown(&unhandled_confirmed(&findings, &LinkedFiles::default(), &placing, &paths(&request["revert"]).into_iter().collect(), &cleaned, &paths(&request["remove"]).into_iter().collect())))
         }
         "delivered_removals" => {
             let replacements: BTreeMap<String, Replacement> = request["replacements"].as_object().into_iter().flatten().map(|(sha, removed)| (sha.clone(), Replacement { removed: paths(removed), ..Replacement::default() })).collect();
@@ -165,7 +165,7 @@ fn answered(git: &Git, request: &Value) -> Value {
         }
         "unhandled_items" => {
             let survives: Option<&dyn Fn(&str, &SurrogateText) -> Option<String>> = request["survives"].as_bool().unwrap_or(false).then_some(&survives);
-            items(&unhandled_items(&repo, &findings, &paths(&request["unhandled"]).into_iter().collect(), survives, &mut unread))
+            items(&unhandled_items(&repo, &findings, &LinkedFiles::default(), &paths(&request["unhandled"]).into_iter().collect(), survives, &mut unread))
         }
         "path_items" => items(&path_items(&objects, &paths(&request["paths"]), &treeish, &text(request, "introduced_by"), &mut unread, &text(request, "commit"))),
         "uncertain_items" => {

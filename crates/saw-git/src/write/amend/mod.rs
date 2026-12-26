@@ -7,7 +7,7 @@ pub mod replacement_commit;
 pub mod recorded_author;
 pub mod rewrite;
 
-pub use branch_moves::{BranchHead, KeptWork, UnwindFailed, checkout_holding, is_dirty, point_branch_at, point_branches, restore_branches};
+pub use branch_moves::{BranchHead, KeptWork, UnwindFailed, checkout_holding, is_dirty, point_branch_at, point_branches, restore_branches, uncommitted};
 pub use discarded::discarded_delta;
 pub use replacement_commit::replacement_commit;
 pub use rewrite::{Refused, RewrittenCommit, rewrite_commit};

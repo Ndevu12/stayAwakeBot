@@ -34,15 +34,16 @@ impl LocalRun<'_> {
         let objects = GitRepo::new(repo, self.git, None);
         let held: BTreeMap<&String, Vec<Vec<FolderAt>>> = asked.iter().zip(objects.folders_in_any_case(&asked, &folders)?).collect();
         let contents = objects.folder_entries(&held.values().flatten().flatten().map(|(_, id)| id.clone()).collect())?;
-        let mut pairs_in: BTreeMap<&[FolderAt], BTreeSet<[Version; 2]>> = BTreeMap::new();
-        for spellings in held.values().flatten() {
-            pairs_in.entry(spellings).or_insert_with(|| self.pairs_in(spellings, &contents));
+        let through_links = self.files_through_links(&objects, &held, &contents)?;
+        let mut pairs_in: BTreeMap<(&[FolderAt], &[Version]), BTreeSet<[Version; 2]>> = BTreeMap::new();
+        for (spellings, linked) in held.iter().flat_map(|(commit, folders)| folders.iter().zip(&through_links[*commit])) {
+            pairs_in.entry((spellings, linked)).or_insert_with(|| self.pairs_in(spellings, linked, &contents));
         }
         let mut met: BTreeSet<&[Version; 2]> = BTreeSet::new();
         let mut brought = Vec::new();
         for (commit, parents, role) in commits {
             for at in 0..folders.len() {
-                let in_commit = |commit: &String| &pairs_in[held[commit][at].as_slice()];
+                let in_commit = |commit: &String| &pairs_in[&(held[commit][at].as_slice(), through_links[commit][at].as_slice())];
                 for pair in in_commit(commit).iter().filter(|pair| !parents.iter().any(|parent| in_commit(parent).contains(*pair))) {
                     if met.insert(pair) {
                         brought.push(pair.clone().map(|(path, oid)| Introduced { path, oid, link: false, executable: false, commit: commit.clone(), role: *role }));
@@ -53,10 +54,30 @@ impl LocalRun<'_> {
         Some(brought)
     }
 
-    /// Pair each file of a folder with each file there it is judged beside, given the folder under each spelling of its name.
-    fn pairs_in(&self, spellings: &[FolderAt], contents: &FolderEntries) -> BTreeSet<[Version; 2]> {
+    /// Name the files links in some folders of each commit lead to, by the names of the links, for those judged with another one. A link the repository does not hold leads to none.
+    fn files_through_links<'c>(&self, objects: &GitRepo<'_>, held: &BTreeMap<&'c String, Vec<Vec<FolderAt>>>, contents: &FolderEntries) -> Option<BTreeMap<&'c String, Vec<Vec<Version>>>> {
+        let mut files: BTreeMap<&String, Vec<Vec<Version>>> = held.iter().map(|(commit, folders)| (*commit, vec![Vec::new(); folders.len()])).collect();
+        let mut links: Vec<(&String, usize, SurrogateText)> = Vec::new();
+        for (commit, folders) in held {
+            for (at, spellings) in folders.iter().enumerate() {
+                let entries = spellings.iter().flat_map(|(folder, id)| contents[id].iter().map(move |entry| (folder, entry)));
+                let linked = entries.filter(|(_, (_, entry))| entry.mode == SYMLINK_MODE).map(|(folder, (name, _))| place_below(folder, name));
+                links.extend(linked.filter(|path| self.is_judged_with_another(path)).map(|path| (*commit, at, path)));
+            }
+        }
+        let led_to = objects.led_to_where_held(&links.iter().map(|(commit, _, path)| (commit.to_string(), path.clone())).collect::<Vec<_>>())?;
+        for ((commit, at, path), led_to) in links.into_iter().zip(led_to) {
+            files.get_mut(commit)?[at].extend(led_to.ok().and_then(|led_to| Some((path, led_to.file()?.clone()))));
+        }
+        Some(files)
+    }
+
+    /// Pair each file of a folder with each file there it is judged beside, given the folder under each spelling of its name and the files
+    /// links there lead to.
+    fn pairs_in(&self, spellings: &[FolderAt], linked: &[Version], contents: &FolderEntries) -> BTreeSet<[Version; 2]> {
         let entries = spellings.iter().flat_map(|(folder, id)| contents[id].iter().map(move |(name, entry)| (place_below(folder, name), entry)));
-        let files: BTreeMap<SurrogateText, &String> = entries.filter(|(_, entry)| entry.is_blob() && entry.mode != SYMLINK_MODE).map(|(path, entry)| (path, &entry.oid)).collect();
+        let own = entries.filter(|(_, entry)| entry.is_blob() && entry.mode != SYMLINK_MODE).map(|(path, entry)| (path, &entry.oid));
+        let files: BTreeMap<SurrogateText, &String> = own.chain(linked.iter().map(|(path, oid)| (path.clone(), oid))).collect();
         let judged = files.iter().filter(|(path, _)| self.is_judged_beside(path));
         let listed: BTreeSet<SurrogateText> = files.keys().filter(|path| self.is_judged_with_another(path)).cloned().collect();
         let version = |path: &SurrogateText| (path.clone(), files[path].clone());

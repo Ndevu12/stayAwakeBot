@@ -6,9 +6,9 @@ use std::collections::{BTreeSet, VecDeque};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::calls::{CAT_FILE_BATCH_CHECK, CAT_FILE_BATCH_CHECK_THROUGH_LINKS, LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_BLOB_CHANGES_REACHED, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
+use crate::calls::{CAT_FILE_BATCH_CHECK, LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_BLOB_CHANGES_REACHED, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
 use crate::history::GitRepo;
-use crate::history::reads::{Entry, ObjectReads, SYMLINK_MODE};
+use crate::history::reads::ObjectReads;
 use crate::merge::Unread;
 use crate::object_batch::batch_header;
 use crate::transfer::listing::revisions;
@@ -58,28 +58,12 @@ impl GitRepo<'_> {
             return Some(vec![Vec::new(); commits.len()]);
         }
         let named: Vec<Vec<u8>> = paths.iter().map(encoded).collect::<Option<_>>()?;
-        if named.iter().any(|path| path.contains(&b'\n')) {
+        if !named.iter().all(|path| fits_a_question(path)) {
             return commits.iter().map(|commit| paths.iter().map(|path| Some(self.entry_at(commit, path)?.map(|entry| entry.oid))).collect()).collect();
         }
         let asked: Vec<Vec<u8>> = commits.iter().flat_map(|commit| named.iter().map(move |path| [commit.as_bytes(), b":", path].concat())).collect();
         let answered = self.bytes_fed(CAT_FILE_BATCH_CHECK.call(), asked.join(&b'\n'))?;
         let ids: Vec<Option<String>> = answered.strip_suffix(b"\n")?.split(|byte| *byte == b'\n').map(id_answered).collect();
-        (ids.len() == asked.len()).then(|| ids.chunks(paths.len()).map(<[_]>::to_vec).collect())
-    }
-
-    /// Name the file each commit holds at each of the paths, or that a link there leads to in the same commit, None when git could
-    /// not answer for every one.
-    pub fn files_led_to(&self, commits: &[String], paths: &[SurrogateText]) -> Option<Vec<HeldAt>> {
-        if commits.is_empty() || paths.is_empty() {
-            return Some(vec![Vec::new(); commits.len()]);
-        }
-        let named: Vec<Vec<u8>> = paths.iter().map(encoded).collect::<Option<_>>()?;
-        if named.iter().any(|path| path.contains(&b'\n')) {
-            let file = |entry: Option<Entry>| entry.filter(|entry| entry.is_blob() && entry.mode != SYMLINK_MODE).map(|entry| entry.oid);
-            return commits.iter().map(|commit| paths.iter().map(|path| self.entry_at(commit, path).map(file)).collect()).collect();
-        }
-        let asked: Vec<Vec<u8>> = commits.iter().flat_map(|commit| named.iter().map(move |path| [commit.as_bytes(), b":", path].concat())).collect();
-        let ids = files_answered(&self.bytes_fed(CAT_FILE_BATCH_CHECK_THROUGH_LINKS.call(), asked.join(&b'\n'))?)?;
         (ids.len() == asked.len()).then(|| ids.chunks(paths.len()).map(<[_]>::to_vec).collect())
     }
 
@@ -91,6 +75,11 @@ impl GitRepo<'_> {
         let out = self.bytes_fed(REV_LIST_OBJECTS_REACHED.call(), revisions(tips, exclude))?;
         Some(String::from_utf8_lossy(&out).lines().filter_map(|line| line.split_whitespace().next()).map(String::from).collect())
     }
+}
+
+/// Tell whether git reads a name whole from a line it is asked in.
+pub(super) fn fits_a_question(name: &[u8]) -> bool {
+    !name.contains(&b'\n') && !name.ends_with(b"\r")
 }
 
 /// Read each path a raw log of a blob's changes names and whether it held the blob, None past the most commits a walk reads.
@@ -133,28 +122,6 @@ fn paths_named(oid: &str, logged: Option<Vec<u8>>) -> Result<Option<Vec<(Surroga
 /// The object one line of a `cat-file --batch-check` answer names, None when git found none.
 fn id_answered(line: &[u8]) -> Option<String> {
     batch_header(line).filter(|(oid, _, _)| !oid.contains(':')).map(|(oid, _, _)| oid)
-}
-
-/// The file each answer of a `cat-file --batch-check --follow-symlinks` names, None for a link that leads to none in the commit: a word and the size of the path on the next line.
-fn files_answered(mut answered: &[u8]) -> Option<Vec<Option<String>>> {
-    let mut files = Vec::new();
-    while !answered.is_empty() {
-        let end = answered.iter().position(|byte| *byte == b'\n')?;
-        let (line, rest) = (&answered[..end], &answered[end + 1..]);
-        let mut words = line.split(|byte| *byte == b' ');
-        let (Some(_), Some(size), None) = (words.next(), words.next().and_then(whole_number), words.next()) else {
-            files.push(batch_header(line).filter(|(oid, kind, _)| !oid.contains(':') && kind == "blob").map(|(oid, _, _)| oid));
-            answered = rest;
-            continue;
-        };
-        answered = rest.get(size..)?.strip_prefix(b"\n")?;
-        files.push(None);
-    }
-    Some(files)
-}
-
-fn whole_number(digits: &[u8]) -> Option<usize> {
-    std::str::from_utf8(digits).ok()?.parse().ok()
 }
 
 /// The commit id a log header token names, None when the token is not one.
