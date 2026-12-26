@@ -19,8 +19,8 @@ pub(super) fn still_committed(git: &Git, repo: &Path, opened_here: LinkedFolders
     if head.is_empty() {
         return Vec::new();
     }
-    let linked_there = LinkedFiles::followed_in(&objects, &head, opened_here.names()).unwrap_or_default();
-    let only_here = opened_here.only(|file, name| linked_there.file_behind(name) != file);
+    let linked_there = LinkedFiles::followed_in(&objects, &head, opened_here.names(), |_, _| Some(())).unwrap_or_default();
+    let only_here = opened_here.only(|file, name| file != name && !linked_there.files_behind(name).any(|there| there == file));
     let judge = ByEveryName { judge, linked: &only_here };
     let is_infected = |file: &SurrogateText| match stored_entry(&objects, "HEAD", file) {
         Ok(None) => false,

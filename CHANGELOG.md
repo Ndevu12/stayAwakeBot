@@ -13,6 +13,13 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
+  followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
+  `saw fix` takes it out. Both called the repository clean until the folder was there.
+- `saw fix` takes a staged link such as `.vscode/tasks.json` out of your staged changes when it opens an infected file
+  that your last commit already stores. It said "your checkout is clean", and the next commit infected every clone.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

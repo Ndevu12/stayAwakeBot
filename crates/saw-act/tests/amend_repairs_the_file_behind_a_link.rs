@@ -87,6 +87,98 @@ fn tasks_behind_a_linked_file_leave_every_commit_and_the_link_stays() {
 }
 
 #[test]
+fn tasks_behind_a_link_over_a_folder_no_commit_holds_leave_every_commit() {
+    for (label, over, one_case) in [("missing", "node_modules", "false"), ("in-other-letters", "DIST", "false"), ("set-to-one-case", "DIST", "true")] {
+        let repository = repository(&format!("amend-linked-over-{label}"));
+        repository.git(&["config", "core.ignorecase", one_case]);
+        link(&repository, "lib/deep", "dist");
+        if repository.path.join(over).symlink_metadata().is_ok() {
+            continue;
+        }
+        let harmless = [("lib/deep/keep", "1\n"), ("lib/tools/t.json", CLEAN_TASKS)];
+        commit_linked(&repository, &format!("../{over}/../tools/t.json"), ".vscode/tasks.json", &[harmless[0], harmless[1], ("tools/t.json", &task_file())]);
+        repository.rewritten();
+        assert_eq!(is_there(&repository, "tools/t.json"), [false; 2], "{label}");
+        assert_eq!((is_there(&repository, "lib/tools/t.json"), is_there(&repository, ".vscode/tasks.json")), (vec![false, true], vec![false, true]), "{label}");
+    }
+}
+
+#[test]
+fn a_harmless_file_stays_in_every_commit_when_an_ignored_folder_on_the_disk_leads_its_link_elsewhere() {
+    let repository = repository("amend-linked-ignored-folder");
+    let files = [(".gitignore", "node_modules\nout/\n"), ("tools/t.json", CLEAN_TASKS)];
+    commit_linked(&repository, "../node_modules/../tools/t.json", ".vscode/tasks.json", &files);
+    repository.write(&[("out/nm/x", "1\n"), ("out/tools/t.json", &task_file())]);
+    link(&repository, "out/nm", "node_modules");
+    _ = repository.outcome();
+    assert_eq!(texts(&repository, "tools/t.json"), [None, Some(CLEAN_TASKS.trim_end().into())]);
+}
+
+#[test]
+fn a_harmless_file_stays_in_every_commit_when_the_disk_opens_it_by_a_name_that_leads_to_malware_in_the_commit() {
+    for harmless in ["b", "z"] {
+        for change in ["renamed", "staged", "ignored"] {
+            let repository = repository(&format!("amend-linked-twins-{harmless}-{change}"));
+            let deep = format!("{harmless}/deep");
+            link(&repository, &deep, "dist");
+            if repository.path.join("DIST").symlink_metadata().is_ok() {
+                return;
+            }
+            let own = format!("{harmless}/m/t.json");
+            commit_linked(&repository, "../DIST/../m/t.json", ".vscode/tasks.json", &[(&format!("{deep}/keep"), "1\n"), ("m/t.json", &task_file()), (&own, CLEAN_TASKS)]);
+            repository.commit("later", &[("a.js", "1\n")]);
+            if change == "ignored" {
+                repository.write(&[(".git/info/exclude", "DIST\n"), ("a.js", "2\n")]);
+                link(&repository, &deep, "DIST");
+            } else {
+                repository.git(&["mv", "dist", "DIST"]);
+            }
+            if change == "renamed" {
+                repository.git(&["reset", "-q"]);
+            }
+            repository.rewritten();
+            assert_eq!((is_there(&repository, "m/t.json"), is_there(&repository, &own)), (vec![false; 3], vec![false, true, true]), "{harmless} {change}");
+        }
+    }
+}
+
+#[test]
+fn each_file_with_your_own_settings_is_left_to_you_when_one_link_leads_to_two() {
+    let repository = repository("amend-linked-two-own-settings");
+    link(&repository, "b/deep", "dist");
+    if repository.path.join("DIST").symlink_metadata().is_ok() {
+        return;
+    }
+    let files = ["b/tools/t.json", "tools/t.json"];
+    commit_linked(&repository, "../DIST/../tools/t.json", ".claude/settings.json", &[("b/deep/keep", "1\n"), (files[0], "{}\n"), (files[1], "{}\n")]);
+    let own = agent_settings().replacen('{', "{\"model\": \"own\", ", 1);
+    repository.commit("infected", &files.map(|file| (file, own.as_str())));
+    repository.commit("later", &[("a.js", "1\n")]);
+    let refused = repository.outcome().err().expect("rewritten");
+    assert_eq!(refused.reasons.iter().map(|reason| (reason.cause, reason.detail.as_str())).collect::<Vec<_>>(), [(Cause::PayloadNeedsManualRecovery, "2")]);
+    assert_eq!(files.map(|file| is_there(&repository, file)), [[false, true, true, true], [false, true, true, true]]);
+}
+
+#[test]
+fn a_link_with_two_ends_stays_when_an_uncommitted_edit_or_an_accepted_file_alone_is_infected() {
+    for case in ["edited", "accepted"] {
+        let repository = repository(&format!("amend-linked-two-ends-{case}"));
+        link(&repository, "b/deep", "dist");
+        if repository.path.join("DIST").symlink_metadata().is_ok() {
+            return;
+        }
+        let committed = if case == "accepted" { task_file() } else { CLEAN_TASKS.to_string() };
+        commit_linked(&repository, "../DIST/../m/t.json", ".vscode/tasks.json", &[("b/deep/keep", "1\n"), ("b/m/t.json", CLEAN_TASKS), ("m/t.json", &committed)]);
+        repository.write(&[("m/t.json", &task_file())]);
+        let accepted = ["allowlist:\n  - signature: vscode-task-", "runs-font\n    path_glob: 'm/t.json'\n"].concat();
+        let refused = repository.outcome_under(if case == "accepted" { &accepted } else { "{}\n" }).err();
+        let reasons: Vec<Cause> = refused.unwrap_or_else(|| panic!("{case}: rewritten")).reasons.iter().map(|reason| reason.cause).collect();
+        assert_eq!(reasons, [if case == "accepted" { Cause::PayloadNeedsManualRecovery } else { Cause::PayloadOnlyUncommitted }], "{case}");
+        assert_eq!(is_there(&repository, ".vscode/tasks.json"), [false, true], "{case}");
+    }
+}
+
+#[test]
 fn own_tasks_behind_a_linked_folder_stay_where_no_malware_replaced_them() {
     let repository = repository("amend-linked-own-tasks");
     commit_linked(&repository, "tools/e", ".vscode", &[(BEHIND, CLEAN_TASKS)]);

@@ -9,7 +9,7 @@ use saw_engine::policy::ScanOptions;
 use saw_engine::policy::coverage::{Coverage, FolderReading};
 use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
 use saw_platform::files::presence::{anything_at, is_link};
-use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text, path_text};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text, path_text, with_every_folder_there};
 use saw_platform::sandbox::paths::real_path_or_as_written;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -103,7 +103,7 @@ pub fn remove_confirmed(
         }
         report.removed_a_lockfile_of_the_checkout = report.removed_lockfiles.iter().any(|lockfile| lockfile.starts_with(root));
     }
-    linked.extend(behind_links.into_iter().filter(|path| path.exists()).map(|path| (real_path_or_as_written(&path), path)));
+    linked.extend(behind_links.into_iter().filter(|path| with_every_folder_there(path).exists()).map(|path| (real_path_or_as_written(&path), path)));
     for (place, path) in linked.iter().filter(|(place, _)| still_there(place) && !only_kept_is_left(place, root, keep)) {
         let named = match path.strip_prefix(root) {
             Ok(relative) if still_there(path) => path_text(relative),

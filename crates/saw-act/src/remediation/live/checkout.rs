@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
 use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
 use saw_model::finding::{Confidence, Finding, Remediation};
-use saw_platform::files::{passes_through_a_link, path_of_bytes_lossy, path_of_text};
+use saw_platform::files::{passes_through_a_link, path_of_bytes_lossy, path_of_text, with_every_folder_there};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
@@ -17,6 +17,7 @@ use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
 use super::index_state::{carries_where_it_leads, committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
 use super::result::{CheckoutResult, LiveResult};
 use super::scope::{digests, kept_within, skipped_within, unread};
+use super::staged_links::{AgainstTheLastCommit, WithLinksToPayloads};
 use super::behind_links::InfectedBehindLinks;
 use super::stored_content::StoredContent;
 use crate::remediation::installed::{Report, remove_installed};
@@ -25,7 +26,7 @@ use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
-use crate::remediation::stored_links::{opened_in_the_index, opened_in_the_last_commit};
+use crate::remediation::stored_links::{NamedWay, files_opened, opened_in_the_last_commit, ways_in_the_index};
 
 const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
 const LINKS_UNREAD: &str = "the links your last commit or your staged changes hold could not be followed";
@@ -51,7 +52,7 @@ fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders, judge: &dyn Co
 
 /// Tell what is at a path: whether anything is, and whether a file or folder is, behind a link too.
 fn held_at(repo: &Path, path: &SurrogateText) -> (bool, bool) {
-    (lexists(repo, path), path_of_text(path).is_some_and(|relative| repo.join(relative).exists()))
+    (lexists(repo, path), path_of_text(path).is_some_and(|relative| with_every_folder_there(&repo.join(relative)).exists()))
 }
 
 /// The suspicious findings a scan gave, each with what was at its path before the run removed anything.
@@ -117,14 +118,19 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
     let linked = LinkedFolders::in_checkout(checkout.git, repo, &every_first);
     let opened_in_the_last_commit = opened_in_the_last_commit(checkout.git, repo);
-    let opened_in_the_index = opened_in_the_index(checkout.git, repo);
-    let links_unread = if opened_in_the_last_commit.is_some() && opened_in_the_index.is_some() { "" } else { LINKS_UNREAD };
-    let opened_in_the_index = opened_in_the_index.unwrap_or_default();
-    let no_longer_opened = opened_in_the_last_commit.unwrap_or_default().no_longer_opened(repo);
+    let first_ways = ways_in_the_index(checkout.git, repo);
+    let is_every_link_followed = opened_in_the_last_commit.is_some() && first_ways.is_some();
+    let (opened_in_the_last_commit, first_ways) = (opened_in_the_last_commit.unwrap_or_default(), first_ways.unwrap_or_default());
+    let last_commit = AgainstTheLastCommit::read(checkout, &opened_in_the_last_commit, live.judge).filter(|_| is_every_link_followed);
+    let links_to_payloads = last_commit.as_ref().and_then(|last| last.links_to_take_out(&first_ways)).unwrap_or_default();
+    let still_opened = |ways: Option<Vec<NamedWay>>| last_commit.as_ref().zip(ways).and_then(|(last, ways)| last.still_opened(&ways)).unwrap_or_else(|| LINKS_UNREAD.to_string());
+    let opened_in_the_index = files_opened(&first_ways);
+    let no_longer_opened = opened_in_the_last_commit.clone().no_longer_opened(repo);
     let linked_or_committed = linked.clone().and(&no_longer_opened);
     let every_name = linked_or_committed.clone().and(&opened_in_the_index);
     let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked_or_committed };
-    let judge_of_staged: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &every_name };
+    let judge_by_every_name = ByEveryName { judge: live.judge, linked: &every_name };
+    let judge_of_staged: &dyn ContentJudge = &WithLinksToPayloads { judge: &judge_by_every_name, links: &links_to_payloads };
     let mut findings = confirmed_once(&reads, &linked, judge);
     let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
     let infected_behind_links = InfectedBehindLinks::among(repo, &every_first, judge).and_stored(repo, &no_longer_opened.clone().and(&opened_in_the_index.no_longer_opened(repo)), live.judge);
@@ -138,13 +144,14 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
         let removed = LiveResult { left_behind: infected_behind_links.left(repo), ..LiveResult::default() };
-        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: links_unread.to_string(), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: still_opened(Some(first_ways)), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
     payload_digests.extend(stored.confirmed_digests());
     payload_digests.extend(stored_in_the_index.confirmed_digests());
+    links_to_payloads.iter().for_each(|(_, target)| _ = payload_digests.remove(&Sha256::digest(target).to_vec()));
     let (mut report, mut failure): (Option<Report>, String) = (None, String::new());
     let (mut theirs, mut present): (Vec<Vec<u8>>, Vec<Vec<u8>>) = (Vec::new(), Vec::new());
     let mut blocker = can_hold(&checkout);
@@ -262,7 +269,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         report,
         removed,
         kept,
-        failure: joined(&failure, links_unread),
+        failure: joined(&failure, &still_opened(ways_in_the_index(checkout.git, repo))),
         staged,
         not_taken_out,
         cleared: gone.into_iter().chain(history_only).collect(),

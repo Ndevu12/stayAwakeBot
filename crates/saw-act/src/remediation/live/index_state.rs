@@ -11,7 +11,7 @@ use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::left_out::LeftOut;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
-use saw_platform::files::{Follow, each_window, open_regular, path_of_text, path_text};
+use saw_platform::files::{Follow, each_window, open_regular, path_of_text, path_text, with_every_folder_there, with_its_folder_there};
 use saw_platform::files::presence::is_link;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -28,12 +28,12 @@ type StagedRecord = (String, String, String);
 
 /// Tell whether the path exists on disk, a dangling link included.
 pub(super) fn lexists(repo: &Path, path: &SurrogateText) -> bool {
-    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(repo.join(relative)).is_ok())
+    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(with_its_folder_there(&repo.join(relative))).is_ok())
 }
 
 /// Tell whether the disk holds nothing at the path, not for one it could not look at.
 pub(super) fn is_absent(repo: &Path, path: &SurrogateText) -> bool {
-    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(repo.join(relative)).is_err_and(|error| matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)))
+    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(with_its_folder_there(&repo.join(relative))).is_err_and(|error| matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)))
 }
 
 /// The current commit's entries when it has one, empty when it has none, None when git failed.
@@ -143,11 +143,12 @@ pub(super) fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn Conte
         let verdict = judge.confirms(content, path, is_link);
         (!could_not_judge(verdict.as_deref())).then_some(verdict.is_some())
     };
-    if let Ok(target) = std::fs::read_link(place)
+    if let Ok(target) = std::fs::read_link(with_its_folder_there(place))
         && confirms(target.as_os_str().as_encoded_bytes(), true)?
     {
         return Some(true);
     }
+    let place = &with_every_folder_there(place);
     if std::fs::metadata(place).is_ok_and(|found| !found.is_file()) {
         return Some(false);
     }

@@ -10,6 +10,7 @@ pub mod file_versions;
 pub mod folders;
 pub mod links_followed;
 mod listed_folders;
+mod missing_folders;
 pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;
@@ -39,6 +40,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 pub use borrowed::Borrowed;
 
+use crate::history::missing_folders::MissingFolders;
 use crate::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 
 /// One repository git is asked about, the git that answers and the pass it runs in.
@@ -46,13 +48,14 @@ pub struct GitRepo<'a> {
     repo: PathBuf,
     git: &'a Git,
     pass: Option<&'a Pass>,
+    missing_folders: MissingFolders,
 }
 
 impl<'a> GitRepo<'a> {
     /// Name a repository to ask about. Takes its folder, the git handle and the pass the scan runs
     /// in, None for none. Returns it.
     pub fn new(repo: &Path, git: &'a Git, pass: Option<&'a Pass>) -> GitRepo<'a> {
-        GitRepo { repo: repo.to_path_buf(), git, pass }
+        GitRepo { repo: repo.to_path_buf(), git, pass, missing_folders: MissingFolders::gone_over() }
     }
 
     /// Tell whether the repository holds any commit. Returns the answer, or None when git could not

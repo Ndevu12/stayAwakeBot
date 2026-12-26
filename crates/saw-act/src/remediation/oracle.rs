@@ -10,6 +10,7 @@ use saw_detect::signatures::Signatures;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
 use saw_model::finding::Finding;
+use saw_platform::files::with_its_folder_there;
 use saw_platform::os_text::os_string_of_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -85,6 +86,7 @@ impl<'a> Survives<'a> {
 pub fn still_condemned(root: &Path, path: &SurrogateText, judge: &dyn ContentJudge) -> &'static str {
     let Some(named) = os_string_of_text(path) else { return UNREADABLE };
     let target = root.join(named);
+    let target = with_its_folder_there(&target);
     let path = &path.with_surrogates_replaced();
     let verdict = match std::fs::symlink_metadata(&target) {
         Ok(found) if found.file_type().is_symlink() => match std::fs::read_link(&target) {

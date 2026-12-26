@@ -10,6 +10,7 @@ use std::path::Path;
 use saw_platform::sandbox::Isolated;
 use serde_json::Value;
 use support::advisory_shelf::advisory_database;
+use support::linked_tool_folder::payload_tasks;
 use support::payload_repository::{git, loader_line, repository, saw};
 
 const BASE: &str = "refs/remotes/origin/main";
@@ -272,6 +273,66 @@ fn a_link_is_in_the_base_until_the_change_edits_the_file_it_leads_to() {
     assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", true)]));
     commit(&sandbox, &repo, &[("lib/x.js", &format!("{}\nrequire('./y');\n", loader_line()))]);
     assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", false), ("linked.js", false)]));
+}
+
+#[test]
+fn what_links_over_a_missing_folder_open_is_brought_by_the_change_that_makes_the_folder() {
+    let sandbox = Isolated::new("base-missing-folder").unwrap();
+    let repo = repository(&sandbox);
+    std::os::unix::fs::symlink("gone/../lib/x.js", repo.join("linked.js")).unwrap();
+    std::os::unix::fs::symlink("gone/../lib", repo.join("folder")).unwrap();
+    commit(&sandbox, &repo, &[("lib/x.js", &loader_line()), ("vendor/keep", "1\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("vendor/other", "1\n")]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", true)]));
+    commit(&sandbox, &repo, &[("gone/a", "1\n")]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", false)]));
+    let bare = sandbox.root().join("bare.git");
+    git(&sandbox, &repo, &["clone", "-q", "--mirror", ".", bare.to_str().unwrap()]);
+    assert_eq!(compared(&sandbox, &bare, BASE).1, paths(&[("lib/x.js", true), ("linked.js", false)]));
+}
+
+#[test]
+fn what_a_linked_folder_over_a_missing_one_holds_is_in_the_base_until_the_change_makes_the_folder() {
+    let sandbox = Isolated::new("base-missing-linked-folder").unwrap();
+    let repo = repository(&sandbox);
+    std::os::unix::fs::symlink("gone/../tools/e", repo.join(".vscode")).unwrap();
+    commit(&sandbox, &repo, &[("tools/e/tasks.json", &payload_tasks())]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("other", "1\n")]);
+    let bare = sandbox.root().join("bare.git");
+    let cloned = |to: &Path| git(&sandbox, &repo, &["clone", "-q", "--mirror", ".", to.to_str().unwrap()]);
+    cloned(&bare);
+    for holder in [&repo, &bare] {
+        assert_eq!(compared(&sandbox, holder, BASE).1, paths(&[(".vscode/tasks.json", true)]), "{}", holder.display());
+    }
+    fs::create_dir(repo.join("gone")).unwrap();
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[(".vscode/tasks.json", true)]));
+    commit(&sandbox, &repo, &[("gone/a", "1\n")]);
+    let bare = sandbox.root().join("with-the-folder.git");
+    cloned(&bare);
+    for holder in [&repo, &bare] {
+        assert_eq!(compared(&sandbox, holder, BASE).1, paths(&[(".vscode/tasks.json", false)]), "{}", holder.display());
+    }
+}
+
+#[test]
+fn an_old_payload_merge_stays_in_the_base_when_a_link_over_a_missing_folder_took_its_folders_place() {
+    let sandbox = Isolated::new("base-linked-over-a-merge").unwrap();
+    let repo = repository(&sandbox);
+    git(&sandbox, &repo, &["switch", "-q", "-c", "side"]);
+    commit(&sandbox, &repo, &[("side.txt", "side\n")]);
+    git(&sandbox, &repo, &["switch", "-q", "-"]);
+    commit(&sandbox, &repo, &[("main.txt", "main\n")]);
+    git(&sandbox, &repo, &["merge", "-q", "--no-ff", "--no-commit", "side"]);
+    commit(&sandbox, &repo, &[("cfg/tool.js", &loader_line())]);
+    fs::remove_dir_all(repo.join("cfg")).unwrap();
+    std::os::unix::fs::symlink("gone/../lib", repo.join("cfg")).unwrap();
+    commit(&sandbox, &repo, &[("lib/tool.js", "module.exports = 1;\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("other", "1\n")]);
+    let found = compared(&sandbox, &repo, BASE).1;
+    assert!(!found.is_empty() && found.iter().all(|(_, there)| *there == Some(true)), "{found:?}");
 }
 
 #[test]

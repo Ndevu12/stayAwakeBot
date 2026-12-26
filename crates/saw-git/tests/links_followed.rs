@@ -63,7 +63,7 @@ impl Repository {
         let repository = GitRepo::new(Path::new(&self.path), &self.git, None);
         let led_to = repository.led_to(&asked).unwrap();
         for ((commit, path), led_to) in asked.iter().zip(&led_to) {
-            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).remove(0).unwrap();
+            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).remove(0).led_to.unwrap();
             match (led_to, &in_an_index) {
                 (LedTo::Folder(place, _), LedTo::Folder(there, _)) => assert_eq!(place, there, "{path:?}"),
                 _ => assert_eq!(led_to, &in_an_index, "{path:?}"),
@@ -102,6 +102,19 @@ fn a_target_that_names_no_stored_file_leads_to_nothing() {
     for target in ["../none.json", "../../outside.json", "/elsewhere/outside.json", "../tools/t.json/more", "tasks.json"] {
         let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
         assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::Nothing, "{target}");
+    }
+}
+
+#[test]
+fn a_target_through_a_folder_no_commit_holds_leads_where_it_leads_with_the_folder_there() {
+    let repository = Repository::new("links-missing-folder");
+    for target in ["../node_modules/../tools/t.json", "../a/b/../../tools/t.json", "../tools/none/../t.json"] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), repository.file(&commit, "tools/t.json"), "{target}");
+    }
+    for target in ["../node_modules/t.json", "../node_modules/..", "../tools/t.json/../t.json"] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json").file(), None, "{target}");
     }
 }
 
@@ -165,13 +178,13 @@ fn a_link_leads_on_through_a_folder_whose_files_no_commit_holds() {
     let first = repository.commit(&["tools/t.json"], &[]);
     repository.make(&["update-index", "--add", "--cacheinfo", &format!("160000,{first},sub")]);
     fs::create_dir_all(repository.path.join("sub")).unwrap();
-    for target in ["../sub/../tools/t.json", "../sub/deep/../../tools/t.json", "../.git/../tools/t.json", "../.git/refs/heads/../../../tools/t.json", "../.GIT/../tools/t.json"] {
+    for target in ["../sub/../tools/t.json", "../sub/deep/../../tools/t.json", "../.git/../tools/t.json", "../.git/refs/heads/../../../tools/t.json", "../.GIT/../tools/t.json", "../tools/.git/../t.json"] {
         let commit = repository.commit(&[], &[(".vscode/tasks.json", target), ("again", ".vscode/tasks.json")]);
         for name in [".vscode/tasks.json", "again"] {
             assert_eq!(repository.led_to(&commit, name), repository.file(&commit, "tools/t.json"), "{name} {target}");
         }
     }
-    for target in ["../sub", "../sub/t.json", "../.git/config", "../tools/.git/../t.json"] {
+    for target in ["../sub", "../sub/t.json", "../.git/config", "../tools/.git/t.json"] {
         let commit = repository.commit(&[], &[(".vscode/tasks.json", target)]);
         assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::Nothing, "{target}");
     }
@@ -231,7 +244,7 @@ fn a_path_of_an_index_is_followed_to_each_end_the_versions_of_a_conflict_give_it
         let mut held = listed.clone();
         held.extend(entries.into_iter().map(|(path, versions)| (SurrogateText::from(path), versions.into_iter().map(version).collect())));
         let ends = GitRepo::new(&repository.path, &repository.git, None).led_to_in_a_listing(&held, &["link".into()])?;
-        let mut files: Vec<String> = ends[0].iter().filter_map(|end| if let Ok(LedTo::File(file, _)) = end { Some(file.with_surrogates_replaced().to_string()) } else { None }).collect();
+        let mut files: Vec<String> = ends[0].iter().filter_map(|way| if let Ok(LedTo::File(file, _)) = &way.led_to { Some(file.with_surrogates_replaced().to_string()) } else { None }).collect();
         files.sort();
         Some(files)
     };

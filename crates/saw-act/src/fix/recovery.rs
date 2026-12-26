@@ -8,6 +8,7 @@ use saw_git::history::deliveries::commit_named;
 use saw_git::history::{GitHistory, GitRepo};
 use saw_git::merge::Liveness;
 use saw_model::finding::{Confidence, Finding};
+use saw_platform::files::with_every_folder_there;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::base_history::BaseHistory;
@@ -118,6 +119,6 @@ pub fn left_for_review(parts: &FixParts<'_>, repo: &Path, baseref: &str, residua
 }
 
 fn has_seam(parts: &FixParts<'_>, root: &Path, finding: &Finding) -> bool {
-    let Some(Ok(bytes)) = place_in(root, &finding.path).map(fs::read) else { return false };
+    let Some(Ok(bytes)) = place_in(root, &finding.path).map(|place| fs::read(with_every_folder_there(&place))) else { return false };
     has_concealment_seam(&String::from_utf8_lossy(&bytes), &finding.path.with_surrogates_replaced(), parts.fingerprints).unwrap_or(false)
 }

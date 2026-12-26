@@ -16,6 +16,7 @@ mod glob;
 mod links;
 #[cfg(any(unix, windows))]
 mod links_on_the_way;
+mod missing_folders;
 #[cfg(any(unix, windows))]
 mod marked_beside;
 mod path_glob;
@@ -55,6 +56,7 @@ pub use same_place::{same_file, same_place};
 pub use links::put_link;
 #[cfg(any(unix, windows))]
 pub use links_on_the_way::{WayFollowed, links_on_the_way, way_to};
+pub use missing_folders::{with_every_folder_there, with_its_folder_there};
 pub use spelling::{SpelledOnDisk, answers_in_other_letters};
 #[cfg(any(unix, windows))]
 pub use stands_in::{StandsIn, Tracked, Way};
