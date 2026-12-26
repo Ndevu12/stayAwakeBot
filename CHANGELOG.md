@@ -81,6 +81,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` takes an infected file out of your staged changes when only a staged link such as `.vscode/tasks.json` opens
   it, also after you deleted the link or the file from the disk. It called the checkout clean, and your next commit
   stored the payload.
+- `saw fix` takes a staged link such as `.vscode/tasks.json` out of your staged changes when it opens an infected file
+  that your last commit already stores. It said "your checkout is clean", and the next commit infected every clone.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
