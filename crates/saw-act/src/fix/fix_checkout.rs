@@ -16,7 +16,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::changed_files::{changed_entries, entry_of, files_held_apart};
-use super::checkout_files::{LINK, SUBMODULE, folders_of_stored_files, stored_name, takes_the_place_of_another};
+use super::checkout_files::{LINK, SUBMODULE, folders_of_stored_files, stored_files, stored_name, takes_the_place_of_another};
 use super::fix_folders::FixFolders;
 
 /// The name and email the fix commits carry.
@@ -77,7 +77,8 @@ impl<'a> FixCheckout<'a> {
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
         let picked = wanted.map(|pick| pick(&entries));
-        let folders = folders_of_stored_files(git, scratch, repo, &entries, picked.as_ref())?;
+        let links = stored_files(picked.as_ref().unwrap_or(&entries)).filter(|(_, mode, _)| *mode == LINK).map(|(link, ..)| link);
+        let folders = folders_of_stored_files(git, scratch, repo, &entries, picked.as_ref())?.with_links_led(git, repo, links)?;
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), folders, stored: entries, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
@@ -142,7 +143,8 @@ impl<'a> FixCheckout<'a> {
 
     /// The index entry that sets a file of the folders, None when it changes nothing or is ignored.
     fn entry_for(&self, file: &Path) -> Option<Vec<u8>> {
-        let dir = &self.folders.holding(&stored_name(Path::new(""), file)?).dir;
+        let folder = self.folders.holding(&stored_name(Path::new(""), file)?);
+        let dir = &folder.dir;
         let root = fs::canonicalize(dir).ok()?;
         let within = fs::canonicalize(root.join(file)).ok()?;
         let name = stored_name(&root, &within)?;
@@ -151,7 +153,7 @@ impl<'a> FixCheckout<'a> {
         if held.is_none() && is_ignored(self.git, dir, within.strip_prefix(&root).ok()?)? {
             return None;
         }
-        entry_of(self.git, &self.repo, &within, &name, held)
+        entry_of(self.git, &self.repo, folder, &within, &name, held)
     }
 
     /// Commit the tip's tree with the index entries set in it, telling whether a commit landed: none does for no entry.

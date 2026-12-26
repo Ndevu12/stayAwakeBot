@@ -2,7 +2,7 @@
 
 use super::Slot::{
     AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
-    RunFolderPath, ScopeFileVariable, SettingName, Text,
+    RunFolderPath, ScopeFileVariable, SettingName, StoredPath, Text,
 };
 use super::Word::{AsTyped, Each, EachAfter, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
@@ -106,8 +106,6 @@ registered! {
     CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]).fed(Feed::ObjectNames);
     /// Read the id, type and size of the objects named on the input.
     CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
-    /// Read the id, type and size of the files the paths named on the input lead to, through links inside the same commit.
-    CAT_FILE_BATCH_CHECK_THROUGH_LINKS = untrusted("cat-file", &[Fixed("--batch-check"), Fixed("--follow-symlinks")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
     /// Print every object the repository stores, its alternates' included, one after another.
@@ -553,7 +551,7 @@ registered! {
     /// Read the conversion attributes of the paths on the input in a repository saw made.
     CHECK_ATTR_CONVERSION_IN_A_COPY = saw_owned("check-attr", &CHECK_ATTR_CONVERSION_WORDS).fed(Feed::Paths).given_saw_settings();
     /// Hash a file's bytes converted by git's rules for a path, in a repository saw made.
-    HASH_OBJECT_CONVERTED_IN_A_COPY = saw_owned("hash-object", &[Joined("--path=", Text), Fixed("--stdin")]).fed(Feed::Content).given_saw_settings();
+    HASH_OBJECT_CONVERTED_IN_A_COPY = saw_owned("hash-object", &[Joined("--path=", StoredPath), Fixed("--stdin")]).fed(Feed::Content).given_saw_settings();
     /// Name the branch a copy's HEAD names, for a replayed pull.
     PULL_CURRENT_BRANCH = saw_owned("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]).replaying_a_typed_command();
     /// Name the commit a copy's HEAD names, for a replayed pull.

@@ -35,6 +35,7 @@ causes! {
     NoCredential => "no-credential",
     ScanDidNotFinish => "scan-did-not-finish",
     NoConfirmedPayload => "no-confirmed-payload",
+    PayloadOnlyUncommitted => "payload-only-uncommitted",
     ManyConfirmedCommits => "many-confirmed-commits",
     ConfirmedCommitUnresolved => "confirmed-commit-unresolved",
     CommitOnNoBranch => "commit-on-no-branch",
@@ -112,6 +113,7 @@ impl Cause {
             self,
             Cause::PreviousObjectsUncollected
                 | Cause::NoConfirmedPayload
+                | Cause::PayloadOnlyUncommitted
                 | Cause::SavedWorkCleanedHere
                 | Cause::ArrivalsKept
                 | Cause::LargeFilesNotReadInFull

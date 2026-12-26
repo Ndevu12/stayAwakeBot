@@ -2,41 +2,90 @@
 //! name they had, the foreign files taken out whole, the varied ones purged and the deliveries.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use saw_git::history::GitRepo;
+use saw_git::history::deliveries::commit_named;
 use saw_git::merge::Unread;
 use saw_git::working_tree::left_out::marks;
-use saw_git::write::amend::is_dirty;
-use saw_model::fix_report::amend_outcome::AmendOutcome;
+use saw_git::write::amend::{is_dirty, uncommitted};
+use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason};
 use saw_model::fix_report::cause::Cause;
+use saw_platform::files::{path_of_text, same_file};
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::Found;
+use super::{Found, RewriteRun};
 use super::copies::{held_nothing_else, split_by_confirmed, was_there_before};
-use super::plan_state::{At, CleanStep, Plan, RepairFor};
-use crate::amend::history::{add_file_findings, code_loader_repair, committed_scan, every_copy, naming_unread, repair_checks, stored_entry};
+use super::plan_state::{At, CleanStep, Plan, RepairFor, refused_alone};
+use crate::amend::history::{ByEveryName, LinkedFiles, add_file_findings, code_loader_repair, committed_scan, every_copy, naming_unread, repair_checks, stored_entry};
 use crate::amend::plan::{Scheduled, add_version_carriers, carrying_commits, confirmed_deliveries, content_targets, foreign_history, foreign_targets, former_paths, predates_content_targets, register_purge};
 use crate::fix::FolderScan;
+use crate::remediation::oracle::{ContentJudge, could_not_judge};
 use crate::remediation::delivery::{UNRESOLVED, add_first_carriers, brought_by_each, confirmed_for_removal, sweep_merges};
 
-/// Plan the steps the scan calls for, or refuse.
-pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<'a>, found: &mut Found) -> Option<AmendOutcome> {
-    let (run, display) = (at.run, at.run.display);
+/// What a plan starts from.
+#[derive(Default)]
+pub struct Scanned {
+    pub scan: FolderScan,
+    /// The files found through links in the last commit.
+    pub linked: LinkedFiles,
+    /// The path and signature of each finding that takes a change since the last commit.
+    pub only_in_folder: BTreeSet<(SurrogateText, String)>,
+}
+
+/// Give the scan to plan from, with what the last commit holds when the folder differs from it, or refuse.
+#[allow(clippy::result_large_err)]
+pub fn scan_to_plan(run: &RewriteRun<'_>, objects: &GitRepo<'_>, scan: &FolderScan, found: &mut Found) -> Result<Scanned, AmendOutcome> {
+    let refused = |cause: Cause, detail: &str| refused_alone(run.display, Reason::with(cause, detail, ""));
     if !run.keep_operator_changes && is_dirty(run.git, run.scratch, run.repo) {
-        return Some(plan.refuse(display, Cause::WorkingTreeNotClean, ""));
+        return Err(refused(Cause::WorkingTreeNotClean, ""));
     }
     if scan.error_besides_unchecked_merges() {
-        return Some(plan.refuse(display, Cause::ScanDidNotFinish, ""));
+        return Err(refused(Cause::ScanDidNotFinish, ""));
     }
     found.merges_left_unchecked = scan.merges_left_unchecked.clone();
-    let mut scan = scan.clone();
-    if folder_differs_from_head(at) {
-        match committed_scan(at.objects, run.repo, run.committed) {
-            Some(committed) if !committed.error_besides_unchecked_merges() => add_file_findings(&mut scan, &committed),
-            _ => return Some(plan.refuse(display, Cause::ScanDidNotFinish, "")),
+    let (mut scan, mut only_in_folder) = (scan.clone(), BTreeSet::new());
+    let differs = differing_from_head(run);
+    if differs.as_ref().is_none_or(|files| !files.is_empty()) {
+        match committed_scan(objects, run.repo, run.committed) {
+            Some(committed) if !committed.error_besides_unchecked_merges() => {
+                only_in_folder = file_findings(&scan).difference(&file_findings(&committed)).cloned().collect();
+                add_file_findings(&mut scan, &committed);
+            }
+            _ => return Err(refused(Cause::ScanDidNotFinish, "")),
         }
     }
-    found.confirmed = scan.findings.iter().any(|finding| confirmed_for_removal(finding) && !finding.advisory_only);
+    let confirmed: BTreeSet<SurrogateText> = scan.findings.iter().filter(|finding| confirmed_for_removal(finding) && !finding.advisory_only).map(|finding| finding.path.clone()).collect();
+    found.confirmed = !confirmed.is_empty();
+    let head = commit_named(objects, "HEAD");
+    if confirmed.is_empty() || head.is_empty() {
+        return Ok(Scanned { scan, only_in_folder, ..Scanned::default() });
+    }
+    let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone()).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
+    let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
+    only_in_folder.retain(|(path, _)| !is_a_committed_payload(run.repo, path, linked.file_behind(path), differs.as_ref(), &judge));
+    let left: Vec<PathBuf> = confirmed.iter().filter(|path| only_in_folder.iter().any(|(only, _)| only == *path)).filter_map(path_of_text).collect();
+    if !left.is_empty() {
+        let there = run.committed.scan_checkout(run.repo, &head, left).filter(|there| !there.error_besides_unchecked_merges());
+        let there = file_findings(&there.ok_or_else(|| refused(Cause::ScanDidNotFinish, ""))?);
+        only_in_folder.retain(|found| !there.contains(found));
+    }
+    Ok(Scanned { scan, linked, only_in_folder })
+}
+
+/// Give the path and signature of each finding about a file.
+fn file_findings(scan: &FolderScan) -> BTreeSet<(SurrogateText, String)> {
+    scan.findings.iter().filter(|finding| finding.commit_sha.as_deref().is_none_or(str::is_empty)).map(|finding| (finding.path.clone(), finding.signature_id.clone())).collect()
+}
+
+/// Plan the steps the scan calls for, or refuse.
+pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, mut scan: FolderScan, only_in_folder: &BTreeSet<(SurrogateText, String)>, plan: &mut Plan<'a>) -> Option<AmendOutcome> {
+    let display = at.run.display;
+    let found = scan.findings.len();
+    scan.findings.retain(|finding| !only_in_folder.contains(&(finding.path.clone(), finding.signature_id.clone())) || !is_clean_in_the_last_commit(at, at.linked.file_behind(&finding.path)));
+    plan.infected_uncommitted = scan.findings.len() < found;
     let sweeps = sweep_merges(at.objects, &scan.findings);
     if let Some((kind, detail)) = sweeps.failed.first() {
         let cause = if *kind == UNRESOLVED { Cause::ConfirmedCommitUnresolved } else { Cause::HistoryUnreadable };
@@ -70,10 +119,20 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
     None
 }
 
-/// Tell whether the folder may hold something else than HEAD records: changes, or files left out of it.
-fn folder_differs_from_head(at: &At<'_, '_, '_>) -> bool {
-    let run = at.run;
-    marks(run.git, run.repo).is_none_or(|marks| !marks.left_out.is_empty()) || is_dirty(run.git, run.scratch, run.repo)
+/// List the files that may not be as HEAD holds them, the changed ones and those left out of the folder. None when git could not say.
+fn differing_from_head(run: &RewriteRun<'_>) -> Option<BTreeSet<SurrogateText>> {
+    let changed = uncommitted(run.git, run.scratch, run.repo)?;
+    Some(marks(run.git, run.repo)?.left_out.iter().chain(&changed).map(|path| decoded(path)).collect())
+}
+
+/// Tell whether a name in the folder opens the file it leads to in the last commit, unchanged and a payload by itself.
+fn is_a_committed_payload(repo: &Path, name: &SurrogateText, file: &SurrogateText, differs: Option<&BTreeSet<SurrogateText>>, judge: &dyn ContentJudge) -> bool {
+    let place = |path: &SurrogateText| path_of_text(path).map(|path| repo.join(path));
+    let opens_it = name == file || place(name).zip(place(file)).is_some_and(|(name, file)| same_file(&name, &file));
+    let is_unchanged = opens_it && differs.is_some_and(|differs| !differs.contains(file));
+    let content = place(file).filter(|_| is_unchanged).and_then(|file| std::fs::read(file).ok());
+    let verdict = content.and_then(|content| judge.confirms(&content, &file.with_surrogates_replaced(), false));
+    verdict.is_some() && !could_not_judge(verdict.as_deref())
 }
 
 /// List each path's holders.
@@ -106,8 +165,8 @@ fn schedule_repair<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, path: &Surrogat
 /// Repair in place the confirmed files the scan names and those whose payload predates them.
 fn repaired_in_place<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<'a>) -> Option<AmendOutcome> {
     let (display, placing) = (at.run.display, at.run.placing);
-    for target in content_targets(at.objects, &scan.findings, placing, &mut plan.unread) {
-        let path = target.finding.path.clone();
+    for target in content_targets(at.objects, &scan.findings, at.linked, placing, &mut plan.unread) {
+        let path = target.file.clone();
         let Some(step) = CleanStep::of(target.repair) else { continue };
         match schedule_repair(at, plan, &path, step, Some(Cause::ConfirmedCommitUnresolved)) {
             Err(cause) => return Some(plan.refuse(display, cause, &path.with_surrogates_replaced())),
@@ -144,7 +203,7 @@ enum Foreign {
 /// Take out whole each foreign file every holder of which carries it, and every other path its blob was at.
 fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) -> Option<AmendOutcome> {
     let display = at.run.display;
-    for path in foreign_targets(&scan.findings) {
+    for path in foreign_targets(&scan.findings, at.linked, at.run.placing.judge) {
         if plan.clean.contains_key(&path) || plan.swept.contains(&path) {
             continue;
         }
@@ -163,7 +222,8 @@ fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) 
             let Some(content) = at.objects.blob_bytes(&entry.oid) else { return Err(Unread(every_copy(&path))) };
             let (malware, others) = split_by_confirmed(at, &content, &path, elsewhere);
             let kept = was_there_before(at, &entry.oid, &malware, &others)?;
-            if kept {
+            let (accepted, others): (Vec<_>, Vec<_>) = others.into_iter().partition(|copy| is_accepted_at(at, scan, &path, copy));
+            if kept || !accepted.is_empty() {
                 plan.shared_contents.entry(entry.oid.clone()).or_default().extend(malware.iter().cloned());
             }
             for former in malware.into_iter().chain(others.into_iter().filter(|_| !kept)) {
@@ -187,6 +247,17 @@ fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) 
         }
     }
     None
+}
+
+/// Tell whether the operator's allowlist accepts at another path what the scan found in a file.
+fn is_accepted_at(at: &At<'_, '_, '_>, scan: &FolderScan, file: &SurrogateText, copy: &SurrogateText) -> bool {
+    let found_in_it = scan.findings.iter().filter(|finding| confirmed_for_removal(finding) && at.linked.file_behind(&finding.path) == file);
+    found_in_it.into_iter().any(|finding| at.run.placing.judge.is_accepted_at_its_file(finding, copy))
+}
+
+/// Tell whether the last commit holds a file with nothing in it that saw confirms.
+fn is_clean_in_the_last_commit(at: &At<'_, '_, '_>, file: &SurrogateText) -> bool {
+    matches!(stored_entry(at.objects, "HEAD", file), Ok(Some(_))) && (at.survives)("HEAD", file).is_none()
 }
 
 /// Schedule one path's foreign blob for removal, skipping a first path whose blob nothing foreign holds and refusing a later one.

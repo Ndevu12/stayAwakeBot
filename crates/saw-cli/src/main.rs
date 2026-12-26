@@ -19,12 +19,12 @@ use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_refused
 use saw_cli::mcp;
 use saw_cli::run_record::recorded;
 use saw_engine::policy::advisory_update::OsvExports;
-use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::github::app_register::MAIN_TIME_LIMITS;
 use saw_platform::network::{self, Request};
 use saw_platform::programs::browser::open_in_browser;
+use saw_platform::programs::standard_input::answered_until_closed;
 use saw_platform::programs::ExitCode;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::search_paths::SearchRules;
@@ -43,7 +43,7 @@ fn main() -> ExitCode {
     }
     match arguments::parse(&commands::root(), &argv) {
         Ok(Outcome::Version) => {
-            println!("saw (stayawakebot) {RELEASE}");
+            println!("{}", in_process::version_line());
             ExitCode::SUCCESS
         }
         Ok(Outcome::Help(path)) => {
@@ -74,8 +74,8 @@ fn run_command(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
             commands::completion::run(parsed, &commands::root(), environment, terminal, out)
         })),
         "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
-        "serve" => Some(mcp::with_session_needs(|needs| {
-            ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
+        "serve" => Some(answered_until_closed(|input| {
+            mcp::with_session_needs(|needs| ExitCode::from(commands::serve::run(parsed, needs, input, &mut io::stdout(), &mut io::stderr())))
         })),
         "audit" => Some(run_audit(parsed, argv)),
         "auth" => Some(run_auth(parsed)),
@@ -210,7 +210,7 @@ fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
 /// Answer a `saw govern classify` command line with the system's environment and standard streams.
 fn run_govern_classify(parsed: &Parsed) -> ExitCode {
     let environment = saw_git::command_typing::text_environment::environment_as_text(std::env::vars_os());
-    match commands::govern::classify::run(parsed, environment.as_ref(), &mut io::stdin().lock(), &mut io::stdout().lock()) {
+    match answered_until_closed(|input| commands::govern::classify::run(parsed, environment.as_ref(), input, &mut io::stdout().lock())) {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
             eprintln!("saw govern classify: the command did not complete. OSError: {error}");

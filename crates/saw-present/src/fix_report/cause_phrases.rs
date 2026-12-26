@@ -16,6 +16,7 @@ pub fn phrase(cause: Cause) -> &'static str {
         Cause::NoCredential => "not signed in to GitHub: run `gh auth login` or `saw auth app register`",
         Cause::ScanDidNotFinish => "the scan did not finish",
         Cause::NoConfirmedPayload => "no confirmed payload in the checkout or in the repository's past commits",
+        Cause::PayloadOnlyUncommitted => "only uncommitted changes hold a confirmed payload, no commit does",
         Cause::ManyConfirmedCommits => "{detail} confirmed past commits",
         Cause::ConfirmedCommitUnresolved => "the confirmed commit could not be resolved",
         Cause::CommitOnNoBranch => "the commit is not on any branch",

@@ -120,6 +120,49 @@ fn a_scan_does_not_pair_versions_no_commit_held_together() {
 }
 
 #[test]
+fn a_scan_does_not_pair_the_only_version_of_each_file_no_commit_held_together() {
+    let (settings, task) = (allowing(2), hidden_task("make lint"));
+    for (at, (first, second)) in [((SETTINGS, &settings), (TASKS, &task)), ((TASKS, &task), (SETTINGS, &settings))].into_iter().enumerate() {
+        let project = Project::new(&format!("pairs-never-once-{at}"));
+        project.commit(&[(first.0, first.1)]);
+        project.commit(&[(first.0, "")]);
+        project.commit(&[(second.0, second.1)]);
+        let printed = project.scanned();
+        assert!(printed.contains("History was read: no confirmed payload") && !printed.contains("INFECTED"), "{printed}");
+        project.commit(&[(first.0, first.1)]);
+        project.commit(&[(first.0, "")]);
+        assert_stored_with_the_payload(&project.scanned());
+    }
+}
+
+#[test]
+fn a_scan_confirms_files_only_a_tagged_folder_a_stash_or_another_checkout_holds_together() {
+    for keeper in ["tag", "stash", "checkout"] {
+        let project = Project::new(&format!("pairs-kept-by-a-{keeper}"));
+        let first = project.git(&["rev-parse", "HEAD"]);
+        let settings = allowing(2);
+        if keeper == "stash" {
+            for (name, text) in [(SETTINGS, &settings), (TASKS, &hidden_task("make lint"))] {
+                fs::create_dir_all(project.repo.join(".vscode")).unwrap();
+                fs::write(project.repo.join(name), text).unwrap();
+            }
+            project.git(&["add", "-A"]);
+            project.git(&["stash", "push", "-q"]);
+        } else {
+            let both = project.commit(&[(SETTINGS, &settings), (TASKS, &hidden_task("make lint"))]);
+            project.git(&["reset", "-q", "--hard", &first]);
+            let kept = project.repo.with_file_name("other");
+            match keeper {
+                "tag" => project.git(&["tag", "kept", &format!("{both}^{{tree}}")]),
+                _ => project.git(&["worktree", "add", "-q", "--detach", kept.to_str().unwrap(), &both]),
+            };
+        }
+        println!("{keeper}");
+        assert_stored_with_the_payload(&project.scanned());
+    }
+}
+
+#[test]
 fn a_push_is_called_infected_for_a_merge_of_the_settings_and_the_task() {
     for fetched in [true, false] {
         let project = Project::new(&format!("pairs-push-merged-{fetched}"));

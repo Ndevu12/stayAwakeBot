@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use saw_platform::files::turns::turn_to_read;
 use saw_ui::icons::WARNING;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -11,6 +12,7 @@ use saw_utils::json::reading::loads;
 use saw_utils::read_error::ReadErrorKind;
 
 use super::corpus::{AdvisoryCorpus, CorpusBuilder};
+use super::database::turn_file;
 use super::manifest::{SCHEMA, ecosystems, is_schema_compatible, read_manifest, saved_by_this_saw};
 use super::osv::OsvRecord;
 use super::raised::Raised;
@@ -51,6 +53,7 @@ fn loaded(
     warnings: &mut Vec<String>,
     unverified: &mut Vec<UnverifiedRecordsFile>,
 ) -> Result<Option<AdvisoryCorpus>, Raised> {
+    let _turn = turn_to_read(&turn_file(cache_dir));
     let Some(manifest) = read_manifest(&cache_dir.join("manifest.json"))? else { return Ok(None) };
     if !is_schema_compatible(&manifest) {
         let schema = shown(&text_of(&manifest.get("schema").unwrap_or(Value::Null)));

@@ -9,6 +9,8 @@ use super::verdict::{Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, Fix
 
 const INDENT: &str = "    ";
 const HOLD_INDENT: &str = "      ";
+/// The most files a line names when nobody is at the terminal.
+const FILES_SHOWN: usize = 5;
 /// The most kept packages a verdict lists.
 pub const KEPT_PACKAGES_SHOWN: usize = 10;
 
@@ -20,6 +22,14 @@ pub(super) fn shown(text: &str, limit: usize) -> String {
 /// Name paths on one line, each made safe.
 fn paths(named: &[SurrogateText]) -> String {
     named.iter().map(|path| plain(path, 200)).collect::<Vec<_>>().join(", ")
+}
+
+/// Name the confirmed or unread files of a checkout on one line: every one when asked, else the first few and how many more there are.
+fn files_named(named: &[SurrogateText], every_one: bool) -> String {
+    if every_one || named.len() <= FILES_SHOWN {
+        return paths(named);
+    }
+    format!("{} and {} more", paths(&named[..FILES_SHOWN]), named.len() - FILES_SHOWN)
 }
 
 /// Join a line and its reasons with semicolons.
@@ -51,12 +61,11 @@ pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follow
     match state {
         Checkout::Unread => {
             let mut line = "your checkout was not read in full, so it is not called clean".to_string();
-            if detail && !found.unread.is_empty() {
-                line += &format!(": {}", paths(&found.unread));
+            if !found.unread.is_empty() {
+                line += &format!(": {}", files_named(&found.unread, detail));
             }
             if !found.still_in.is_empty() {
-                let still = format!("{} confirmed file(s) are still in it", found.still_in.len());
-                line += &if detail { format!("; {still}: {}", paths(&found.still_in)) } else { format!("; {still}") };
+                line += &format!("; {} confirmed file(s) are still in it: {}", found.still_in.len(), files_named(&found.still_in, detail));
             }
             with_reasons(vec![line], found)
         }
@@ -64,8 +73,7 @@ pub fn checkout_sentence(state: Checkout, found: &CheckoutDetail, history_follow
             let head = if found.still_in.is_empty() {
                 "your checkout is not clean".to_string()
             } else {
-                let head = format!("your checkout is not clean — {} confirmed file(s) are still in it", found.still_in.len());
-                if detail { format!("{head}: {}", paths(&found.still_in)) } else { head }
+                format!("your checkout is not clean — {} confirmed file(s) are still in it: {}", found.still_in.len(), files_named(&found.still_in, detail))
             };
             with_reasons(vec![head], found)
         }
@@ -87,7 +95,7 @@ pub fn checkout_clauses(state: Checkout, found: &CheckoutDetail) -> Vec<String> 
         return Vec::new();
     }
     let suspicious = found.suspicious.sentence("").map(|line| format!("{line} — review with `saw scan`"));
-    std::iter::once(checkout_sentence(state, found, false, true)).chain(suspicious).chain(found.notes.iter().cloned()).collect()
+    std::iter::once(checkout_sentence(state, found, false, true)).chain(suspicious).chain(found.left_behind.iter().chain(&found.notes).cloned()).collect()
 }
 
 /// Say what the run did to the checkout, naming paths when asked.
@@ -222,7 +230,7 @@ pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
     let mut lines = vec![verdict.base_fix.summary.clone()];
     lines.extend(base_not_fetched_line(&verdict.base_fix).map(|line| format!("{INDENT}{line}")));
     lines.push(format!("{INDENT}{}", checkout_line(verdict, detail)));
-    lines.extend(verdict.checkout_detail.notes.iter().map(|note| format!("{INDENT}{}", shown(note, 300))));
+    lines.extend(verdict.checkout_detail.left_behind.iter().chain(&verdict.checkout_detail.notes).map(|note| format!("{INDENT}{}", shown(note, 300))));
     if !verdict.history.holds.is_empty() {
         if verdict.checkout != Checkout::Cleaned {
             lines.push(format!("{INDENT}your history still carries it:"));

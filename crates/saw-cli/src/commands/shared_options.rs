@@ -17,6 +17,11 @@ pub fn no_stream() -> Opt {
     Opt::flag(&["--no-stream"], "no_stream", "plain instant lines; wins over --stream").absent_unless_given()
 }
 
+/// Return `-c/--config`.
+pub fn config() -> Opt {
+    Opt::value(&["-c", "--config"], "config", None, "your config file (default: the one saw's hooks were installed with)").naming_a_path()
+}
+
 /// Return `--progress`.
 pub fn progress() -> Opt {
     Opt::value(&["--progress"], "progress", None, "write progress as one JSON object per line on stderr (start, step, target, done); the human progress stays off stderr")

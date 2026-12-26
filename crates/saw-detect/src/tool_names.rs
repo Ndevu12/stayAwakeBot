@@ -5,6 +5,9 @@ use crate::matchers::base::name_matches;
 /// Each folder a tool reads files from by their names there, with those names.
 const TOOL_FOLDERS: [(&str, [&str; 2]); 2] = [(".vscode", ["tasks.json", "settings.json"]), (".claude", ["settings.json", "settings.local.json"])];
 
+/// The file package managers read in every folder.
+const PACKAGE_FILE: &str = "package.json";
+
 /// Give each folder a tool reads files from by their names there, with those names.
 pub fn files_tools_read() -> &'static [(&'static str, [&'static str; 2])] {
     &TOOL_FOLDERS
@@ -57,3 +60,6 @@ pub fn in_the_same_folder(one: &str, other: &str) -> bool {
     let folder_of = |path: &str| path.rfind('/').map_or(String::new(), |slash| folded(&path[..=slash]));
     folder_of(one) == folder_of(other)
 }
+
+/// The folders tools read files from by name, for a listing of what commits hold.
+pub const READ_BY_TOOLS: saw_git::pushed::ToolFolders = saw_git::pushed::ToolFolders { is_one: is_a_tool_folder, reads: is_read_by_a_tool, reads_anywhere: |name| is_named(name, PACKAGE_FILE) };

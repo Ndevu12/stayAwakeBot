@@ -70,9 +70,9 @@ pub fn record_path(stores: &Stores) -> PathBuf {
 }
 
 /// Read what the record holds for a repository, asking where it lies with the git a runner finds
-/// on PATH from saw's empty hooks folder. Empty without a record saw keeps.
-pub fn read(environment: &Environment, no_hooks: &Path, repository: &Path) -> Recorded {
-    let (stores, git) = (Stores::new(environment), records_git(environment, no_hooks));
+/// on PATH. Empty without a record saw keeps.
+pub fn read(environment: &Environment, repository: &Path) -> Recorded {
+    let (stores, git) = (Stores::new(environment), records_git(environment));
     let folder = stores.records_folder();
     let mut texts = Records::new(&folder, &git).read_texts(&[record_path(&stores), told_path(&stores)]).into_iter().map(Result::ok);
     let (kept, told) = (texts.next().flatten(), texts.next().flatten());
@@ -119,8 +119,8 @@ impl Tables {
 
 /// Record that a caller no one watches was told about a repository's settings with this digest.
 /// Tell whether the record was written.
-pub fn record_told(environment: &Environment, no_hooks: &Path, repository: &Path, digest: &str) -> bool {
-    let (stores, git) = (Stores::new(environment), records_git(environment, no_hooks));
+pub fn record_told(environment: &Environment, repository: &Path, digest: &str) -> bool {
+    let (stores, git) = (Stores::new(environment), records_git(environment));
     let folder = stores.records_folder();
     let records = Records::new(&folder, &git);
     let Some(key) = repository.to_str() else { return false };
@@ -156,10 +156,9 @@ struct ToldRecord {
     told: BTreeMap<String, Told>,
 }
 
-/// Build the git that tells whether saw keeps records where they lie, run from saw's empty hooks folder.
-pub fn records_git(environment: &Environment, no_hooks: &Path) -> Git {
-    let folders = Folders { empty_hooks: no_hooks.to_path_buf(), neutral: no_hooks.to_path_buf() };
-    Git::new(folders, environment.os_variables().clone())
+/// Build the git that tells whether saw keeps records where they lie.
+pub fn records_git(environment: &Environment) -> Git {
+    Git::new(Folders::of_the_system(), environment.os_variables().clone())
 }
 
 /// Keep the text a record holds within the most saw reads of it.

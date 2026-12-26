@@ -7,6 +7,7 @@ use saw_domains::govern::classify_document::written;
 use saw_model::release::RELEASE;
 use saw_platform::env::Environment;
 use saw_platform::programs::ExitCode;
+use saw_platform::programs::standard_input::answered_until_closed;
 
 use super::{McpRun, serve};
 use crate::arguments::Parsed;
@@ -24,11 +25,13 @@ pub fn with_session_needs(answer: impl FnOnce(&McpRun) -> ExitCode) -> ExitCode 
 
 /// Answer an editor's agent on standard input and output until it closes standard input.
 pub fn answer_on_standard_streams() -> ExitCode {
-    with_session_needs(|needs| match serve(needs, &mut io::stdin().lock(), &mut io::stdout()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => {
-            eprintln!("saw mcp could not start. The answer is not verified.");
-            ExitCode::from(REFUSED)
-        }
+    answered_until_closed(|input| {
+        with_session_needs(|needs| match serve(needs, input, &mut io::stdout()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => {
+                eprintln!("saw mcp could not start. The answer is not verified.");
+                ExitCode::from(REFUSED)
+            }
+        })
     })
 }

@@ -1,0 +1,203 @@
+//! Tests for following the links one commit stores to the file or folder they lead to there.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+
+use saw_git::history::GitRepo;
+use saw_git::history::links_followed::LedTo;
+use saw_git::{Folders, Git};
+use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
+mod support;
+
+/// A repository in the sandbox with the git that reads it.
+struct Repository {
+    _isolated: Isolated,
+    git: Git,
+    path: PathBuf,
+}
+
+impl Repository {
+    fn new(name: &str) -> Repository {
+        let isolated = Isolated::new(name).unwrap();
+        let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
+        let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
+        let path = isolated.folder("repo").unwrap();
+        let repository = Repository { _isolated: isolated, git, path };
+        repository.make(&["init", "-q", "-b", "main"]);
+        repository
+    }
+
+    fn make(&self, args: &[&str]) -> String {
+        support::fixture_git(&self.git.inherited, &self.path, args, &[]).trim().to_string()
+    }
+
+    /// Commit a file with its own path in it at each path, and each link given with its target.
+    fn commit(&self, files: &[&str], links: &[(&str, &str)]) -> String {
+        let in_its_folder = |path: &str| {
+            fs::create_dir_all(self.path.join(path).parent().unwrap()).unwrap();
+            self.path.join(path)
+        };
+        files.iter().for_each(|path| fs::write(in_its_folder(path), path).unwrap());
+        for (link, target) in links {
+            _ = fs::remove_file(self.path.join(link));
+            symlink(target, in_its_folder(link)).unwrap();
+        }
+        self.make(&["add", "-A"]);
+        self.make(&["commit", "-q", "-m", "work"]);
+        self.make(&["rev-parse", "HEAD"])
+    }
+
+    fn led_to(&self, commit: &str, path: &str) -> LedTo {
+        self.led_to_each(&[(commit, path)]).remove(0)
+    }
+
+    fn led_to_each(&self, asked: &[(&str, &str)]) -> Vec<LedTo> {
+        let asked: Vec<(String, SurrogateText)> = asked.iter().map(|(commit, path)| (commit.to_string(), SurrogateText::from(*path))).collect();
+        GitRepo::new(Path::new(&self.path), &self.git, None).led_to(&asked).unwrap()
+    }
+
+    fn file(&self, commit: &str, path: &str) -> LedTo {
+        LedTo::File(path.into(), self.make(&["rev-parse", &format!("{commit}:{path}")]))
+    }
+}
+
+#[test]
+fn a_link_leads_to_the_stored_file_however_its_target_is_written() {
+    let repository = Repository::new("links-targets");
+    let targets = ["../tools/t.json", ".././tools/t.json", "../tools//t.json", "../tools/e/../t.json", "../Tools/T.json", "../chain", "../folder/t.json", "../.vscode/../tools/t.json"];
+    for target in targets {
+        let commit = repository.commit(&["tools/t.json", "tools/e/keep"], &[("chain", "./tools/t.json"), ("folder", "tools/."), (".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), repository.file(&commit, "tools/t.json"), "{target}");
+        repository.make(&["commit", "-q", "--allow-empty", "-m", "next"]);
+    }
+}
+
+#[test]
+fn a_target_that_names_no_stored_file_leads_to_nothing() {
+    let repository = Repository::new("links-nothing");
+    for target in ["../none.json", "../../outside.json", "/elsewhere/outside.json", "../tools/t.json/more", "tasks.json"] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::Nothing, "{target}");
+    }
+}
+
+#[test]
+fn a_linked_folder_gives_its_files_by_its_own_name() {
+    let repository = Repository::new("links-folder");
+    let commit = repository.commit(&["tools/e/tasks.json"], &[(".vscode", "tools/e"), ("app/.vscode", "../.vscode")]);
+    let (file, folder) = (repository.file(&commit, "tools/e/tasks.json"), repository.make(&["rev-parse", "HEAD:tools/e"]));
+    let led_to = repository.led_to_each(&[(&commit, ".vscode/tasks.json"), (&commit, "app/.vscode/tasks.json"), (&commit, "app/.vscode"), (&commit, "tools/e/tasks.json")]);
+    assert_eq!(led_to, [file.clone(), file.clone(), LedTo::Folder("tools/e".into(), folder), file]);
+}
+
+#[test]
+fn a_path_is_matched_in_its_own_letter_case_and_a_target_in_any() {
+    let repository = Repository::new("links-letter-case");
+    repository.commit(&["tools/t.json"], &[("same", "tools/T.json"), ("other", "TOOLS/t.json")]);
+    let blob = repository.make(&["rev-parse", "HEAD:same"]);
+    repository.make(&["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{blob},tools/T.json")]);
+    repository.make(&["commit", "-q", "-m", "both letter cases"]);
+    let commit = repository.make(&["rev-parse", "HEAD"]);
+    let led_to = repository.led_to_each(&[(&commit, "same"), (&commit, "other"), (&commit, "Same"), (&commit, "Tools/t.json")]);
+    assert_eq!(led_to, [repository.file(&commit, "tools/T.json"), repository.file(&commit, "tools/t.json"), LedTo::Nothing, LedTo::Nothing]);
+}
+
+#[test]
+fn each_commit_answers_with_what_it_holds_itself() {
+    let repository = Repository::new("links-commits");
+    let first = repository.commit(&["a/t.json", "b/t.json", "new\nline/t.json"], &[("tools", "a"), ("t.json", "tools/t.json")]);
+    let second = repository.commit(&[], &[("tools", "b")]);
+    let third = repository.commit(&[], &[("tools", "new\nline")]);
+    let led_to = repository.led_to_each(&[(&first, "t.json"), (&second, "t.json"), (&third, "t.json")]);
+    assert_eq!(led_to, [repository.file(&first, "a/t.json"), repository.file(&second, "b/t.json"), repository.file(&third, "new\nline/t.json")]);
+}
+
+#[test]
+fn a_repository_that_misses_an_object_gives_no_answer() {
+    let repository = Repository::new("links-missing");
+    let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", "../tools/t.json")]);
+    let link = repository.make(&["rev-parse", "HEAD:.vscode/tasks.json"]);
+    fs::remove_file(repository.path.join(".git/objects").join(&link[..2]).join(&link[2..])).unwrap();
+    assert_eq!(GitRepo::new(&repository.path, &repository.git, None).led_to(&[(commit, ".vscode/tasks.json".into())]), None);
+}
+
+#[test]
+fn a_link_out_of_the_repository_leads_back_in_by_the_name_of_its_folder() {
+    let repository = Repository::new("links-out-and-in");
+    let whole = |rest: &str| format!("{}/{rest}", repository.path.display());
+    for target in ["../../repo/tools/t.json".to_string(), "../../else/../repo/./tools/t.json".to_string(), whole("tools/t.json"), whole("../repo/tools/t.json")] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", &target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), repository.file(&commit, "tools/t.json"), "{target}");
+    }
+    for target in ["../../repo2/tools/t.json", "../../../repo/tools/t.json", "../../repo", "../../repo/tools/t.json/", "/tools/t.json", "/", "../../../../../../../../../../../../../.."] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert!(!matches!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::File(..)), "{target}");
+    }
+}
+
+#[test]
+fn a_link_leads_on_through_a_folder_whose_files_no_commit_holds() {
+    let repository = Repository::new("links-through-unheld");
+    let first = repository.commit(&["tools/t.json"], &[]);
+    repository.make(&["update-index", "--add", "--cacheinfo", &format!("160000,{first},sub")]);
+    fs::create_dir_all(repository.path.join("sub")).unwrap();
+    for target in ["../sub/../tools/t.json", "../sub/deep/../../tools/t.json", "../.git/../tools/t.json", "../.git/refs/heads/../../../tools/t.json", "../.GIT/../tools/t.json"] {
+        let commit = repository.commit(&[], &[(".vscode/tasks.json", target), ("again", ".vscode/tasks.json")]);
+        for name in [".vscode/tasks.json", "again"] {
+            assert_eq!(repository.led_to(&commit, name), repository.file(&commit, "tools/t.json"), "{name} {target}");
+        }
+    }
+    for target in ["../sub", "../sub/t.json", "../.git/config", "../tools/.git/../t.json"] {
+        let commit = repository.commit(&[], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::Nothing, "{target}");
+    }
+}
+
+#[test]
+fn an_entry_of_an_unusual_mode_is_read_the_way_git_reads_it() {
+    let repository = Repository::new("links-modes");
+    repository.commit(&["tools/t.json"], &[("link", "tools/t.json"), ("folder", "tools")]);
+    let entry = |mode: &str, name: &str| {
+        let id = repository.make(&["rev-parse", &format!("HEAD:{name}")]);
+        let id = (0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap());
+        [mode.as_bytes(), b" ", name.as_bytes(), b"\0"].concat().into_iter().chain(id).collect::<Vec<u8>>()
+    };
+    let written = repository.path.with_file_name("stored-folder");
+    fs::write(&written, [entry("120777", "folder"), entry("120777", "link"), entry("40755", "tools")].concat()).unwrap();
+    let stored = repository.make(&["hash-object", "-w", "--literally", "-t", "tree", written.to_str().unwrap()]);
+    let commit = repository.make(&["commit-tree", "-m", "unusual modes", &stored]);
+    let file = repository.file("HEAD", "tools/t.json");
+    assert_eq!(repository.led_to_each(&[(&commit, "link"), (&commit, "folder/t.json"), (&commit, "tools/t.json")]), [file.clone(), file.clone(), file]);
+}
+
+#[test]
+fn a_name_that_ends_in_a_carriage_return_is_told_from_the_one_without() {
+    let repository = Repository::new("links-carriage-return");
+    let commit = repository.commit(&["d/t.json", "d\r/t.json"], &[("link", "d\r/t.json"), ("other", "d/t.json"), ("last", "d\r")]);
+    let led_to = repository.led_to_each(&[(&commit, "link"), (&commit, "other"), (&commit, "last/t.json")]);
+    let (with, without) = (repository.file(&commit, "d\r/t.json"), repository.file(&commit, "d/t.json"));
+    assert_eq!(led_to, [with.clone(), without, with]);
+}
+
+#[test]
+fn a_link_out_of_the_repository_leads_back_in_by_the_name_of_any_of_its_checkouts() {
+    let mut repository = Repository::new("links-other-checkouts");
+    let commit = repository.commit(&["tools/t.json"], &[("main", "../repo/tools/t.json"), ("linked", "../feature/tools/t.json"), ("cloned", "../Project/tools/t.json"), ("tool", "/proc/self/cwd/tools/t.json"), ("none", "../elsewhere/tools/t.json")]);
+    let feature = repository.path.with_file_name("feature");
+    repository.make(&["worktree", "add", "-q", "--detach", feature.to_str().unwrap()]);
+    let file = repository.file(&commit, "tools/t.json");
+    let main = repository.path.clone();
+    for address in ["https://example.invalid/owner/project.git", "git@example.invalid:owner/project", "ssh://example.invalid/project/.git", "../project/"] {
+        repository.make(&["config", "remote.origin.url", address]);
+        for checkout in [&main, &feature] {
+            repository.path = checkout.clone();
+            let led_to = repository.led_to_each(&["main", "linked", "cloned", "tool", "none"].map(|name| (commit.as_str(), name)));
+            assert_eq!(led_to, [file.clone(), file.clone(), file.clone(), file.clone(), LedTo::Nothing], "{address} {}", checkout.display());
+        }
+    }
+}
