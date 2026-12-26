@@ -43,7 +43,8 @@ infected file of the repository, that file is repaired and the link stays; the r
 own path. One that several links lead to, or that your allowlist names by its own path, is named and left to
 you with its link. A link to a file outside the repository or one git does not track is removed; the report
 names the infected file that is still on your disk, and you delete it when nothing needs it. The report also names
-the file when you deleted or replaced its link yourself and did not commit that.
+the file when you deleted or replaced its link yourself and your last commit or your staged changes still hold
+that link.
 When only a link in your checkout leads to an infected file that your default branch stores too, saw names
 the file, and you remove it from that branch when nothing there needs it.
 

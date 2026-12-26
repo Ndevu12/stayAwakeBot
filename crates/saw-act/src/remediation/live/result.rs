@@ -60,6 +60,8 @@ pub struct CheckoutResult {
     pub staged: Vec<SurrogateText>,
     pub unstaged: Vec<SurrogateText>,
     pub cleared: Vec<SurrogateText>,
+    /// The staged payloads among them that are still staged or still on the disk.
+    pub not_taken_out: Vec<SurrogateText>,
     pub index_unread: String,
     pub settings_left: Vec<String>,
     pub copies_removed: Vec<String>,
@@ -99,6 +101,11 @@ impl CheckoutResult {
             }
         }
         found
+    }
+
+    /// Name what the run took out of the checkout and the staged changes.
+    pub fn taken_out(&self) -> Vec<SurrogateText> {
+        self.cleared.iter().filter(|path| !self.not_taken_out.contains(path)).cloned().collect()
     }
 
     /// Tell whether the checkout can be called clean.

@@ -28,8 +28,8 @@ impl InfectedBehindLinks {
         InfectedBehindLinks(found)
     }
 
-    /// Add the files of the checkout the last commit opens through links the checkout has no more.
-    pub fn and_committed(mut self, root: &Path, no_longer_opened: &LinkedFolders, judge: &dyn ContentJudge) -> InfectedBehindLinks {
+    /// Add the files of the checkout that stored links open and the checkout has no link to any more.
+    pub fn and_stored(mut self, root: &Path, no_longer_opened: &LinkedFolders, judge: &dyn ContentJudge) -> InfectedBehindLinks {
         for (file, link) in no_longer_opened.each() {
             let place = path_of_text(file).map(|below| real_path(&root.join(below))).filter(|place| place.is_file());
             let said = place.as_ref().and_then(|place| judge.confirms_behind_a_link(&fs::read(place).ok()?, &link.with_surrogates_replaced(), file));

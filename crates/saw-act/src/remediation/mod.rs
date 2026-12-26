@@ -3,7 +3,6 @@
 
 pub mod changes;
 pub mod classify;
-pub mod committed_links;
 pub mod delivery;
 pub mod file_history;
 pub mod footprint;
@@ -20,6 +19,7 @@ pub mod preserve;
 pub mod recovery_proof;
 pub mod remedies;
 pub mod seam;
+pub mod stored_links;
 pub mod writeback;
 
 pub use classify::classify_recovery;

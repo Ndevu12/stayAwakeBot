@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::linked_tool_folder::{committed, linked, payload_tasks, scanned, written};
-use support::payload_repository::{git, repository, saw};
+use support::payload_repository::{git, ran, repository, saw};
+use support::running::real_git;
 
 const NAME: &str = ".vscode/tasks.json";
 const FILE: &str = "tools/t.json";
@@ -22,6 +23,12 @@ fn sandboxed(name: &str) -> (Isolated, PathBuf) {
     git(&sandbox, &repo, &["config", "user.name", "Operator"]);
     git(&sandbox, &repo, &["config", "user.email", "operator@example.invalid"]);
     (sandbox, repo)
+}
+
+/// Run a git command that leaves the staged changes with a conflict.
+fn conflicting(sandbox: &Isolated, repo: &Path, args: &[&str]) {
+    let done = ran(sandbox, &real_git(sandbox), args, repo, None);
+    assert!(!done.success() && !git(sandbox, repo, &["ls-files", "-u"]).is_empty(), "git {args:?}: {}", done.said());
 }
 
 /// Accept the payload at its own path in the operator's config, giving the config.
@@ -104,6 +111,183 @@ fn a_link_you_deleted_names_no_file_that_is_gone_clean_or_accepted() {
         let said = saw(&sandbox, &repo, args, None).said();
         assert!(!said.contains("not clean") && !said.contains("read this file"), "{change}: {said}");
         assert_eq!(said.contains("your history still carries it"), change != "accepted", "{change}: {said}");
+    }
+}
+
+/// Stage an infected file and a link that gives it a tool's name, in a repository whose commits hold neither.
+fn staged_behind_a_link(name: &str, link: &str, file: &str, target: &str) -> (Isolated, PathBuf) {
+    let (sandbox, repo) = sandboxed(name);
+    written(&repo, "a.js", "1\n");
+    committed(&sandbox, &repo);
+    written(&repo, file, &payload_tasks());
+    linked(&repo, target, link);
+    git(&sandbox, &repo, &["add", "-A"]);
+    (sandbox, repo)
+}
+
+#[test]
+fn a_staged_file_whose_staged_link_is_gone_leaves_your_staged_changes_and_is_named() {
+    let through_a_second_link = ("fix-staged-link-second", NAME, FILE, "../middle");
+    for (name, link, file, target) in [("fix-staged-link", NAME, FILE, "../tools/t.json"), ("fix-staged-link-folder", ".vscode", "tools/e/tasks.json", "tools/e"), through_a_second_link] {
+        for change in ["deleted", "replaced"] {
+            let (sandbox, repo) = staged_behind_a_link(&format!("{name}-{change}"), link, file, target);
+            linked(&repo, "tools/t.json", "middle");
+            git(&sandbox, &repo, &["add", "middle"]);
+            fs::remove_file(repo.join(link)).unwrap();
+            if change == "replaced" {
+                written(&repo, NAME, "{}\n");
+            }
+            let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+            assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{name} {change}: {said}");
+            assert!(said.contains(&format!("{} (was opened as {NAME})", repo.join(file).display())), "{name} {change}: {said}");
+            assert_eq!((git(&sandbox, &repo, &["ls-files", file]).as_str(), repo.join(file).exists()), ("", true), "{name} {change}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_staged_payload_leaves_your_staged_changes_when_the_file_behind_the_link_is_gone_or_clean_by_now() {
+    for change in ["gone", "clean"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-staged-file-{change}"), NAME, FILE, "../tools/t.json");
+        if change == "gone" {
+            fs::remove_file(repo.join(FILE)).unwrap();
+        } else {
+            written(&repo, FILE, "{}\n");
+        }
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && !said.contains("not clean"), "{change}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", FILE]).as_str(), repo.join(NAME).is_symlink()), ("", true), "{change}: {said}");
+    }
+}
+
+#[test]
+fn a_file_behind_a_second_link_stays_on_your_disk_with_your_edit() {
+    for state in ["staged", "committed"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-second-link-{state}"), NAME, FILE, "../middle");
+        linked(&repo, "tools/t.json", "middle");
+        git(&sandbox, &repo, &["add", "-A"]);
+        if state == "committed" {
+            committed(&sandbox, &repo);
+        }
+        let edited = format!("{}\n\n", payload_tasks());
+        written(&repo, FILE, &edited);
+        let done = saw(&sandbox, &repo, &["fix", "--json", "."], None);
+        let (said, record) = (done.said(), String::from_utf8_lossy(&done.stdout).split_whitespace().collect::<String>());
+        assert!(said.contains(NOT_CLEAN) && !said.contains("removed, because a removed link led to it"), "{state}: {said}");
+        assert!(record.contains(&format!("\"removed\":[\"{NAME}\"]")), "{state}: {record}");
+        assert_eq!(fs::read_to_string(repo.join(FILE)).unwrap(), edited, "{state}: {said}");
+    }
+}
+
+#[test]
+fn a_staged_file_is_said_to_be_removed_only_when_it_left_the_disk_or_the_staged_changes() {
+    for (state, removed) in [("behind-two-links", vec![]), ("index-locked", vec![]), ("index-locked-and-on-disk", vec![FILE])] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-still-{state}"));
+        written(&repo, FILE, &payload_tasks());
+        if state == "behind-two-links" {
+            linked(&repo, "../tools/t.json", "cfg/tasks.json");
+            linked(&repo, "cfg", ".vscode");
+        } else {
+            linked(&repo, "../tools/t.json", NAME);
+        }
+        git(&sandbox, &repo, &["add", "-A"]);
+        if state == "index-locked" {
+            fs::remove_file(repo.join(NAME)).unwrap();
+        }
+        if state != "behind-two-links" {
+            fs::write(repo.join(".git/index.lock"), "").unwrap();
+        }
+        let done = saw(&sandbox, &repo, &["fix", "--json", "."], None);
+        let record: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap();
+        let result = &record["results"][0];
+        assert!(result["removed"] == serde_json::json!(removed) && done.said().contains("your checkout is not clean"), "{state}: {result} {}", done.said());
+        assert_eq!(repo.join(FILE).exists(), removed.is_empty(), "{state}: {}", done.said());
+    }
+}
+
+#[test]
+fn a_staged_payload_that_any_versions_of_a_conflict_open_leaves_your_staged_changes() {
+    for merge in ["stash", "resolve"] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-versions-{merge}"));
+        let (file, gone) = if merge == "stash" { (FILE, NAME) } else { ("tools/e/tasks.json", ".vscode") };
+        if merge == "stash" {
+            written(&repo, "tools/clean.json", "{}\n");
+            linked(&repo, "../tools/none.json", NAME);
+            committed(&sandbox, &repo);
+            for (link, middle, change) in [("../tools/clean.json", "tools/clean.json", "stash"), ("../middle", FILE, "staged")] {
+                fs::remove_file(repo.join(NAME)).unwrap();
+                linked(&repo, link, NAME);
+                linked(&repo, middle, "middle");
+                if change == "stash" {
+                    git(&sandbox, &repo, &["add", "-A"]);
+                    git(&sandbox, &repo, &["stash", "push", "-q"]);
+                }
+            }
+            written(&repo, FILE, &payload_tasks());
+            git(&sandbox, &repo, &["add", "-A"]);
+            conflicting(&sandbox, &repo, &["stash", "apply"]);
+        } else {
+            written(&repo, "a.js", "1\n");
+            committed(&sandbox, &repo);
+            git(&sandbox, &repo, &["switch", "-qc", "theirs"]);
+            written(&repo, file, &payload_tasks());
+            linked(&repo, "tools/e", ".vscode");
+            committed(&sandbox, &repo);
+            git(&sandbox, &repo, &["switch", "-q", "main"]);
+            written(&repo, NAME, "{}\n");
+            committed(&sandbox, &repo);
+            conflicting(&sandbox, &repo, &["merge", "-s", "resolve", "theirs"]);
+        }
+        fs::remove_file(repo.join(gone)).unwrap();
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{merge}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", file]).as_str(), repo.join(file).exists()), ("", true), "{merge}: {said}");
+    }
+}
+
+#[test]
+fn an_infected_file_that_the_other_side_of_a_merge_links_to_is_named() {
+    for link_is_there in [true, false] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-link-merge-{link_is_there}"));
+        let links_to = |file: &str| {
+            _ = fs::remove_file(repo.join(NAME));
+            linked(&repo, file, NAME);
+            committed(&sandbox, &repo);
+        };
+        links_to("../tools/none.json");
+        git(&sandbox, &repo, &["switch", "-qc", "theirs"]);
+        written(&repo, FILE, &payload_tasks());
+        links_to("../tools/t.json");
+        git(&sandbox, &repo, &["switch", "-q", "main"]);
+        written(&repo, "tools/clean.json", "{}\n");
+        links_to("../tools/clean.json");
+        git(&sandbox, &repo, &["read-tree", "-m", "-u", "--aggressive", "main~1", "main", "theirs"]);
+        let versions = git(&sandbox, &repo, &["ls-files", "-u", NAME]);
+        if !link_is_there {
+            fs::remove_file(repo.join(NAME)).unwrap();
+        }
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{link_is_there}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", FILE]).as_str(), versions.lines().count()), ("", 3), "{link_is_there}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["ls-files", "-u", NAME]), versions, "{link_is_there}: {said}");
+    }
+}
+
+#[test]
+fn a_staged_link_to_a_harmless_or_accepted_file_changes_nothing() {
+    for file in ["harmless", "accepted"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-staged-link-{file}"), NAME, FILE, "../tools/t.json");
+        if file == "harmless" {
+            written(&repo, FILE, "{}\n");
+            git(&sandbox, &repo, &["add", "-A"]);
+        }
+        fs::remove_file(repo.join(NAME)).unwrap();
+        let before = git(&sandbox, &repo, &["status", "--porcelain"]);
+        let config = accepted(&repo);
+        let args = if file == "accepted" { &["fix", "--config", &config, "."][..] } else { &["fix", "."] };
+        let said = saw(&sandbox, &repo, args, None).said();
+        assert!(said.contains("your checkout is clean") && !said.contains("staged changes"), "{file}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["status", "--porcelain"]), before, "{file}: {said}");
     }
 }
 

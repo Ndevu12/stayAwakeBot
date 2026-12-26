@@ -1,5 +1,7 @@
 //! Grades what a checkout pass did to the operator's checkout.
 
+use std::collections::BTreeSet;
+
 use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
@@ -26,7 +28,8 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
     }
     let left_behind = &result.removed.left_behind;
     if !left_behind.is_empty() {
-        reasons.push(format!("{} infected file(s) a removed link led to are still on your disk", left_behind.len()));
+        let files: BTreeSet<_> = left_behind.iter().map(|(_, file)| file).collect();
+        reasons.push(format!("{} infected file(s) a removed link led to are still on your disk", files.len()));
     }
     let left_behind = left_behind.iter().map(|(link, file)| {
         format!("read this file, and delete it when nothing needs it: {} (was opened as {})", plain(&os_text(file.as_os_str()), 1000), plain(link, 200))

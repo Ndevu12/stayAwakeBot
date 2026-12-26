@@ -9,6 +9,7 @@ mod duplicated_copies;
 pub mod file_versions;
 pub mod folders;
 pub mod links_followed;
+mod listed_folders;
 pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;
