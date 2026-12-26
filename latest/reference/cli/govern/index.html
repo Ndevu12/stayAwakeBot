@@ -2333,8 +2333,11 @@ it. An update that
 changes a file in the folder git runs your hooks from is held until you let it in, even when
 nothing is found in it, and so is an update that changes a file a hook manager runs or reads, such as
 a husky, lefthook or pre-commit hook, a file any of those names, a package.json script or Makefile a
-hook runs and the files that script names, or a file your configuration has git run or include. What
-those files go on to load or run is checked by the scan like the rest of the update.</p>
+hook runs and the files that script names, or a file your configuration has git run or include. So is
+an update that changes your own git settings file, when that file lies in the folder or your
+<code>.gitconfig</code> is a link to it. The same holds when your hooks folder, a hook or your settings file is
+reached through a link that the update changes. What those files go on to load or run is checked by the scan like the
+rest of the update.</p>
 <p>When the verdict is suspicious or infected, the update is held and your open folder stays as it
 was. The answer says what to do in <code>next_steps</code>, and its <code>decision</code> lets you let the update in after
 you review it: <code>saw govern apply --repo &lt;folder&gt; --into &lt;dir&gt; --accept &lt;commit&gt;</code> applies exactly the
