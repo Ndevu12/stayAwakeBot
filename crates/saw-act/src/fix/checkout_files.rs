@@ -28,7 +28,7 @@ const MOST_LINK_BYTES: u64 = 1 << 24;
 pub(super) const REGULAR_FILE: &str = "100";
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
-fn stays_in_a_checkout(path: &SurrogateText) -> bool {
+pub(super) fn stays_in_a_checkout(path: &SurrogateText) -> bool {
     let path = path.with_surrogates_replaced();
     let holds = |part: &str| !matches!(part.to_lowercase().as_str(), "" | "." | ".." | ".git" | "git~1");
     path.split('/').all(holds) && (!cfg!(windows) || windows_can_hold(path.as_bytes()))

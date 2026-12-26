@@ -120,6 +120,13 @@ impl Coverage {
         if options.exclude_dirs_named { options.exclude_dirs.clone() } else { BTreeSet::new() }
     }
 
+    /// Give the committed files among some that lie in no folder the config leaves out.
+    pub fn committed_and_read(options: &ScanOptions, files: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+        let left_out = Coverage::committed_left_out(options);
+        let is_read = |file: &PathBuf| !file.ancestors().skip(1).filter_map(|above| above.file_name()?.to_str()).any(|above| left_out.contains(above));
+        files.into_iter().filter(is_read).collect()
+    }
+
     /// List the folder names the search for installed packages leaves out.
     pub fn installed_left_out(&self) -> BTreeSet<String> {
         self.left_out.clone()
