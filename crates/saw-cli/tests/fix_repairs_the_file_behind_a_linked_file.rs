@@ -61,6 +61,53 @@ fn an_infected_file_a_removed_link_led_to_is_named_and_the_checkout_is_not_calle
 }
 
 #[test]
+fn the_file_of_a_link_you_deleted_or_replaced_without_a_commit_is_named() {
+    for (at, (link, file, target)) in [(NAME, FILE, "../tools/t.json"), (".vscode", "tools/e/tasks.json", "tools/e")].into_iter().enumerate() {
+        for change in ["deleted", "replaced", "on-your-branch"] {
+            let (sandbox, repo) = sandboxed(&format!("fix-linked-file-{change}-{at}"));
+            written(&repo, "a.js", "1\n");
+            committed(&sandbox, &repo);
+            if change == "on-your-branch" {
+                git(&sandbox, &repo, &["switch", "-qc", "feature"]);
+            }
+            written(&repo, file, &payload_tasks());
+            linked(&repo, target, link);
+            committed(&sandbox, &repo);
+            fs::remove_file(repo.join(link)).unwrap();
+            if change == "replaced" {
+                written(&repo, NAME, "{}\n");
+            }
+            let before = git(&sandbox, &repo, &["status", "--porcelain"]);
+            let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+            assert!(said.contains(NOT_CLEAN) && said.contains("your history still carries it"), "{change} {link}: {said}");
+            assert!(said.contains(&format!("{} (was opened as {NAME})", repo.join(file).display())), "{change} {link}: {said}");
+            assert_eq!((repo.join(file).exists(), git(&sandbox, &repo, &["status", "--porcelain"])), (true, before), "{change} {link}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_link_you_deleted_names_no_file_that_is_gone_clean_or_accepted() {
+    for change in ["gone", "clean", "accepted"] {
+        let (sandbox, repo) = sandboxed(&format!("fix-linked-file-none-{change}"));
+        written(&repo, FILE, &payload_tasks());
+        linked(&repo, "../tools/t.json", NAME);
+        committed(&sandbox, &repo);
+        fs::remove_file(repo.join(NAME)).unwrap();
+        match change {
+            "gone" => fs::remove_file(repo.join(FILE)).unwrap(),
+            "clean" => written(&repo, FILE, "{}\n"),
+            _ => {}
+        }
+        let config = accepted(&repo);
+        let args = if change == "accepted" { &["fix", "--config", &config, "."][..] } else { &["fix", "."] };
+        let said = saw(&sandbox, &repo, args, None).said();
+        assert!(!said.contains("not clean") && !said.contains("read this file"), "{change}: {said}");
+        assert_eq!(said.contains("your history still carries it"), change != "accepted", "{change}: {said}");
+    }
+}
+
+#[test]
 fn a_link_to_a_file_the_allowlist_accepts_stays() {
     let (sandbox, repo) = sandboxed("fix-linked-file-accepted");
     written(&repo, FILE, &payload_tasks());
