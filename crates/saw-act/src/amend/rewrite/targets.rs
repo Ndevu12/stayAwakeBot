@@ -63,7 +63,11 @@ pub fn scan_to_plan(run: &RewriteRun<'_>, objects: &GitRepo<'_>, scan: &FolderSc
     if confirmed.is_empty() || head.is_empty() {
         return Ok(Scanned { scan, only_in_folder, ..Scanned::default() });
     }
-    let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone()).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
+    let leads_to = |name: &SurrogateText, file: &SurrogateText, id: &str| {
+        let is_confirmed = |content: Vec<u8>| run.placing.judge.confirms_behind_a_link(&content, &name.with_surrogates_replaced(), file).is_some_and(|said| !could_not_judge(Some(&said)));
+        opens_on_the_disk(run.repo, name, file) || objects.blob_bytes(id).is_some_and(is_confirmed)
+    };
+    let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone(), leads_to).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
     let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
     only_in_folder.retain(|(path, _)| !is_a_committed_payload(run.repo, path, linked.file_behind(path), differs.as_ref(), &judge));
     let left: Vec<PathBuf> = confirmed.iter().filter(|path| only_in_folder.iter().any(|(only, _)| only == *path)).filter_map(path_of_text).collect();
@@ -125,12 +129,16 @@ fn differing_from_head(run: &RewriteRun<'_>) -> Option<BTreeSet<SurrogateText>> 
     Some(marks(run.git, run.repo)?.left_out.iter().chain(&changed).map(|path| decoded(path)).collect())
 }
 
+/// Tell whether a name in the folder opens a file there, once every folder on its way is there.
+fn opens_on_the_disk(repo: &Path, name: &SurrogateText, file: &SurrogateText) -> bool {
+    let place = |path: &SurrogateText| path_of_text(path).map(|path| repo.join(path));
+    name == file || place(name).zip(place(file)).is_some_and(|(name, file)| same_file(&with_every_folder_there(&name), &file))
+}
+
 /// Tell whether a name in the folder opens the file it leads to in the last commit, unchanged and a payload by itself.
 fn is_a_committed_payload(repo: &Path, name: &SurrogateText, file: &SurrogateText, differs: Option<&BTreeSet<SurrogateText>>, judge: &dyn ContentJudge) -> bool {
-    let place = |path: &SurrogateText| path_of_text(path).map(|path| repo.join(path));
-    let opens_it = name == file || place(name).zip(place(file)).is_some_and(|(name, file)| same_file(&with_every_folder_there(&name), &file));
-    let is_unchanged = opens_it && differs.is_some_and(|differs| !differs.contains(file));
-    let content = place(file).filter(|_| is_unchanged).and_then(|file| std::fs::read(file).ok());
+    let is_unchanged = opens_on_the_disk(repo, name, file) && differs.is_some_and(|differs| !differs.contains(file));
+    let content = path_of_text(file).filter(|_| is_unchanged).map(|file| repo.join(file)).and_then(|file| std::fs::read(file).ok());
     let verdict = content.and_then(|content| judge.confirms(&content, &file.with_surrogates_replaced(), false));
     verdict.is_some() && !could_not_judge(verdict.as_deref())
 }

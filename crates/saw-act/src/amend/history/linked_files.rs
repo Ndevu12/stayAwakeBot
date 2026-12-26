@@ -19,13 +19,19 @@ pub struct LinkedFiles {
 }
 
 impl LinkedFiles {
-    /// Follow each name in one commit and keep the ones a link leads elsewhere, None when git could not answer.
-    pub fn followed_in(objects: &GitRepo<'_>, commit: &str, names: BTreeSet<SurrogateText>) -> Option<LinkedFiles> {
+    /// Follow each name in one commit and keep the ones a link leads elsewhere, None when git could not answer. Where a folder on the
+    /// way that the commit does not hold leaves the end in doubt, `opens` tells whether a name leads to a stored file, given its id.
+    pub fn followed_in(objects: &GitRepo<'_>, commit: &str, names: BTreeSet<SurrogateText>, opens: impl Fn(&SurrogateText, &SurrogateText, &str) -> bool) -> Option<LinkedFiles> {
         let asked: Vec<(String, SurrogateText)> = names.into_iter().map(|name| (commit.to_string(), name)).collect();
         let mut linked = LinkedFiles::default();
-        for ((_, name), led_to) in asked.iter().zip(objects.led_to_in_a_checkout(&asked)?) {
-            if let LedTo::File(file, _) = led_to {
-                linked.add(&file, name);
+        let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to(&asked))?;
+        for (at, (_, name)) in asked.iter().enumerate() {
+            let is_certain = in_each_view.iter().all(|led_to| led_to[at] == in_each_view[0][at]);
+            for led_to in &in_each_view {
+                match &led_to[at] {
+                    LedTo::File(file, id) if is_certain || opens(name, file, id) => linked.add(file, name),
+                    _ => {}
+                }
             }
         }
         Some(linked)
