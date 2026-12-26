@@ -65,9 +65,9 @@ pub(super) fn through_links<'l>(view: &OwnView, commits: &[CommitWithParents], c
     let objects = GitRepo::new(view.repo, view.git, view.pass);
     let mut found = ThroughLinks::default();
     for names in names.chunks(FOLLOWED_AT_ONCE) {
-        let mut listed: HashSet<(String, SurrogateText)> = HashSet::new();
+        let mut listed: HashSet<(String, SurrogateText, String)> = HashSet::new();
         for given in objects.with_and_without_missing_folders(|objects| files_given(objects, commits, names, tools))? {
-            found.listed.extend(given.listed.into_iter().filter(|file| listed.insert((file.commit.clone(), file.path.clone()))));
+            found.listed.extend(given.listed.into_iter().filter(|file| listed.insert((file.commit.clone(), file.path.clone(), file.oid.clone()))));
             found.not_held.extend(given.not_held);
         }
     }

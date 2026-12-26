@@ -87,6 +87,22 @@ fn tasks_behind_a_linked_file_leave_every_commit_and_the_link_stays() {
 }
 
 #[test]
+fn tasks_behind_a_link_over_a_folder_no_commit_holds_leave_every_commit() {
+    for (label, over) in [("missing", "node_modules"), ("in-other-letters", "DIST")] {
+        let repository = repository(&format!("amend-linked-over-{label}"));
+        link(&repository, "lib/deep", "dist");
+        if repository.path.join(over).symlink_metadata().is_ok() {
+            continue;
+        }
+        let harmless = [("lib/deep/keep", "1\n"), ("lib/tools/t.json", CLEAN_TASKS)];
+        commit_linked(&repository, &format!("../{over}/../tools/t.json"), ".vscode/tasks.json", &[harmless[0], harmless[1], ("tools/t.json", &task_file())]);
+        repository.rewritten();
+        assert_eq!(is_there(&repository, "tools/t.json"), [false; 2], "{label}");
+        assert_eq!((is_there(&repository, "lib/tools/t.json"), is_there(&repository, ".vscode/tasks.json")), (vec![false, true], vec![false, true]), "{label}");
+    }
+}
+
+#[test]
 fn own_tasks_behind_a_linked_folder_stay_where_no_malware_replaced_them() {
     let repository = repository("amend-linked-own-tasks");
     commit_linked(&repository, "tools/e", ".vscode", &[(BEHIND, CLEAN_TASKS)]);

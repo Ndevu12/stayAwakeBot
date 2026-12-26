@@ -19,8 +19,8 @@ pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders
         return Some(LinkedFolders::default());
     }
     let asked: Vec<(String, SurrogateText)> = names_through_links(&head_entries(git, repo)?).into_iter().map(|name| ("HEAD".to_string(), name)).collect();
-    let led_to = GitRepo::new(repo, git, None).led_to_where_held(&asked)?;
-    Some(files_led_to(asked.into_iter().map(|(_, name)| name).zip(led_to)))
+    let in_each_view = GitRepo::new(repo, git, None).with_and_without_missing_folders(|objects| objects.led_to_where_held(&asked))?;
+    Some(files_led_to(in_each_view.into_iter().flat_map(|led_to| asked.iter().map(|(_, name)| name.clone()).zip(led_to))))
 }
 
 /// Follow each tool's name through the links of the index, whichever versions of a conflict are kept. None when git could not answer.
@@ -30,8 +30,9 @@ pub fn ways_in_the_index(git: &Git, repo: &Path) -> Option<Vec<(SurrogateText, W
     }
     let staged = index_entries(git, repo)?;
     let names: Vec<SurrogateText> = names_through_links(&staged).into_iter().collect();
-    let ways = GitRepo::new(repo, git, None).led_to_in_a_listing(&staged, &names)?;
-    Some(names.into_iter().zip(ways).flat_map(|(name, ways)| ways.into_iter().map(move |way| (name.clone(), way))).collect())
+    let in_each_view = GitRepo::new(repo, git, None).with_and_without_missing_folders(|objects| objects.led_to_in_a_listing(&staged, &names))?;
+    let ways = in_each_view.into_iter().flat_map(|ways| names.iter().zip(ways));
+    Some(ways.flat_map(|(name, ways)| ways.into_iter().map(|way| (name.clone(), way))).collect())
 }
 
 /// Give each file with the names the ways lead to it from.

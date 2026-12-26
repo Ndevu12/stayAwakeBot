@@ -2,7 +2,11 @@
 
 use std::cell::Cell;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::GitRepo;
+use super::links_followed::LedTo;
+use crate::working_tree::listed_entries::ignores_letter_case;
 
 /// Which folders a path goes over without its commit holding them.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,17 +48,28 @@ impl MissingFolders {
 }
 
 impl GitRepo<'_> {
+    /// Follow each path in the commit beside it to the one place a checkout leads it to once every folder on the way is there.
+    /// None when git could not answer for every one.
+    pub fn led_to_in_a_checkout(&self, asked: &[(String, SurrogateText)]) -> Option<Vec<LedTo>> {
+        let gone_over = if ignores_letter_case(self.git, &self.repo) { GoneOver::Missing } else { GoneOver::MissingInTheseLetters };
+        self.going_over(gone_over).led_to(asked)
+    }
+
+    /// Give the same repository with these folders gone over.
+    fn going_over(&self, gone_over: GoneOver) -> GitRepo<'_> {
+        GitRepo { missing_folders: MissingFolders::going_over(gone_over), ..GitRepo::new(&self.repo, self.git, self.pass) }
+    }
+
     /// Ask a question with every folder there, and again with only those of the commits when a path went over another one, on a disk
     /// of either letter case. Gives each answer, None when one is missing.
     pub fn with_and_without_missing_folders<T>(&self, question: impl Fn(&GitRepo<'_>) -> Option<T>) -> Option<Vec<T>> {
-        let going_over = |gone_over| GitRepo { missing_folders: MissingFolders::going_over(gone_over), ..GitRepo::new(&self.repo, self.git, self.pass) };
-        let first = going_over(GoneOver::Missing);
+        let first = self.going_over(GoneOver::Missing);
         let mut answers = vec![question(&first)?];
         if first.missing_folders.met_in_other_letters.get() {
-            answers.push(question(&going_over(GoneOver::MissingInTheseLetters))?);
+            answers.push(question(&self.going_over(GoneOver::MissingInTheseLetters))?);
         }
         if first.missing_folders.met.get() {
-            answers.push(question(&going_over(GoneOver::None))?);
+            answers.push(question(&self.going_over(GoneOver::None))?);
         }
         Some(answers)
     }

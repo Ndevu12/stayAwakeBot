@@ -241,9 +241,10 @@ fn is_there(place: &Path) -> bool {
     place.symlink_metadata().is_ok()
 }
 
-/// Tell whether a path is written with a separator at its end.
+/// Tell whether a path is written with a separator at its end, or with a separator and a dot.
 pub(super) fn names_a_folder(path: &Path) -> bool {
-    path.as_os_str().as_encoded_bytes().last().is_some_and(|last| std::path::is_separator(char::from(*last)))
+    let written = path.as_os_str().as_encoded_bytes();
+    written.strip_suffix(b".").unwrap_or(written).last().is_some_and(|last| std::path::is_separator(char::from(*last)))
 }
 
 /// Put the parts of a path on a stack, its first part on top, and give the drive and root it starts from, None for a relative one.

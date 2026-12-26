@@ -195,12 +195,18 @@ impl<'a> CommitCopy<'a> {
         PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).with_files_held_apart(self.held_apart.clone()).changes_since(self.commit.clone(), files, Vec::new())
     }
 
+    /// Give a place in the copy below the folder its own folder leads to, the place itself when that is not in the copy.
+    fn below_its_folder(&self, place: &Path) -> PathBuf {
+        let led_to = place.parent().zip(place.file_name()).map(|(folder, name)| self.stands_in.on_disk(folder).join(name));
+        led_to.filter(|led_to| led_to.starts_with(self.stands_in.copy())).unwrap_or_else(|| place.to_path_buf())
+    }
+
     /// Read what the commit has under a name, a link with the file it leads to in a checkout. None for nothing or what cannot be read.
     pub(super) fn holds(&self, name: &SurrogateText) -> Option<HeldNow> {
         let Some(apart) = self.held_apart.iter().find(|file| file.path == *name) else {
             let place = self.folder.join(path_of_text(name)?);
             let opens = self.stands_in.followed(&place).1 != Way::OnceAFolderIsThere;
-            let held = match Held::at(&place)? {
+            let held = match Held::at(&self.below_its_folder(&place))? {
                 Held::Link(target, _) => Held::Link(target, file_led_to(&self.stands_in.on_disk(&place))),
                 file => file,
             };

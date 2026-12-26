@@ -25,6 +25,8 @@ fn a_path_leads_where_it_leads_with_the_folder_there() {
         ("tools/t/../t", "link"),
         ("none/../tools/t/../t", "link"),
         ("none/../tools/t/", "link"),
+        ("none/../tools/t/.", "link"),
+        ("none/../tools/.", "tools"),
         ("none/../tools/", "tools"),
         ("none/../loop/../tools/t", "link"),
         ("link", "link"),

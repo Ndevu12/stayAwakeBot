@@ -75,7 +75,7 @@ fn a_link_that_ends_in_the_folder_or_goes_through_a_file_opens_nothing() {
     linked(&repo, "../node_modules/.bin/x", "bin/x");
     linked(&repo, "../.gitignore/../tools/t.json", "app/.vscode/tasks.json");
     linked(&repo, "loop", "loop");
-    for (folder, target) in [("a", "../../node_modules/../.gitignore/../tools/t.json"), ("b", "../../node_modules/../loop/../tools/t.json"), ("c", "../../node_modules/../tools/t.json/"), ("d", "../../tools/t.json/")] {
+    for (folder, target) in [("a", "../../node_modules/../.gitignore/../tools/t.json"), ("b", "../../node_modules/../loop/../tools/t.json"), ("c", "../../node_modules/../tools/t.json/"), ("d", "../../tools/t.json/"), ("e", "../../node_modules/../tools/t.json/."), ("f", "../../tools/t.json/.")] {
         linked(&repo, target, &format!("{folder}/.vscode/tasks.json"));
     }
     let commit = committed(&sandbox, &repo);
@@ -103,10 +103,13 @@ fn the_content_of_a_sensitive_file_behind_such_a_link_stays_out_of_the_report() 
 
 #[test]
 fn a_push_and_the_past_commits_name_a_payload_over_a_name_the_commit_has_in_other_letters() {
-    for (name, over) in [("file", "readme.md"), ("linked", "Dist"), ("broken", "Gone")] {
+    for (name, over) in [("file", "readme.md"), ("linked", "Dist"), ("harmless", "Dist"), ("broken", "Gone")] {
         let (sandbox, repo) = without_packages(&format!("missing-letters-{name}"));
         written(&repo, "README.md", "text\n");
         written(&repo, "other/place/keep", "text\n");
+        if name == "harmless" {
+            written(&repo, "other/tools/t.json", "{}\n");
+        }
         linked(&repo, "other/place", "dist");
         linked(&repo, "nowhere", "gone");
         written(&repo, "tools/t.json", &payload_tasks());
@@ -116,6 +119,27 @@ fn a_push_and_the_past_commits_name_a_payload_over_a_name_the_commit_has_in_othe
         let pushed = format!("refs/heads/main {commit} refs/heads/main {NO_COMMIT}\n");
         let push = saw(&sandbox, &repo, &["hook", "run", "pre-push", "origin", "https://example.invalid/repo.git"], Some(pushed.as_bytes()));
         assert!(!push.success() && push.said().contains(TASKS), "{name}: {}", push.said());
+    }
+}
+
+#[test]
+fn a_fix_names_the_file_a_deleted_link_led_to_over_such_a_folder() {
+    for (over, staged) in [("node_modules", false), ("readme.md", false), ("node_modules", true), ("readme.md", true)] {
+        let (sandbox, repo) = without_packages(&format!("missing-deleted-{over}-{staged}"));
+        written(&repo, "README.md", "text\n");
+        if staged {
+            committed(&sandbox, &repo);
+        }
+        written(&repo, "tools/t.json", &payload_tasks());
+        linked(&repo, &format!("../{over}/../tools/t.json"), TASKS);
+        if staged {
+            git(&sandbox, &repo, &["add", "-A"]);
+        } else {
+            committed(&sandbox, &repo);
+        }
+        fs::remove_file(repo.join(TASKS)).unwrap();
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("your checkout is not clean; 1 infected file(s) a removed link led to are still on your disk"), "{over} {staged}: {said}");
     }
 }
 
