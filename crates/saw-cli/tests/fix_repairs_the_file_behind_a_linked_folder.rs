@@ -160,6 +160,23 @@ fn a_file_the_allowlist_names_behind_a_linked_folder_is_left_to_the_operator_by_
 }
 
 #[test]
+fn a_rule_that_accepts_something_else_at_the_file_behind_a_linked_folder_keeps_no_payload() {
+    let runs_font = ["vscode-task-", "runs-font"].concat();
+    let rules = ["  - signature: fake-font-fa-solid-400\n    path_glob: 'tools/e/*'\n".to_string(), format!("  - signature: {runs_font}\n    path_glob: 'tools/e/*'\n    evidence: 'something else'\n"), "  - path_glob: 'tools/e/*'\n".to_string()];
+    for (at, rule) in rules.iter().enumerate() {
+        let (sandbox, repo) = sandboxed(&format!("fix-linked-other-rule-{at}"));
+        written(&repo, "tools/e/tasks.json", &payload_tasks());
+        linked(&repo, "tools/e", ".vscode");
+        committed(&sandbox, &repo);
+        let config = repo.with_file_name("saw.yml");
+        fs::write(&config, format!("allowlist:\n{rule}")).unwrap();
+        let said = saw(&sandbox, &repo, &["fix", "--config", config.to_str().unwrap(), "."], None).said();
+        assert!(!repo.join("tools/e/tasks.json").exists() && !said.contains(LEFT_BEHIND_A_LINK), "{rule}{said}");
+        assert!(repo.join(".vscode").is_symlink());
+    }
+}
+
+#[test]
 fn a_file_git_does_not_track_behind_a_linked_folder_is_left_to_the_operator_by_name() {
     let (sandbox, repo) = sandboxed("fix-linked-untracked");
     written(&repo, ".gitignore", "tools/\n");

@@ -30,10 +30,10 @@ const HELD_BACK_FOR_A_CONFIRMED_HOOK: &str = "your uncommitted work and staged c
      git hook in this repository is still in place; remove it, then run `saw fix` again";
 
 /// The confirmed findings saw removes, each at the file it acts on, one per path and signature, the last read of each kept in first-seen order.
-fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders) -> Vec<Finding> {
+fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders, judge: &dyn ContentJudge) -> Vec<Finding> {
     let mut order: Vec<(SurrogateText, String)> = Vec::new();
     let mut found: BTreeMap<(SurrogateText, String), Finding> = BTreeMap::new();
-    for finding in linked.at_their_files(reads.iter().flat_map(|read| read.findings.clone()).collect()) {
+    for finding in linked.at_their_files(reads.iter().flat_map(|read| read.findings.clone()).collect(), judge) {
         if finding.confidence != Confidence::Confirmed || finding.remediation == Remediation::Report {
             continue;
         }
@@ -102,9 +102,9 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
     let copies_behind_a_link = copies_behind_a_link(repo);
-    let linked = LinkedFolders::in_checkout(checkout.git, repo).open_to_repair(live.judge);
+    let linked = LinkedFolders::in_checkout(checkout.git, repo);
     let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
-    let mut findings = confirmed_once(&reads, &linked);
+    let mut findings = confirmed_once(&reads, &linked, judge);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
     let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
     let settings = (live.take_settings)(&every_first);
@@ -152,7 +152,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         scan_error = NOT_READ_IN_FULL.to_string();
     }
     let known: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
-    findings.extend(confirmed_once(&later, &linked).into_iter().filter(|finding| !known.contains(&path_of(finding))));
+    findings.extend(confirmed_once(&later, &linked, judge).into_iter().filter(|finding| !known.contains(&path_of(finding))));
     payload_digests.extend(digests(repo, &findings, limit));
     let (mut removed, not_cleaned) = clean(repo, &findings, live.markers, judge);
     let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path)).collect();

@@ -21,7 +21,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use branches::first_of;
-pub use allowlist::{names_the_place, unread_rule_notes, unused_rules};
+pub use allowlist::{accepts_at_its_file, unread_rule_notes, unused_rules};
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
 pub use judgement::Judgement;
 pub use scope_gaps::{NOTHING_TO_READ, OUT_OF_TIME};

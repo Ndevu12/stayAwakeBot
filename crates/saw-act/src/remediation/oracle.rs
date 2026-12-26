@@ -9,6 +9,7 @@ use std::path::Path;
 use saw_detect::signatures::Signatures;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
+use saw_model::finding::Finding;
 use saw_platform::os_text::os_string_of_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -29,8 +30,13 @@ pub trait ContentJudge {
     /// The confirmed signature id the content triggers, an error token when it went unjudged, or None.
     fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String>;
 
-    /// Tell whether the operator's allowlist names the place a file is in.
-    fn is_named_by_the_operator(&self, _file: &SurrogateText) -> bool {
+    /// The answer for a file under the name a link gives it, without what the operator's allowlist accepts at its own path.
+    fn confirms_behind_a_link(&self, content: &[u8], name: &str, _file: &SurrogateText) -> Option<String> {
+        self.confirms(content, name, false)
+    }
+
+    /// Tell whether the operator's allowlist accepts a finding under a link's name at the file the link leads to.
+    fn is_accepted_at_its_file(&self, _finding: &Finding, _file: &SurrogateText) -> bool {
         false
     }
 }
