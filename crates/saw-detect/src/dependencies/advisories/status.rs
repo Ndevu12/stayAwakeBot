@@ -3,10 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_platform::files::turns::turn_to_read;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::UnboundedInt;
 
+use super::database::turn_file;
 use super::iso_time::{Now, age_days};
 use super::manifest::{count_of, ecosystems, is_schema_compatible, read_manifest, saved_by_this_saw};
 use super::raised::Raised;
@@ -50,6 +52,7 @@ pub enum CacheStatus {
 /// Report the health of a database folder. Takes the folder and now. Returns the report, or the
 /// exception main raises on a manifest or records file name it cannot read.
 pub fn cache_status(cache_dir: &Path, now: &Now) -> Result<CacheStatus, Raised> {
+    let _turn = turn_to_read(&turn_file(cache_dir));
     let Some(manifest) = read_manifest(&cache_dir.join("manifest.json"))? else {
         return Ok(CacheStatus::Absent { cache_dir: cache_dir.to_path_buf() });
     };
