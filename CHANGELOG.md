@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- An unchanged file whose name is not UTF-8 no longer counts as changed. When a branch saw had moved had to go back, such
+  a file could stop it.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
