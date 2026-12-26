@@ -30,7 +30,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::Value;
 
-use super::history::{CommittedFiles, Placing, Reading, VersionScan};
+use super::history::{ByEveryName, CommittedFiles, Placing, Reading, VersionScan};
 use super::plan::PlanRepo;
 use crate::fix::FolderScan;
 use crate::fix::arrival_decisions::{put_back, saved_state};
@@ -128,12 +128,18 @@ fn history_outcome(run: &RewriteRun<'_>, scan: &FolderScan, resolver: Option<Ask
     let objects = GitRepo::new(run.repo, run.git, None);
     let view = OwnView::new(run.git, None, run.repo);
     let plan_repo = PlanRepo::new(run.git, run.repo, &objects, &view);
+    let targets::Scanned { scan, linked, only_in_folder } = match targets::scan_to_plan(run, &objects, scan, found) {
+        Ok(planned) => planned,
+        Err(refusal) => return Ok(Rewritten::Refused(refusal)),
+    };
+    let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
+    let run = &RewriteRun { placing: &Placing { judge: &judge, ..*run.placing }, ..*run };
     let oracle = Oracle::new(&objects, run.placing.judge);
     let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, &path.with_surrogates_replaced());
     let reading = Reading { git: run.git, repo: run.repo, objects: &objects, display: run.display, scan: run.versions };
-    let at = plan_state::At { run, objects: &objects, view: &view, plan_repo: &plan_repo, survives: &survives, reading: &reading, resolver };
+    let at = plan_state::At { run, objects: &objects, view: &view, plan_repo: &plan_repo, survives: &survives, reading: &reading, resolver, linked: &linked };
     let mut plan = Plan::default();
-    if let Some(refusal) = targets::plan_targets(&at, scan, &mut plan, found) {
+    if let Some(refusal) = targets::plan_targets(&at, scan, &only_in_folder, &mut plan) {
         return Ok(Rewritten::Refused(refusal));
     }
     if let Some(refusal) = asked::put_to_the_operator(&at, &mut plan) {

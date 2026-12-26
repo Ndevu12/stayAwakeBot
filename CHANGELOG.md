@@ -25,6 +25,9 @@ reader, not the mechanism or the weakness it closed.
   own is refused. git ran it.
 - `saw fix` names each submodule the default branch records with a payload, and the command that repairs it. It said
   the branch was clean, and a new clone was infected again.
+- An infected file your commits reach through a link, or through a linked folder such as `.vscode`, is
+  found by the check before a push, `saw scan --history` and `saw fix amend`, also when a later commit
+  deleted it. `saw fix amend` repairs the file itself and keeps the link.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.

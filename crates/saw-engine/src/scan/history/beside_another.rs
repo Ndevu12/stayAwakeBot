@@ -30,13 +30,12 @@ impl LocalScan<'_> {
             return;
         };
         let wanted: BTreeSet<&SurrogateText> = judged.iter().flat_map(|(path, others)| std::iter::once(path).chain(others)).collect();
-        let commits: Vec<String> = written.iter().filter(|version| wanted.contains(&version.path)).map(|version| version.commit.clone()).chain(merges).collect::<BTreeSet<_>>().into_iter().collect();
+        let through_links = || stored.through_links().iter().filter(|version| wanted.contains(&version.path));
+        let writing = written.iter().filter(|version| wanted.contains(&version.path)).map(|version| &version.commit);
+        let commits: Vec<String> = writing.chain(through_links().map(|version| &version.commit)).chain(&merges).collect::<BTreeSet<_>>().into_iter().cloned().collect();
         let mut seen = BTreeSet::new();
-        let versions: Vec<Introduced> = written
-            .iter()
-            .filter(|version| judged.contains_key(&version.path) && seen.insert((version.path.clone(), version.blob.clone())))
-            .map(|version| Introduced { path: version.path.clone(), oid: version.blob.clone(), link: false, executable: false, commit: version.commit.clone(), role: Role::History })
-            .collect();
+        let as_written = written.iter().map(|version| Introduced { path: version.path.clone(), oid: version.blob.clone(), link: false, executable: false, commit: version.commit.clone(), role: Role::History });
+        let versions: Vec<Introduced> = as_written.chain(through_links().cloned()).filter(|version| judged.contains_key(&version.path) && seen.insert((version.path.clone(), version.oid.clone()))).collect();
         let held = held_together(&objects, |path| judged.get(path).cloned().unwrap_or_default(), &versions, &commits);
         tally.unread.extend(held.unread.iter().map(SurrogateText::with_surrogates_replaced));
         let signatures = self.signatures.without_tests();

@@ -56,6 +56,10 @@ impl CommittedFiles for NotRead {
     fn scan_commit(&self, _repo: &Path, _commit: &str) -> Option<FolderScan> {
         None
     }
+
+    fn scan_checkout(&self, _repo: &Path, _commit: &str, _files: Vec<PathBuf>) -> Option<FolderScan> {
+        None
+    }
 }
 
 /// A repository in the sandbox with one commit for each version of `run.js`.

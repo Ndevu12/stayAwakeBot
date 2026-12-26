@@ -7,7 +7,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use saw_detect::signatures::Signatures;
+use saw_detect::tool_names::READ_BY_TOOLS;
 use saw_git::own_view::OwnView;
+use saw_git::pushed::{Introduced, names_through_links};
 use saw_git::stored::{DEFAULT_LIMIT, holds_its_objects, stored_link_targets, versions_by_path};
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::Source;
@@ -38,6 +40,8 @@ pub(in crate::scan) struct JudgedRound {
 pub(in crate::scan) struct StoredRounds {
     versions: Vec<(String, Vec<String>)>,
     links: BTreeMap<String, Vec<String>>,
+    /// The versions links give their names, in the commits that give them.
+    through_links: Vec<Introduced>,
     enumerated: bool,
     ask_to_clone: bool,
     rounds_with_merges: usize,
@@ -47,10 +51,14 @@ pub(in crate::scan) struct StoredRounds {
 impl StoredRounds {
     /// List what a repository's history stores, offline or not.
     pub(in crate::scan) fn of(view: &OwnView, offline: bool) -> StoredRounds {
-        let (versions, complete) = versions_by_path(view, DEFAULT_LIMIT, offline);
+        let (mut versions, complete) = versions_by_path(view, DEFAULT_LIMIT, offline);
         let (links, every_link) = stored_link_targets(view, DEFAULT_LIMIT, offline);
         let ask_to_clone = offline && !holds_its_objects(view);
-        StoredRounds::listed(versions, links.into_iter().collect(), complete && every_link, ask_to_clone, super::ROUNDS)
+        let named = if links.is_empty() { Some(Vec::new()) } else { names_through_links(view.git, view.pass, view.repo, READ_BY_TOOLS) };
+        let enumerated = complete && every_link && named.is_some();
+        let through_links = named.unwrap_or_default();
+        add_versions(&mut versions, &through_links);
+        StoredRounds { through_links, ..StoredRounds::listed(versions, links.into_iter().collect(), enumerated, ask_to_clone, super::ROUNDS) }
     }
 
     /// Hold versions listed elsewhere, with no links.
@@ -59,7 +67,7 @@ impl StoredRounds {
     }
 
     fn listed(versions: Vec<(String, Vec<String>)>, links: BTreeMap<String, Vec<String>>, enumerated: bool, ask_to_clone: bool, rounds_with_merges: usize) -> StoredRounds {
-        StoredRounds { versions, links, enumerated, ask_to_clone, rounds_with_merges, judged: RefCell::default() }
+        StoredRounds { versions, links, through_links: Vec::new(), enumerated, ask_to_clone, rounds_with_merges, judged: RefCell::default() }
     }
 
     pub(in crate::scan) fn versions(&self) -> &[(String, Vec<String>)] {
@@ -68,6 +76,10 @@ impl StoredRounds {
 
     pub(in crate::scan) fn links(&self) -> &BTreeMap<String, Vec<String>> {
         &self.links
+    }
+
+    pub(in crate::scan) fn through_links(&self) -> &[Introduced] {
+        &self.through_links
     }
 
     /// Tell whether every stored version and link was listed.
@@ -84,6 +96,18 @@ impl StoredRounds {
     pub(in crate::scan) fn round_len(&self, index: usize) -> usize {
         self.versions.iter().filter(|(_, ids)| ids.len() > index).count()
     }
+}
+
+/// Add versions to those listed by path, each once and after the ones its path has.
+fn add_versions(versions: &mut Vec<(String, Vec<String>)>, added: &[Introduced]) {
+    let mut by_path: BTreeMap<String, Vec<String>> = std::mem::take(versions).into_iter().collect();
+    for version in added {
+        let ids = by_path.entry(version.path.with_surrogates_replaced()).or_default();
+        if !ids.contains(&version.oid) {
+            ids.push(version.oid.clone());
+        }
+    }
+    versions.extend(by_path);
 }
 
 impl LocalScan<'_> {

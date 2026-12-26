@@ -7,14 +7,17 @@ use saw_model::finding::{Confidence, Finding};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Repair;
-use crate::amend::history::{Placing, code_loader_repair, naming_unread, repair_checks, stored_text};
+use crate::amend::history::{LinkedFiles, Placing, code_loader_repair, naming_unread, repair_checks, stored_text};
 use crate::remediation::changes::{ChangeAction, repair_for};
 use crate::remediation::delivery::{confirmed_commits, confirmed_for_removal};
 use crate::remediation::footprint::foreign_path;
+use crate::remediation::oracle::ContentJudge;
 
 /// A confirmed finding repaired in place, with its repair and the cleaned HEAD text.
 pub struct ContentTarget<'a> {
     pub finding: Finding,
+    /// The stored file the finding's name leads to.
+    pub file: SurrogateText,
     pub repair: Repair<'a>,
     pub cleaned: String,
 }
@@ -28,12 +31,12 @@ fn names_a_commit(finding: &Finding) -> bool {
 }
 
 /// The confirmed file findings repaired in place, one per path where the repair clears the footprint at HEAD.
-pub fn content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding], placing: &Placing<'a>, unread: &mut Vec<String>) -> Vec<ContentTarget<'a>> {
+pub fn content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding], linked: &LinkedFiles, placing: &Placing<'a>, unread: &mut Vec<String>) -> Vec<ContentTarget<'a>> {
     let mut out: Vec<ContentTarget<'a>> = Vec::new();
     let mut seen: BTreeSet<SurrogateText> = BTreeSet::new();
     for finding in findings.iter().filter(|finding| confirmed_file(finding)) {
-        let path = &finding.path;
-        if path.as_replaced_str().is_empty() || seen.contains(path) || names_a_commit(finding) {
+        let path = linked.file_behind(&finding.path);
+        if path.as_replaced_str().is_empty() || seen.contains(path) || names_a_commit(finding) || linked.leads_to_a_kept_file(finding, placing.judge) {
             continue;
         }
         let repair = repair_checks(finding, placing);
@@ -44,7 +47,7 @@ pub fn content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding], placing:
         }
         let Some(cleaned) = corrector(&head).filter(|cleaned| !carries(cleaned)) else { continue };
         seen.insert(path.clone());
-        out.push(ContentTarget { finding: finding.clone(), repair, cleaned });
+        out.push(ContentTarget { finding: finding.clone(), file: path.clone(), repair, cleaned });
     }
     out
 }
@@ -79,12 +82,13 @@ pub fn predates_content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding],
 }
 
 /// The paths of confirmed files removed whole: wholly foreign files, and files the working-tree fix removes.
-pub fn foreign_targets(findings: &[Finding]) -> Vec<SurrogateText> {
+pub fn foreign_targets(findings: &[Finding], linked: &LinkedFiles, judge: &dyn ContentJudge) -> Vec<SurrogateText> {
     let mut out: Vec<SurrogateText> = Vec::new();
-    for finding in findings.iter().filter(|finding| confirmed_file(finding)) {
+    let open_to_removal = |finding: &&Finding| confirmed_file(finding) && !linked.leads_to_a_kept_file(finding, judge);
+    for finding in findings.iter().filter(open_to_removal) {
         let removed = repair_for(finding).filter(|change| change.action == ChangeAction::Remove).map(|change| change.path);
         let path = if foreign_path(finding).is_some() { Some(finding.path.clone()) } else { removed };
-        if let Some(path) = path.filter(|path| !path.as_replaced_str().is_empty() && !out.contains(path)) {
+        if let Some(path) = path.map(|path| linked.file_behind(&path).clone()).filter(|path| !path.as_replaced_str().is_empty() && !out.contains(path)) {
             out.push(path);
         }
     }
@@ -92,7 +96,7 @@ pub fn foreign_targets(findings: &[Finding]) -> Vec<SurrogateText> {
 }
 
 /// The paths of confirmed findings this rewrite neither reverts, excises from the cleaned HEAD, nor removes whole: files the operator recovers by hand.
-pub fn unhandled_confirmed(findings: &[Finding], placing: &Placing<'_>, revert_paths: &BTreeSet<SurrogateText>, cleaned_head: &BTreeMap<SurrogateText, String>, remove_paths: &BTreeSet<SurrogateText>) -> Vec<SurrogateText> {
+pub fn unhandled_confirmed(findings: &[Finding], linked: &LinkedFiles, placing: &Placing<'_>, revert_paths: &BTreeSet<SurrogateText>, cleaned_head: &BTreeMap<SurrogateText, String>, remove_paths: &BTreeSet<SurrogateText>) -> Vec<SurrogateText> {
     let mut paths: Vec<SurrogateText> = Vec::new();
     for finding in findings {
         if !confirmed_for_removal(finding) || finding.advisory_only {
@@ -101,7 +105,7 @@ pub fn unhandled_confirmed(findings: &[Finding], placing: &Placing<'_>, revert_p
         if names_a_commit(finding) && !finding.related_paths.is_empty() {
             continue;
         }
-        let path = &finding.path;
+        let path = linked.file_behind(&finding.path);
         if revert_paths.contains(path) || remove_paths.contains(path) {
             continue;
         }
