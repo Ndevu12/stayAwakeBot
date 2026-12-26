@@ -76,6 +76,21 @@ fn a_command_that_prints_settings_starts_no_pager_the_repository_chose() {
 }
 
 #[test]
+fn a_line_without_a_command_starts_no_pager_the_repository_chose() {
+    let terminal = Terminal::new("settings-pager-no-command");
+    let repo = terminal.home.repository("repo");
+    terminal.choose(&repo, "core.pager");
+    for line in ["-p", "--paginate --version", "-p -v", "-p --help", "--no-pager -p -h"] {
+        let git = format!("{} {line}", terminal.home.git.display());
+        run_in(Path::new("/usr/bin/script"), &["-qec", &git, "/dev/null"], &repo, &[terminal.home.variables(), vec![variable("TERM", "dumb")]].concat());
+        assert_eq!(terminal.home.ran(), "repository\n", "git {line} alone does not start it");
+        let done = terminal.shows(&repo, line, &[]);
+        assert_eq!(terminal.home.ran(), "", "git {line}: {}", done.said());
+        assert!(!done.stdout.is_empty(), "git {line} printed nothing");
+    }
+}
+
+#[test]
 fn a_pager_named_like_a_yes_or_no_beside_a_space_does_not_start() {
     let terminal = Terminal::new("settings-pager-word");
     let ordinary = terminal.home.variables().into_iter().find(|(name, _)| name == "PATH").unwrap().1;
@@ -108,7 +123,7 @@ fn the_manual_of_a_command_opens_in_man_and_runs_neither_the_viewer_the_reposito
     terminal.choose(&own_viewer, "man.own.cmd");
     terminal.choose(&viewer_path, "man.man.path");
     for repo in [&own_viewer, &viewer_path] {
-        for (command, page) in [("var --help", "git-var"), ("help config", "git-config"), ("help pull", "git-pull"), ("help stash", "git-stash")] {
+        for (command, page) in [("var --help", "git-var"), ("help config", "git-config"), ("help pull", "git-pull"), ("help stash", "git-stash"), ("--help config", "git-config"), ("--version --help", "git-version")] {
             let done = terminal.shows(repo, command, &[("PATH", &path)]);
             assert_eq!(terminal.home.ran(), "", "git {command}: {}", done.said());
             assert_eq!(fs::read_to_string(&pages).unwrap_or_default().trim(), page, "git {command}: {}", done.said());

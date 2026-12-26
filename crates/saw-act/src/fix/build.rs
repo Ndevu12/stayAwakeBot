@@ -84,7 +84,8 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let linked_anywhere = linked.clone().and(&checkout.linked);
     let judge = ByEveryName { judge: parts.judge, linked: &linked_anywhere };
     let stored = StoredContent::new(git, repo, &judge);
-    let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);
+    let taken_or_left: Vec<SurrogateText> = checkout.cleared.iter().chain(&detail.still_in).cloned().collect();
+    let mut history = history_holds(git, repo, &taken_or_left, baseref, &stored, &wt.branch);
     if !scan.merges_left_unchecked.is_empty() {
         history.merges_left_unchecked = scan.merges_left_unchecked.clone();
     }

@@ -146,6 +146,9 @@ fn located(git: &git::Git, folder: &Path, args: &[String], environ: &Environment
 }
 
 fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {
+    if typed_command::needs_no_repository(args) {
+        return Ok(RunWith::default());
+    }
     let located = command_line::read(args, folder, &|_, _| None);
     if !located.readable {
         return Err(format!("this command line cannot be read: {}", located.reason));
@@ -155,11 +158,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     if let Some(subcommand) = reading.subcommand.as_deref().filter(|_| reading.readable).filter(|sub| settings_printed::prints_settings(sub, &reading.rest)) {
         return Ok(settings_printed::with_no_pager_of_a_repository(git, &place, subcommand, args, environ));
     }
-    let command = match typed_command::read(args, environ) {
-        Ok(command) => command,
-        Err(_) if matches!(located.subcommand.as_deref(), None | Some("version")) => return Ok(RunWith::default()),
-        Err(why) => return Err(format!("this command line cannot be read: {why}")),
-    };
+    let command = typed_command::read(args, environ).map_err(|why| format!("this command line cannot be read: {why}"))?;
     let mut first: Vec<git::Call> = locate::reads(&place, &command)[..1].to_vec();
     if let Some(likely) = surface::likely_git_dir(&place) {
         first.extend(surface::first_reads(&likely, environ));
