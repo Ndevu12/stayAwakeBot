@@ -153,8 +153,8 @@ impl HistoryReads for StandIn {
         Err(self.replay_error.clone().unwrap_or_else(|| ReplayError::Unavailable("no replay in memory".into())))
     }
 
-    fn blob_id_at(&self, revision: &str, path: &str) -> Option<String> {
-        self.files(revision).get(path).cloned()
+    fn blob_id_at(&self, revision: &str, path: &SurrogateText) -> Option<String> {
+        self.files(revision).get(&path.with_surrogates_replaced()).cloned()
     }
 
     fn tree_asked(&self, revision: &str) -> bool {
@@ -422,11 +422,11 @@ fn the_budget_refuses_every_read_once_one_asks_more_than_it_holds() {
 #[test]
 fn liveness_compares_the_blob_the_merge_recorded_with_the_one_at_head() {
     let repo = StandIn::default().with("merge", &[("kept", "k"), ("edited", "e"), ("gone", "g")]).with("HEAD", &[("kept", "k"), ("edited", "e2")]);
-    assert_eq!(introduced_liveness(&repo, "merge", "kept"), Liveness::Present);
-    assert_eq!(introduced_liveness(&repo, "merge", "edited"), Liveness::Changed);
-    assert_eq!(introduced_liveness(&repo, "merge", "gone"), Liveness::Gone);
-    assert_eq!(introduced_liveness(&repo, "merge", "never"), Liveness::Unknown);
-    assert_eq!(introduced_liveness(&StandIn::default().with("merge", &[("x", "x")]), "merge", "x"), Liveness::Unknown);
+    assert_eq!(introduced_liveness(&repo, "merge", &"kept".into()), Liveness::Present);
+    assert_eq!(introduced_liveness(&repo, "merge", &"edited".into()), Liveness::Changed);
+    assert_eq!(introduced_liveness(&repo, "merge", &"gone".into()), Liveness::Gone);
+    assert_eq!(introduced_liveness(&repo, "merge", &"never".into()), Liveness::Unknown);
+    assert_eq!(introduced_liveness(&StandIn::default().with("merge", &[("x", "x")]), "merge", &"x".into()), Liveness::Unknown);
 }
 
 #[test]

@@ -61,7 +61,7 @@ pub fn confirmed_commits(findings: &[Finding]) -> Vec<(&Finding, Vec<SurrogateTe
         let related: BTreeSet<SurrogateText> = finding
             .related_paths
             .iter()
-            .map(SurrogateText::from)
+            .cloned()
             .collect();
         let for_removal = confirmed(finding) && !reported_only(finding);
         let outside: BTreeSet<SurrogateText> = related
@@ -148,14 +148,10 @@ pub fn sweep_merges(repo: &GitRepo<'_>, findings: &[Finding]) -> MergeSweeps {
     let mut out = MergeSweeps::default();
     for (finding, anchors) in confirmed_commits(findings) {
         let reported = finding.commit_sha.clone().unwrap_or_default();
-        let related: Vec<SurrogateText> = finding
-            .related_paths
-            .iter()
-            .map(SurrogateText::from)
-            .collect();
+        let related = &finding.related_paths;
         let sha = commit_named(repo, &reported);
         if sha.is_empty() {
-            let named = finding.related_paths.join(", ");
+            let named = related.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ");
             let shown = if named.is_empty() {
                 Some(short(&reported))
                     .filter(|id| !id.is_empty())
@@ -166,7 +162,7 @@ pub fn sweep_merges(repo: &GitRepo<'_>, findings: &[Finding]) -> MergeSweeps {
             out.failed.push((UNRESOLVED, shown));
             continue;
         }
-        let taken = swept_by(repo, &sha, &related, &anchors).and_then(|taken| {
+        let taken = swept_by(repo, &sha, related, &anchors).and_then(|taken| {
             let born = if taken.is_empty() {
                 born_at_merge(repo, &sha, &related.iter().cloned().collect())?
                     .into_iter()

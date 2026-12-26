@@ -68,7 +68,7 @@ pub fn recover(parts: &FixParts<'_>, at: &Recovering<'_>, findings: &[Finding], 
         let Some(sha) = merge_sha(finding) else { continue };
         let removable = finding.confidence == Confidence::Confirmed && !finding.advisory_only;
         for related in &finding.related_paths {
-            let path = SurrogateText::from(related.as_str());
+            let path = related.clone();
             if seen.contains(&path) || liveness_at(&stored, &sha, &base, related) != Liveness::Present {
                 continue;
             }

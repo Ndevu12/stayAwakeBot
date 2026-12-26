@@ -14,11 +14,16 @@ use saw_model::fix_report::questions::{Answer, Question, REMOVE, Resolution, Res
 const FOLDERS: [&[u8]; 2] = [b"cafe", b"caf\xe9"];
 const EMPTY_TASKS: &str = "{\"version\": \"2.0.0\", \"tasks\": []}\n";
 
-/// Commit a tasks file in a project folder.
-fn commit_tasks(repository: &Repository, folder: &[u8], text: &str) {
+/// Write a tasks file in a project folder.
+fn write_tasks(repository: &Repository, folder: &[u8], text: &str) {
     let place = repository.path.join(OsStr::from_bytes(folder)).join(".vscode/tasks.json");
     std::fs::create_dir_all(place.parent().unwrap()).unwrap();
     std::fs::write(place, text).unwrap();
+}
+
+/// Commit a tasks file in a project folder.
+fn commit_tasks(repository: &Repository, folder: &[u8], text: &str) {
+    write_tasks(repository, folder, text);
     repository.commit("tasks", &[]);
 }
 
@@ -105,4 +110,20 @@ fn a_payload_deleted_before_a_file_shown_by_the_same_name_was_infected_leaves_hi
     let ready = repository.rewritten();
     assert!(!holds(&repository, &first) && !holds(&repository, &second), "{:?}", ready.leading_reasons);
     assert!(holds(&repository, EMPTY_TASKS), "{:?}", ready.leading_reasons);
+}
+
+#[test]
+fn a_payload_a_merge_put_into_a_clean_file_gives_the_clean_file_back() {
+    for folder in FOLDERS {
+        let repository = Repository::new(&format!("amend-any-name-merged-{}", folder.len()));
+        repository.commit("start", &[("index.js", "module.exports = 1;\n")]);
+        commit_tasks(&repository, folder, EMPTY_TASKS);
+        repository.merge_with(&[]);
+        write_tasks(&repository, folder, &task_file());
+        repository.git(&["commit", "-q", "-a", "--amend", "--no-edit"]);
+        let ready = repository.rewritten();
+        assert!(!holds(&repository, &task_file()), "{folder:?}: {:?}", ready.leading_reasons);
+        let at_the_tip = repository.git(&["ls-tree", "-r", "main"]);
+        assert!(at_the_tip.contains(&repository.stored("blob", EMPTY_TASKS)), "{folder:?}: {at_the_tip}");
+    }
 }
