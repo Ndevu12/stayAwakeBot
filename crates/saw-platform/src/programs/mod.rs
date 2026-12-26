@@ -8,6 +8,7 @@ pub mod in_place;
 pub mod invocation_shown;
 pub mod locale_text;
 pub mod notifications;
+pub mod one_at_a_time;
 pub mod on_path;
 pub mod own_program;
 pub mod pager;
@@ -121,7 +122,9 @@ pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError>
         command.current_dir(cwd);
     }
     command.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    let starting = one_at_a_time::starting();
     let mut child = command.spawn().map_err(RunError::NotStarted)?;
+    drop(starting);
     let started = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(RunError::Io)? {
@@ -237,7 +240,9 @@ fn started(mut command: Command, invocation: &Invocation) -> Result<Running, Run
         .stdin(if invocation.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let starting = one_at_a_time::starting();
     let mut child = command.spawn().map_err(RunError::NotStarted)?;
+    drop(starting);
     let feeder = invocation.stdin.clone().zip(child.stdin.take()).map(|(bytes, mut pipe)| {
         thread::spawn(move || {
             let _ = pipe.write_all(&bytes);
