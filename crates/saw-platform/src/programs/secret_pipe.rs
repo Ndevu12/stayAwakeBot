@@ -23,13 +23,17 @@ mod platform {
     use std::os::unix::process::CommandExt;
     use std::thread;
 
+    use crate::programs::one_at_a_time::starting;
+
     use super::{awaited, command_for, started, Finished, Invocation, RunError};
 
     const SECRET_DESCRIPTOR: i32 = 3;
     const SECRET_PATH: &str = "/dev/fd/3";
 
     pub(super) fn run(invocation: &Invocation, secret: &[u8], arguments: &dyn Fn(&str) -> Vec<String>) -> Result<Finished, RunError> {
+        let starting = starting();
         let (reader, mut writer) = io::pipe().map_err(RunError::Io)?;
+        drop(starting);
         let descriptor = reader.as_raw_fd();
         if descriptor < SECRET_DESCRIPTOR {
             return Err(RunError::Io(io::Error::other("the secret's pipe took a standard descriptor")));

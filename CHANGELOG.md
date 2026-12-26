@@ -19,6 +19,7 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- On macOS a program saw starts ends when its own output ends. It could wait for another program started at the same moment, up to its time limit.
 - `saw db update` runs at the same moment wait for each other. An ecosystem that one of them had saved could be missing
   from the advisory database afterwards, and a scan during an update could say the database failed its check.
 - After you upgrade saw on macOS or Linux, `saw watch` and the saw your editor keeps open go on with the new program by

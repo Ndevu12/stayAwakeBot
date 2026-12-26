@@ -7,14 +7,18 @@ use std::io::{self, PipeReader, PipeWriter, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::process::{Child, Command, Stdio};
 
+use crate::programs::one_at_a_time::starting;
+
 const SHELL: &str = "/bin/sh";
 const WAIT_FOR_ROOM_MILLISECONDS: libc::c_int = 50;
 
 /// Run the pager command through the shell, its input a pipe saw reads back, and tell whether it took the text.
 pub(super) fn shown(command: &str, text: &[u8], environment: &BTreeMap<OsString, OsString>) -> io::Result<bool> {
+    let starting = starting();
     let (read_end, write_end) = io::pipe()?;
     let kept = read_end.try_clone()?;
     let mut pager = Command::new(SHELL).arg("-c").arg(OsStr::new(command)).env_clear().envs(environment).stdin(Stdio::from(read_end)).spawn()?;
+    drop(starting);
     let went_in = written_while_the_pager_runs(&mut pager, write_end, text)?;
     let status = pager.wait()?;
     let left_unread = bytes_left_unread(&kept)?;
