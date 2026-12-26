@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::{LinkMet, links_on_the_way, path_text, walk_by_path};
-use saw_git::exec_paths::exec_paths;
+use saw_git::exec_paths::{exec_paths, hooks_path_named};
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
@@ -33,10 +33,14 @@ impl LocalTarget<'_> {
     fn runs_from(&self) -> Vec<PathBuf> {
         let Some(access) = self.git else { return Vec::new() };
         let followed = |path: &Path| self.where_it_leads(path);
-        let Some(_) = &self.stands_in else { return exec_paths(access.git, access.pass, self.folder.root(), &followed) };
+        let Some(stands_in) = &self.stands_in else { return exec_paths(access.git, access.pass, self.folder.root(), &followed) };
         let repository = followed(self.git_folder());
         let named = self.what_git_runs().into_iter().flat_map(|surface| &surface.run_from).map(|folder| followed(folder)).filter(|folder| !repository.starts_with(folder));
-        exec_paths(access.git, access.pass, self.git_folder(), &followed).into_iter().chain(named).collect()
+        let in_the_checkout = stands_in.checkout_of_a_bare_repository().and_then(|checkout| {
+            let hooks = followed(&checkout.join(hooks_path_named(access.git, access.pass, self.git_folder())?));
+            (!checkout.starts_with(&hooks)).then_some(hooks)
+        });
+        exec_paths(access.git, access.pass, self.git_folder(), &followed).into_iter().chain(in_the_checkout).chain(named).collect()
     }
 
     fn walked_links(&self) -> Vec<LinkMet> {

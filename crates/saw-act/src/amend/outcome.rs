@@ -3,8 +3,7 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use saw_git::history::GitHistory;
-use saw_git::history::reads::HistoryReads;
+use saw_git::history::GitRepo;
 use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason, refused};
 use saw_model::fix_report::cause::Cause;
 
@@ -42,7 +41,7 @@ pub struct AmendReads<'a> {
 #[allow(clippy::too_many_arguments)]
 /// Replace a repository's past commits that carry a payload, force-update its branches and clean the operator's own checkout as `saw fix` does.
 pub fn amend_repository(parts: &FixParts<'_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, reads: &AmendReads<'_>, operator_checkout: bool, ask: bool) -> AmendOutcome {
-    if !GitHistory::new(repo, parts.git, None, parts.scratch).is_git_repo() {
+    if !GitRepo::new(repo, parts.git, None).is_work_tree() {
         return refused(display, Reason::bare(Cause::NotAGitRepository), "", Vec::new());
     }
     let every: Vec<Signature> = reads.signatures.every_signature().into_iter().cloned().collect();

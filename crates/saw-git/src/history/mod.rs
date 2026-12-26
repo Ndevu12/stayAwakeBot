@@ -30,8 +30,9 @@ use saw_utils::program_text::decoded_text;
 use saw_platform::programs::Finished;
 use saw_platform::programs::streaming::Streaming;
 use crate::history_tips::refs_containing;
+use crate::inside_a_repository::is_bare_repository;
 use crate::own_view::OwnView;
-use crate::calls::{CAT_FILE_BLOB, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
+use crate::calls::{CAT_FILE_BLOB, REV_PARSE_COMMON_DIR, REV_PARSE_REVISION, SHOW_AUTHOR};
 use crate::{Call, Git, Pass, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -213,7 +214,7 @@ impl HistoryReads for GitHistory<'_> {
     fn is_git_repo(&self) -> bool {
         match &self.revision {
             Some(revision) => self.objects.answer(REV_PARSE_REVISION.with(&[&format!("{revision}^{{commit}}")])).is_some(),
-            None => self.objects.trimmed(REV_PARSE_IN_WORK_TREE.call()) == "true",
+            None => self.objects.is_work_tree() || is_bare_repository(self.objects.git, self.objects.pass, &self.objects.repo) == Some(true),
         }
     }
 

@@ -13,10 +13,11 @@ use saw_model::documents::scan::JudgedBranches;
 use saw_model::finding::Finding;
 use saw_model::judgement::Source;
 use saw_platform::deadline::finished_before_deadline;
-use saw_platform::files::{path_of_text, path_text};
+use saw_platform::files::path_of_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::commit_copy::CommitCopy;
+use super::copied_paths::CopiedPaths;
 use super::git_not_run::StallMark;
 use super::{ASKS_GIT_ABOUT_THE_TREE, LocalScan, Reading, not_read_from_git};
 use crate::examiner::checkout::CHECKED_OUT_ONLY;
@@ -132,14 +133,12 @@ impl BranchReading<'_, '_> {
                 None => self.notes.push((note, branches.to_vec())),
             }
         }
-        let (copied, repository) = (path_text(&planned.root).with_surrogates_replaced(), path_text(self.planned.history_folder()).with_surrogates_replaced());
+        let paths = CopiedPaths::new(&planned.root, self.planned.history_folder());
         let mut here: Vec<Finding> = Vec::new();
         let mut of_files: HashMap<SurrogateText, Vec<Finding>> = HashMap::new();
         for name in &run.order {
             for mut finding in run.by_matcher.remove(name).into_iter().flatten() {
-                if let Some(evidence) = finding.evidence.as_ref().map(SurrogateText::with_surrogates_replaced).filter(|evidence| evidence.contains(&copied)) {
-                    finding.evidence = Some(evidence.replace(&copied, &repository).into());
-                }
+                paths.in_finding(&mut finding);
                 if self.scan.matchers.get(name).is_some_and(|matcher| matcher.partitionable()) { of_files.entry(finding.path.clone()).or_default().push(finding) } else { here.push(finding) }
             }
         }
@@ -165,7 +164,7 @@ impl BranchReading<'_, '_> {
         unread.extend(stalls.outside_the_matchers(&recorded, &run.order));
         let whole_read = unread.is_empty();
         let told_already = |why: &String| why.starts_with(GIT_SETTINGS) && checkout.tells_of(why);
-        let why = unread.into_iter().map(|why| why.replace(&copied, &repository)).filter(|why| !told_already(why));
+        let why = unread.into_iter().map(|why| paths.in_text(&why)).filter(|why| !told_already(why));
         self.unread.extend(why.map(|why| format!("{}: {why}", first_of(branches))));
         if run.out_of_time {
             self.scan.deadline.stop_if_passed();

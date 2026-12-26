@@ -3,11 +3,13 @@
 //! the operator.
 
 mod against_base;
+mod bare_repository;
 mod batches;
 mod branches;
 mod brought_together;
 mod commit_copy;
 mod copied_links;
+mod copied_paths;
 mod commit_payloads;
 mod committed_files;
 mod concurrent;
@@ -116,6 +118,9 @@ impl LocalScan<'_> {
         let mut evidence = examine(&target, self.matchers, &chosen);
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
+        }
+        if reading == Reading::StoredTree {
+            evidence = self.with_the_links_of_a_bare_repository(evidence, planned, display, &chosen);
         }
         let mut evidence = self.with_shared_places(evidence, &target, planned, display, &chosen);
         evidence.narrowed_to = planned.narrowed_to();
