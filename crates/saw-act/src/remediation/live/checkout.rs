@@ -14,11 +14,12 @@ use sha2::{Digest, Sha256};
 
 use super::clean::clean;
 use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
-use super::index_state::{index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
-use super::result::CheckoutResult;
+use super::index_state::{committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::result::{CheckoutResult, LiveResult};
 use super::scope::{digests, kept_within, skipped_within, unread};
 use super::behind_links::InfectedBehindLinks;
 use super::stored_content::StoredContent;
+use crate::remediation::committed_links::opened_in_the_last_commit;
 use crate::remediation::installed::{Report, remove_installed};
 use crate::remediation::kept_copies::copies_behind_a_link;
 use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
@@ -27,6 +28,7 @@ use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
 
 const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
+const LINKS_UNREAD: &str = "the links your last commit holds could not be followed";
 const HELD_BACK_FOR_A_CONFIRMED_HOOK: &str = "your uncommitted work and staged changes were left as they are, because a confirmed \
      git hook in this repository is still in place; remove it, then run `saw fix` again";
 
@@ -114,18 +116,24 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let copies_behind_a_link = copies_behind_a_link(repo);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
     let linked = LinkedFolders::in_checkout(checkout.git, repo, &every_first);
-    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
+    let opened_in_the_last_commit = opened_in_the_last_commit(checkout.git, repo);
+    let links_unread = if opened_in_the_last_commit.is_some() { "" } else { LINKS_UNREAD };
+    let no_longer_opened = opened_in_the_last_commit.unwrap_or_default().no_longer_opened(repo);
+    let every_name = linked.clone().and(&no_longer_opened);
+    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &every_name };
     let mut findings = confirmed_once(&reads, &linked, judge);
     let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
-    let infected_behind_links = InfectedBehindLinks::among(repo, &every_first, judge);
+    let infected_behind_links = InfectedBehindLinks::among(repo, &every_first, judge).and_committed(repo, &no_longer_opened, live.judge);
     let settings = (live.take_settings)(&every_first);
     let stored = StoredContent::new(checkout.git, repo, judge);
     let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
+    committed_payloads = once(committed_payloads.into_iter().chain(committed_payloads_among(&checkout, &stored, no_longer_opened.files())));
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
-        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked, confirmed_behind_links, ..CheckoutResult::default() };
+        let removed = LiveResult { left_behind: infected_behind_links.left(repo), ..LiveResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: links_unread.to_string(), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -246,7 +254,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         report,
         removed,
         kept,
-        failure,
+        failure: joined(&failure, links_unread),
         staged,
         cleared: gone.into_iter().chain(history_only).collect(),
         scan_error,
@@ -256,7 +264,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         copies_removed,
         copies_left,
         copies_behind_a_link,
-        linked,
+        linked: every_name,
         confirmed_behind_links,
         accepted_behind_links,
     }

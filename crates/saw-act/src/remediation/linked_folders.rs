@@ -99,6 +99,16 @@ impl LinkedFolders {
         self
     }
 
+    /// Keep the names that lead to no such file below a root now.
+    pub fn no_longer_opened(self, root: &Path) -> LinkedFolders {
+        self.only(|file, name| file_behind_links(root, name).as_ref() != Some(file))
+    }
+
+    /// Give each file with each name a link gives it.
+    pub fn each(&self) -> impl Iterator<Item = (&SurrogateText, &SurrogateText)> {
+        self.opened_as.iter().flat_map(|(file, names)| names.iter().map(move |name| (file, name)))
+    }
+
     /// Give every name a link gives a file.
     pub fn names(&self) -> BTreeSet<SurrogateText> {
         self.opened_as.values().flatten().cloned().collect()
@@ -132,6 +142,17 @@ impl LinkedFolders {
             }
         }
         placed
+    }
+}
+
+impl FromIterator<(SurrogateText, SurrogateText)> for LinkedFolders {
+    /// Collect files, each beside a name a link gives it.
+    fn from_iter<T: IntoIterator<Item = (SurrogateText, SurrogateText)>>(files: T) -> LinkedFolders {
+        let mut opened_as: BTreeMap<SurrogateText, BTreeSet<SurrogateText>> = BTreeMap::new();
+        for (file, name) in files {
+            opened_as.entry(file).or_default().insert(name);
+        }
+        LinkedFolders { opened_as }
     }
 }
 
@@ -177,17 +198,17 @@ fn at_file(finding: &Finding, file: &SurrogateText) -> Option<Finding> {
 }
 
 /// Give the paths stored under a mode that starts this way.
-fn stored_with<'e>(stored: &'e Entries, mode_start: &'static str) -> impl Iterator<Item = &'e SurrogateText> {
+pub(super) fn stored_with<'e>(stored: &'e Entries, mode_start: &'static str) -> impl Iterator<Item = &'e SurrogateText> {
     stored.iter().filter(move |(_, listed)| listed.iter().any(|(mode, _)| mode.starts_with(mode_start))).map(|(path, _)| path)
 }
 
 /// Split a stored path into its folder, empty at the root, and its name.
-fn folder_and_name(path: &SurrogateText) -> (SurrogateStr<'_>, SurrogateStr<'_>) {
+pub(super) fn folder_and_name(path: &SurrogateText) -> (SurrogateStr<'_>, SurrogateStr<'_>) {
     path.view().rsplit_once('/').unwrap_or(("".into(), path.view()))
 }
 
 /// Tell whether a tool opens a file of this name in the folder a link stands for.
-fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
+pub(super) fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
     folder_and_name(link).1.as_str().zip(name.as_str()).is_some_and(|(folder, name)| is_read_by_a_tool(folder, name))
 }
 

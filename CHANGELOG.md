@@ -50,6 +50,8 @@ reader, not the mechanism or the weakness it closed.
   `/home/you/project/tools/vscode`. It called `main` clean when you ran it from a branch without the link.
 - `saw fix` names the files that are still in your checkout when it runs without a terminal, and in `--json`. It repairs
   editor settings that `.vscode/settings.json` links to under another file name.
+- When you deleted or replaced a link such as `.vscode/tasks.json` and did not commit that, `saw fix` names the infected
+  file the link led to and says that your history still carries it. It called the checkout clean.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
