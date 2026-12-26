@@ -89,8 +89,10 @@ pub fn sandbox_variables(sandbox: &Isolated) -> Vec<(OsString, OsString)> {
 
 /// Run a program in a folder with exactly these variables, PATH as given, and wait for it.
 pub fn run_as_typed(program: &Path, args: &[&str], folder: &Path, variables: &[(OsString, OsString)]) -> Output {
-    let done = std::process::Command::new(program).args(args).current_dir(folder).env_clear().envs(variables.iter().cloned()).output().expect("the program started");
-    Output { code: done.status.code(), stdout: done.stdout, stderr: done.stderr }
+    let Some((_, path)) = variables.iter().rev().find(|(name, _)| name == "PATH") else { return run_in(program, args, folder, variables) };
+    let assignment = format!("PATH={}", path.to_str().expect("a PATH in UTF-8"));
+    let words: Vec<&str> = [assignment.as_str(), program.to_str().expect("a program path in UTF-8")].into_iter().chain(args.iter().copied()).collect();
+    run_in(Path::new("/usr/bin/env"), &words, folder, variables)
 }
 
 /// Run a program in a folder with these variables, PATH as saw hands it a program, and wait for it.

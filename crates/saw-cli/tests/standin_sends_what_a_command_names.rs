@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_asking_a_saw_program_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
+use support::{folder_in, linked_asking_a_saw_program_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
 
 /// Answers the questions the stand-in asks git about where a push or ls-remote goes the way git
 /// answers them outside a repository, and leaves them out of the record of git running.
@@ -24,6 +24,7 @@ const ASKED: &str = r#"{"reason":"the command makes git run files from this fold
 struct Terminal {
     sandbox: Isolated,
     dir: PathBuf,
+    programs: PathBuf,
     real_log: PathBuf,
     saw_log: PathBuf,
 }
@@ -31,18 +32,18 @@ struct Terminal {
 impl Terminal {
     fn new(sandbox: Isolated) -> Terminal {
         let dir = work_folder(&sandbox);
-        let (real_log, saw_log) = (dir.join("real.log"), dir.join("saw.log"));
-        script(&dir.join("real-program"), &format!("#!/bin/sh\n{ANSWERS_LOOKUPS}echo \"$@\" >> {real_log:?}\n"));
-        script(&dir.join("fake-saw"), &format!("#!/bin/sh\necho \"$@\" >> {saw_log:?}\nprintf '%s\\n' '{ASKED}'\nexit 2\n"));
-        Terminal { sandbox, dir, real_log, saw_log }
+        let (real_log, saw_log, programs) = (dir.join("real.log"), dir.join("saw.log"), folder_in(&sandbox, "programs"));
+        script(&programs.join("real-program"), &format!("#!/bin/sh\n{ANSWERS_LOOKUPS}echo \"$@\" >> {real_log:?}\n"));
+        script(&programs.join("fake-saw"), &format!("#!/bin/sh\necho \"$@\" >> {saw_log:?}\nprintf '%s\\n' '{ASKED}'\nexit 2\n"));
+        Terminal { sandbox, dir, programs, real_log, saw_log }
     }
 
     fn run(&self, args: &[&str], environment: &[(&str, &str)]) -> Output {
         let mut variables = sandbox_variables(&self.sandbox);
         variables.extend([
-            variable("SAW_REAL_GIT", self.dir.join("real-program")),
-            variable("SAW_BIN", self.dir.join("fake-saw")),
-            variable("PATH", &self.dir),
+            variable("SAW_REAL_GIT", self.programs.join("real-program")),
+            variable("SAW_BIN", self.programs.join("fake-saw")),
+            variable("PATH", &self.programs),
             variable("SAW_GOVERN_HOLDING", self.dir.join("holding")),
         ]);
         variables.extend(environment.iter().map(|(name, value)| variable(name, *value)));
@@ -205,7 +206,7 @@ fn a_check_that_needed_no_scan_is_said_to_be_checked() {
 fn a_replayed_command_is_written_by_saw_and_never_run_again_with_its_words_handed_back() {
     let terminal = Terminal::new(Isolated::new("standin-names-relayed").unwrap());
     let answer = r#"{"scan":{"results":[{"verdict":"clean"}],"any_error":false},"output":{"stdout":"listed\n","stderr":"Switched to a new branch try\n"}}"#;
-    script(&terminal.dir.join("fake-saw"), &format!("#!/bin/sh\necho \"$@\" >> {:?}\n[ \"$2\" = prepare ] && printf '%s\\n' '{answer}'\nexit 0\n", terminal.saw_log));
+    script(&terminal.programs.join("fake-saw"), &format!("#!/bin/sh\necho \"$@\" >> {:?}\n[ \"$2\" = prepare ] && printf '%s\\n' '{answer}'\nexit 0\n", terminal.saw_log));
     let out = terminal.run(&["checkout", "-b", "try"], &[]);
     assert_eq!(out.code, Some(0));
     let asked = took(&terminal.saw_log).unwrap_or_default();

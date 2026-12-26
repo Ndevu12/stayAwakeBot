@@ -14,7 +14,7 @@ use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 use serde_json::{json, Map, Value};
 use support::payload_repository::{repository, repository_named};
-use support::{Output, real_git, run_as_typed, sandbox_path, sandbox_variables, variable};
+use support::{Output, real_git, run_as_typed, run_in, sandbox_path, sandbox_variables, variable};
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
 
@@ -114,8 +114,9 @@ fn prepare_fetch_naming_there(name: &str, options: impl Fn(&Path) -> Vec<String>
     let there = project(&isolated);
     let markers = [plant(&isolated, &there, "ssh", "exit 1"), plant_git(&isolated, &there)];
     for repo in [&here, &there] {
-        let added = std::process::Command::new(real_git(&isolated)).arg("-C").arg(repo).args(["remote", "add", "origin", "ssh://127.0.0.1:1/nothing.git"]).status().unwrap();
-        assert!(added.success());
+        let repo_text = repo.display().to_string();
+        let added = run_in(&real_git(&isolated), &["-C", &repo_text, "remote", "add", "origin", "ssh://127.0.0.1:1/nothing.git"], isolated.root(), &sandbox_variables(&isolated));
+        assert!(added.success(), "{}", added.said());
     }
     let first = there.join("tools/bin").display().to_string();
     let (holding, here_text) = (isolated.root().join("holding").display().to_string(), here.display().to_string());
@@ -135,7 +136,8 @@ fn prepare_runs_no_program_from_the_folder_a_command_names_with_c() {
 
 #[test]
 fn prepare_runs_no_program_from_the_work_tree_of_a_line_it_cannot_read() {
-    let exec_path = String::from_utf8(std::process::Command::new("git").arg("--exec-path").output().unwrap().stdout).unwrap();
+    let probe = Isolated::new("exec-path-of-git").unwrap();
+    let exec_path = String::from_utf8(run_in(&real_git(&probe), &["--exec-path"], probe.root(), &sandbox_variables(&probe)).stdout).unwrap();
     let (ran, said) = prepare_fetch_naming_there("no-program-from-an-unread-line", |there| {
         let named = [format!("--git-dir={}", there.join(".git").display()), format!("--work-tree={}", there.display())];
         std::iter::once(format!("--exec-path={}", exec_path.trim())).chain(named).collect()

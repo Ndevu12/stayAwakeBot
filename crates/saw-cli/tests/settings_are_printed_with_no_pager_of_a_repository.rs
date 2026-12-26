@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
-use support::{linked_as, run_in, variable, Output};
+use support::{linked_as, run_as_typed, run_in, variable, Output};
 
 /// Commands that print settings, each with the settings that name a pager for it.
 const PRINTING: [(&str, &[&str]); 8] = [
@@ -44,7 +44,7 @@ impl Terminal {
         let mut variables = self.home.variables();
         variables.extend([variable("SAW_REAL_GIT", &self.home.git), variable("SAW_BIN", self.home.dir.join("fake-saw")), variable("SAW_GOVERN_SYSTEM", "1"), variable("TERM", "dumb")]);
         variables.extend(more.iter().map(|(name, value)| variable(name, *value)));
-        run_in(Path::new("/usr/bin/script"), &["-qec", &command, "/dev/null"], folder, &variables)
+        run_as_typed(Path::new("/usr/bin/script"), &["-qec", &command, "/dev/null"], folder, &variables)
     }
 
     /// Name the pager a repository chose in one of its settings.
@@ -86,7 +86,7 @@ fn a_pager_named_like_a_yes_or_no_beside_a_space_does_not_start() {
         terminal.home.real(&repo, &["config", "pager.config", value]);
         let git = format!("{} config --list", terminal.home.git.display());
         let variables = [terminal.home.variables(), vec![variable("PATH", &path), variable("TERM", "dumb")]].concat();
-        run_in(Path::new("/usr/bin/script"), &["-qec", &git, "/dev/null"], &repo, &variables);
+        run_as_typed(Path::new("/usr/bin/script"), &["-qec", &git, "/dev/null"], &repo, &variables);
         assert_eq!(terminal.home.ran(), "repository\n", "git alone does not start {value:?}");
         let done = terminal.shows(&repo, "config --list", &[("PATH", &path)]);
         assert_eq!(terminal.home.ran(), "", "{value:?}: {}", done.said());
