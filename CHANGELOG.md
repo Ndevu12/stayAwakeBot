@@ -26,6 +26,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw-mcp --version` names the release, as `saw --version` does.
 - An unchanged file whose name is not UTF-8 no longer counts as changed. When a branch saw had moved had to go back, such
   a file could stop it.
+- Under `saw govern`, a merge, rebase, cherry-pick, revert, stash or pull names the author and committer exported in
+  the environment, as git does. It named the one in git's settings, and stopped when none was set there.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make
