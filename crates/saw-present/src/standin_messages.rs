@@ -18,6 +18,11 @@ pub fn real_program_not_found(tool: &str) -> String {
     format!("saw: could not find the real {tool}")
 }
 
+/// Say a program ran the command by name again and no other program of that name is on PATH.
+pub fn came_back_and_no_other(tool: &str, program: &str) -> String {
+    format!("saw: could not find the real {tool}: {program} ran {tool} again, and no other {tool} is on PATH")
+}
+
 /// Say a program named on PATH was not found.
 pub fn program_not_found(name: &str) -> String {
     format!("saw: {name} not found")

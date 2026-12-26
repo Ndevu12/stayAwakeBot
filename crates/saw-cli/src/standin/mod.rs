@@ -25,7 +25,6 @@ use saw_git::command_typing::text_environment::environment_as_text;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_platform::env::environment_key;
 use saw_platform::programs::placed_copy::this_copy_is_turned_on;
-use saw_present::standin_messages::real_program_not_found;
 
 use saw::{InThisProcess, Saw};
 
@@ -56,7 +55,7 @@ pub fn run_with(saw: &dyn Saw) -> i32 {
         },
     };
     let Some(real) = found_programs::real_tool(&tool) else {
-        eprintln!("{}", real_program_not_found(&tool));
+        eprintln!("{}", found_programs::why_not_found(&tool));
         return 127;
     };
     if governing() || must_check {

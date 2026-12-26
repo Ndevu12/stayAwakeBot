@@ -4,7 +4,6 @@
 use std::env;
 use std::ffi::OsString;
 
-use saw_present::standin_messages::real_program_not_found;
 
 use super::{found_programs, governing, naming, running, TOOLS};
 
@@ -23,7 +22,7 @@ pub fn run(argv: &[OsString]) -> i32 {
     match found_programs::real_tool(&tool) {
         Some(real) => running::run_real_bytes(&real, &argv[1..]),
         None => {
-            eprintln!("{}", real_program_not_found(&tool));
+            eprintln!("{}", found_programs::why_not_found(&tool));
             127
         }
     }

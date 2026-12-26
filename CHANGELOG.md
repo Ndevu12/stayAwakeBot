@@ -36,6 +36,8 @@ reader, not the mechanism or the weakness it closed.
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
+- Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
+  program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
 
 ## [1.1.0] - 2026-12-26
 

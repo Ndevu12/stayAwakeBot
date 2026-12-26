@@ -58,6 +58,146 @@ fn each_wrapper_runs_once_and_then_the_real_git() {
     assert_eq!(runs(&sandbox), "one\n");
 }
 
+/// Give the lines a script starts with to count its runs, ending by itself after many.
+fn counted(sandbox: &Isolated, name: &str) -> String {
+    let log = sandbox.root().join("runs.log");
+    format!("#!/bin/sh\necho {name} >> {log:?}\n[ $(wc -l < {log:?}) -gt 200 ] && exit 99\n")
+}
+
+fn assert_reached_git(done: &Output) {
+    assert!(done.success() && done.stdout.ends_with(b"\n") && done.stdout.starts_with(b"git version"), "{}", done.said());
+}
+
+#[test]
+fn a_script_that_empties_its_environment_reaches_the_real_git() {
+    for run in ["exec env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"", "env -i HOME=\"$HOME\" PATH=\"$PATH\" git \"$@\"\nexit $?"] {
+        let sandbox = Isolated::new("standin-wrapper-emptied").unwrap();
+        let git = real_git(&sandbox);
+        let one = sandbox.folder("one").unwrap().join("git");
+        script(&one, &format!("{}{run}\n", counted(&sandbox, "one")));
+        for _ in 0..2 {
+            assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["--version"]));
+            assert_eq!(runs(&sandbox), "one\n".repeat(5), "{run}");
+        }
+    }
+}
+
+#[test]
+fn a_command_saw_reads_the_repository_for_ends_below_a_script_that_empties_its_environment() {
+    let sandbox = Isolated::new("standin-wrapper-emptied-reads").unwrap();
+    let git = real_git(&sandbox);
+    let one = sandbox.folder("one").unwrap().join("git");
+    script(&one, &format!("{}exec env -i HOME=\"$HOME\" GIT_CONFIG_NOSYSTEM=1 PATH=\"$PATH\" git \"$@\"\n", counted(&sandbox, "one")));
+    run_in(&git, &["init", "-q"], &work_folder(&sandbox), &sandbox_variables(&sandbox));
+    let done = checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["status", "--short"]);
+    assert!(done.success(), "{}", done.said());
+    assert!(runs(&sandbox).lines().count() < 100, "{}", runs(&sandbox));
+}
+
+#[test]
+fn uninstall_removes_what_was_kept_for_the_scripts() {
+    let sandbox = Isolated::new("standin-wrapper-kept").unwrap();
+    let (one, git) = (wrapper(&sandbox, "one", "git"), real_git(&sandbox));
+    assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["--version"]));
+    let home = sandbox_variables(&sandbox).into_iter().find(|(name, _)| name == "HOME").unwrap().1;
+    let kept = Path::new(&home).join(".local/state/saw/govern/handed-over");
+    assert_eq!(fs::read_dir(&kept).unwrap().count(), 1);
+    run_in(Path::new(STANDIN), &["uninstall"], &work_folder(&sandbox), &sandbox_variables(&sandbox));
+    assert!(!kept.exists());
+}
+
+#[test]
+fn a_link_in_place_of_the_folder_of_the_kept_files_leads_to_nothing_removed() {
+    let sandbox = Isolated::new("standin-wrapper-kept-link").unwrap();
+    let (one, git, theirs) = (wrapper(&sandbox, "one", "git"), real_git(&sandbox), sandbox.folder("theirs").unwrap());
+    let home = sandbox_variables(&sandbox).into_iter().find(|(name, _)| name == "HOME").unwrap().1;
+    let state = Path::new(&home).join(".local/state/saw/govern");
+    fs::create_dir_all(&state).unwrap();
+    std::os::unix::fs::symlink(&theirs, state.join("handed-over")).unwrap();
+    for name in ["letter.txt", "12-34"] {
+        fs::write(theirs.join(name), "the operator's").unwrap();
+    }
+    assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["--version"]));
+    run_in(Path::new(STANDIN), &["uninstall"], &work_folder(&sandbox), &sandbox_variables(&sandbox));
+    assert_eq!(fs::read_dir(&theirs).unwrap().count(), 2);
+}
+
+#[test]
+fn a_named_script_in_a_folder_with_a_colon_runs_once() {
+    let sandbox = Isolated::new("standin-wrapper-colon").unwrap();
+    let git = real_git(&sandbox);
+    let one = sandbox.folder("x:y").unwrap().join("git");
+    script(&one, &format!("{}git \"$@\"\n", counted(&sandbox, "one")));
+    assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[git.parent().unwrap()], &[variable("SAW_REAL_GIT", &one)], &["--version"]));
+    assert_eq!(runs(&sandbox), "one\n");
+}
+
+#[test]
+fn a_script_that_starts_gh_before_git_reaches_the_real_git() {
+    let sandbox = Isolated::new("standin-wrapper-gh-between").unwrap();
+    let git = real_git(&sandbox);
+    let (one, gh) = (sandbox.folder("one").unwrap().join("git"), sandbox.folder("tools").unwrap().join("gh"));
+    script(&one, &format!("{}gh git --version > /dev/null\ngit \"$@\"\n", counted(&sandbox, "one")));
+    std::os::unix::fs::symlink("/usr/bin/env", &gh).unwrap();
+    linked_as(&sandbox, "gh");
+    let named = [variable("SAW_REAL_GIT", &one), variable("SAW_REAL_GH", &gh)];
+    assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[git.parent().unwrap()], &named, &["--version"]));
+    let ran = runs(&sandbox).lines().count();
+    assert!((1..=10).contains(&ran), "{ran}");
+}
+
+#[test]
+fn a_script_runs_for_each_command_of_a_clean_shell_it_opened() {
+    let sandbox = Isolated::new("standin-wrapper-clean-shell").unwrap();
+    let git = real_git(&sandbox);
+    let (one, typed) = (sandbox.folder("one").unwrap().join("git"), sandbox.root().join("typed.log"));
+    let clean = "[ \"$1\" = clean ] && exec env -i HOME=\"$HOME\" PATH=\"$PATH\" sh -c 'git --version; git --version'\n";
+    script(&one, &format!("{}echo \"$1\" >> {typed:?}\n{clean}exec git \"$@\"\n", counted(&sandbox, "one")));
+    assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), git.parent().unwrap()], &[], &["clean"]));
+    assert_eq!(took(&typed).unwrap().lines().filter(|word| *word == "--version").count(), 2);
+}
+
+#[test]
+fn git_started_below_git_many_times_is_no_loop() {
+    let sandbox = Isolated::new("standin-git-below-git").unwrap();
+    let (standin, git, here) = (linked_as(&sandbox, "git"), real_git(&sandbox), work_folder(&sandbox));
+    let nest = sandbox.folder("nest").unwrap().join("nest");
+    script(&nest, &format!("#!/bin/sh\n[ \"$1\" -gt 0 ] && exec {standin:?} nest $(($1-1))\n{standin:?} --version\n"));
+    assert!(run_in(&git, &["config", "--global", "alias.nest", &format!("!{}", nest.display())], &here, &sandbox_variables(&sandbox)).success());
+    let as_typed = [variable("SAW_GOVERN_DECISION", "run-as-typed")];
+    assert_reached_git(&checked(&sandbox, &standin, &[git.parent().unwrap()], &as_typed, &["nest", "12"]));
+}
+
+/// Put the built program that runs git by name under git's name in a folder of its own.
+fn built_wrapper(sandbox: &Isolated) -> PathBuf {
+    let built = Path::new(STANDIN).with_file_name("examples").join("runs_git_by_name");
+    let copy = sandbox.folder("built").unwrap().join("git");
+    plant_program(&copy, fs::read(&built).unwrap_or_else(|_| panic!("{} is not built: `cargo test -p saw-cli` builds it", built.display())), 0o755).unwrap();
+    copy
+}
+
+#[test]
+fn a_built_program_named_git_that_runs_git_gives_way_to_the_real_git() {
+    let sandbox = Isolated::new("standin-wrapper-built").unwrap();
+    let (built, git) = (built_wrapper(&sandbox), real_git(&sandbox));
+    let one = wrapper(&sandbox, "one", "git");
+    for folders in [vec![&built, &git], vec![&one, &built, &git]] {
+        let folders: Vec<&Path> = folders.into_iter().map(|program| program.parent().unwrap()).collect();
+        assert_reached_git(&checked(&sandbox, &linked_as(&sandbox, "git"), &folders, &[], &["--version"]));
+        let ran = runs(&sandbox);
+        assert!(ran.contains("built") && ran.lines().count() <= 100, "{ran}");
+    }
+}
+
+#[test]
+fn a_program_that_came_back_is_named_when_there_is_no_other_git() {
+    let sandbox = Isolated::new("standin-wrapper-named").unwrap();
+    let built = built_wrapper(&sandbox);
+    let done = checked(&sandbox, &linked_as(&sandbox, "git"), &[built.parent().unwrap()], &[], &["--version"]);
+    let said = format!("saw: could not find the real git: {} ran git again, and no other git is on PATH", built.display());
+    assert!(!done.success() && done.said().contains(&said), "{}", done.said());
+}
+
 #[test]
 fn a_wrapper_with_no_git_behind_it_ends_with_the_reason() {
     let sandbox = Isolated::new("standin-wrapper-alone").unwrap();
