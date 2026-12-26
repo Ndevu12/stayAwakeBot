@@ -42,7 +42,7 @@ fn a_path_leads_where_it_leads_from_the_folder() {
             (PathBuf::from("e/../../../x"), "g", above.join("work/x"), above.join("work/x"), Way::Open),
             (PathBuf::from(".git/hooks/pre-push"), "i", folder.join(".git/hooks/pre-push"), folder.join(".git/hooks/pre-push"), Way::Open),
             (PathBuf::from("g"), "g", folder.join("g"), copy.join("g"), Way::Loops),
-            (PathBuf::from("none/../../shared"), "h", above.join("work/shared"), above.join("work/shared"), Way::Open),
+            (PathBuf::from("none/../../shared"), "h", above.join("work/shared"), above.join("work/shared"), Way::OnceAFolderIsThere),
             (PathBuf::from("text/../../shared"), "j", above.join("work/shared"), copy.join(".git/nowhere"), Way::Broken),
         ] {
             assert_eq!(leads(&target, from), (expected, on_disk, way), "{from} -> {} in {}", target.display(), given.display());
@@ -102,7 +102,7 @@ fn a_copy_of_a_bare_repository_is_followed_like_a_checkout_beside_it() {
         ("../vendor/lib/../../tools/x", checkout.join("tools/x"), copy.join("tools/x"), Way::Open),
         ("../own/x", checkout.join("own/x"), copy.join("own/x"), Way::Open),
         ("../../repo.git/hooks/x", bare.join("hooks/x"), bare.join("hooks/x"), Way::Open),
-        ("../none/../tools/x", checkout.join("tools/x"), copy.join("tools/x"), Way::Open),
+        ("../none/../tools/x", checkout.join("tools/x"), copy.join("tools/x"), Way::OnceAFolderIsThere),
     ] {
         put_link(Path::new(target), &copy.join("tools/link")).unwrap();
         let place = copy.join("tools/link");

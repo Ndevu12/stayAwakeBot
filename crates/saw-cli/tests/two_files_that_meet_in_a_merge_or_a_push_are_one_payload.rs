@@ -222,6 +222,17 @@ fn a_push_is_called_infected_for_a_task_that_joins_settings_the_remote_already_h
 }
 
 #[test]
+fn a_push_is_called_infected_for_the_folder_a_link_to_the_settings_goes_over() {
+    let project = Project::new("pairs-over-a-folder");
+    fs::create_dir_all(project.repo.join(".vscode")).unwrap();
+    std::os::unix::fs::symlink("../gone/../tools/settings.json", project.repo.join(SETTINGS)).unwrap();
+    let own = project.commit(&[("tools/settings.json", &allowing(2)), (TASKS, &hidden_task("make lint"))]);
+    assert_called_infected(&project.pushed(NO_COMMIT, false));
+    project.commit(&[("gone/a", "1\n")]);
+    assert_called_infected(&project.pushed(&own, true));
+}
+
+#[test]
 fn a_first_push_is_called_infected_for_one_file_cleaned_after_the_two_met() {
     let task = hidden_task("make lint");
     for (first, second) in [((SETTINGS, allowing(2)), (TASKS, task.clone())), ((TASKS, task.clone()), (SETTINGS, allowing(2)))] {

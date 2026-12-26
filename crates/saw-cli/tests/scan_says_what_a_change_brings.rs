@@ -275,6 +275,23 @@ fn a_link_is_in_the_base_until_the_change_edits_the_file_it_leads_to() {
 }
 
 #[test]
+fn what_links_over_a_missing_folder_open_is_brought_by_the_change_that_makes_the_folder() {
+    let sandbox = Isolated::new("base-missing-folder").unwrap();
+    let repo = repository(&sandbox);
+    std::os::unix::fs::symlink("gone/../lib/x.js", repo.join("linked.js")).unwrap();
+    std::os::unix::fs::symlink("gone/../lib", repo.join("folder")).unwrap();
+    commit(&sandbox, &repo, &[("lib/x.js", &loader_line()), ("vendor/keep", "1\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("vendor/other", "1\n")]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", true)]));
+    commit(&sandbox, &repo, &[("gone/a", "1\n")]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("lib/x.js", true), ("linked.js", false)]));
+    let bare = sandbox.root().join("bare.git");
+    git(&sandbox, &repo, &["clone", "-q", "--mirror", ".", bare.to_str().unwrap()]);
+    assert_eq!(compared(&sandbox, &bare, BASE).1, paths(&[("lib/x.js", true), ("linked.js", false)]));
+}
+
+#[test]
 fn a_package_left_out_of_a_lockfile_by_the_change_is_brought_by_it() {
     let sandbox = Isolated::new("base-ghost").unwrap();
     let repo = repository(&sandbox);

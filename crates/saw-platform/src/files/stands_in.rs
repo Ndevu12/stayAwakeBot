@@ -59,6 +59,8 @@ impl FromIterator<PathBuf> for Tracked {
 pub enum Way {
     /// It can, up to the last part.
     Open,
+    /// It can once a folder on the way is there.
+    OnceAFolderIsThere,
     /// It goes up from something that is there and is no folder.
     Broken,
     /// Its links lead back to themselves.
@@ -138,7 +140,7 @@ impl StandsIn {
     pub fn on_disk(&self, path: &Path) -> PathBuf {
         match self.followed(path) {
             (_, Way::Broken) => self.copy.join(NOWHERE),
-            (leads_to, Way::Open | Way::Loops) => self.read_at(&leads_to),
+            (leads_to, Way::Open | Way::OnceAFolderIsThere | Way::Loops) => self.read_at(&leads_to),
         }
     }
 
@@ -153,6 +155,8 @@ impl StandsIn {
                 let above = self.read_at(&at);
                 if is_there(&above) && !above.is_dir() {
                     way = Way::Broken;
+                } else if way == Way::Open && !is_there(&above) && !self.leads_to_a_submodule(&at) {
+                    way = Way::OnceAFolderIsThere;
                 }
                 at.pop();
                 continue;
@@ -181,6 +185,11 @@ impl StandsIn {
     fn in_the_git_folder(&self, path: &Path) -> Option<PathBuf> {
         let inside = path.strip_prefix(self.folder.join(GIT_FOLDER)).ok()?;
         self.git_folder.as_ref().map(|git_folder| git_folder.components().chain(inside.components()).collect())
+    }
+
+    /// Tell whether a checkout has a folder at a path for a submodule there or below it.
+    fn leads_to_a_submodule(&self, path: &Path) -> bool {
+        path.strip_prefix(&self.folder).is_ok_and(|inside| self.submodules.iter().any(|submodule| submodule.starts_with(inside)))
     }
 
     /// Name a path in the copy as in the folder.

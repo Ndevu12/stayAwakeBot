@@ -52,6 +52,6 @@ impl LedLinks {
 
 /// Give the place in the copy a link leads to in a checkout, None when it leads elsewhere or to nothing.
 fn place_in_the_copy(checkout: &StandsIn, link: &Path) -> Option<PathBuf> {
-    let leads_to = Some(checkout.on_disk(link)).filter(|_| checkout.followed(link).1 == Way::Open)?;
+    let leads_to = Some(checkout.on_disk(link)).filter(|_| matches!(checkout.followed(link).1, Way::Open | Way::OnceAFolderIsThere))?;
     (leads_to.starts_with(checkout.copy()) && leads_to.symlink_metadata().is_ok()).then_some(leads_to)
 }

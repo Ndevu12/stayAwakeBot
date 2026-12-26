@@ -180,7 +180,7 @@ fn each_commit_names_the_files_its_links_give_anew() {
         ("links alone", ""),
         ("the file they lead to", "links/middle links/one links/out links/two"),
         ("another file", ""),
-        ("a folder led into and out of", ""),
+        ("a folder led into and out of", "links/out"),
         ("a file a tool reads", "app/.tool/tasks"),
         ("a link on the way", "links/middle"),
         ("the file again", "links/one links/out links/two"),

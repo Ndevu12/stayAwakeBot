@@ -13,7 +13,7 @@ use saw_git::repository_queries::{RepositoryQueries, git_folder_found};
 use saw_git::working_tree::checkouts::tracked_files;
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{StandsIn, path_of_text, path_text, same_place, walk_by_path};
+use saw_platform::files::{StandsIn, Way, path_of_text, path_text, same_place, walk_by_path, with_every_folder_there};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -34,12 +34,26 @@ pub(super) enum Held {
 
 impl Held {
     /// Read what a place holds, None for a folder or a place that cannot be read.
-    pub(super) fn at(place: &Path) -> Option<Held> {
+    fn at(place: &Path) -> Option<Held> {
         let kind = fs::symlink_metadata(place).ok()?.file_type();
         if kind.is_symlink() {
-            return fs::read_link(place).ok().map(|target| Held::Link(path_text(&target), file_led_to(place)));
+            return fs::read_link(place).ok().map(|target| Held::Link(path_text(&target), file_led_to(&with_every_folder_there(place))));
         }
         if kind.is_file() { fs::read(place).ok().map(Held::File) } else { None }
+    }
+}
+
+/// What a name holds, and whether it opens with only the folders that are there.
+pub(super) struct HeldNow {
+    pub(super) held: Held,
+    pub(super) opens: bool,
+}
+
+impl HeldNow {
+    /// Read what a place holds with every folder on its way there, None for a folder or a place that cannot be read.
+    pub(super) fn at(place: &Path) -> Option<HeldNow> {
+        let in_its_folder = with_every_folder_there(place.parent()?).join(place.file_name()?);
+        Some(HeldNow { held: Held::at(&in_its_folder)?, opens: place.metadata().is_ok() })
     }
 }
 
@@ -183,14 +197,18 @@ impl<'a> CommitCopy<'a> {
     }
 
     /// Read what the commit has under a name, a link with the file it leads to in a checkout. None for nothing or what cannot be read.
-    pub(super) fn holds(&self, name: &SurrogateText) -> Option<Held> {
+    pub(super) fn holds(&self, name: &SurrogateText) -> Option<HeldNow> {
         let Some(apart) = self.held_apart.iter().find(|file| file.path == *name) else {
             let place = self.folder.join(path_of_text(name)?);
-            let held = Held::at(&place)?;
-            return Some(if let Held::Link(target, _) = held { Held::Link(target, file_led_to(&self.stands_in.on_disk(&place))) } else { held });
+            let opens = self.stands_in.followed(&place).1 != Way::OnceAFolderIsThere;
+            let held = match Held::at(&place)? {
+                Held::Link(target, _) => Held::Link(target, file_led_to(&self.stands_in.on_disk(&place))),
+                file => file,
+            };
+            return Some(HeldNow { held, opens });
         };
         let bytes = GitRepo::new(&self.repo, self.git, None).read_blobs(std::slice::from_ref(&apart.object), u64::MAX, u64::MAX).remove(&apart.object)?;
-        Some(if apart.mode.starts_with("100") { Held::File(bytes) } else { Held::Link(decoded(&bytes), None) })
+        Some(HeldNow { held: if apart.mode.starts_with("100") { Held::File(bytes) } else { Held::Link(decoded(&bytes), None) }, opens: true })
     }
 }
 
