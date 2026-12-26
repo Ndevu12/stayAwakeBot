@@ -15,19 +15,20 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
 use super::checkout_files::{LINK, made_as_a_link, place_in, stored_files, stored_name};
-use super::fix_folders::FixFolders;
+use super::fix_folders::{FixFolder, FixFolders};
 use crate::remediation::changes::ROLLBACK_DIR;
 
 /// List the index entries that turn what a commit stores into what the folders hold. None when a file could not be read or stored.
 pub(super) fn changed_entries(git: &Git, repo: &Path, folders: &FixFolders, stored: &Entries) -> Option<Vec<Vec<u8>>> {
     let mut changed = Vec::new();
     for (path, mode, object) in stored_files(stored) {
-        let at = place_in(&folders.holding(path).dir, path)?;
+        let folder = folders.holding(path);
+        let at = place_in(&folder.dir, path)?;
         if fs::symlink_metadata(&at).is_err() {
             changed.push(index_entry("0", &"0".repeat(object.len()), path)?);
             continue;
         }
-        let held = Held::read(&at)?;
+        let held = Held::read(folder, &at)?;
         let now = held.mode_in_place_of(mode);
         if now != mode || !names_blob(object, &held.bytes) {
             changed.push(index_entry(now, &store_blob(git, repo, held.bytes)?, path)?);
@@ -35,12 +36,12 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folders: &FixFolders, stor
     }
     let key = path_key(git, repo);
     let known: BTreeSet<SurrogateText> = stored.keys().map(&key).collect();
-    for folder in folders.all().map(|folder| folder.dir.as_path()) {
+    for folder in folders.all() {
         let mut present = Vec::new();
-        names_below(folder, folder, &mut present);
-        let new: Vec<&SurrogateText> = present.iter().filter(|path| !known.contains(&key(path)) && !spells_a_stored_name(folder, path, &present, stored)).collect();
+        names_below(&folder.dir, &folder.dir, &mut present);
+        let new: Vec<&SurrogateText> = present.iter().filter(|path| !known.contains(&key(path)) && !spells_a_stored_name(&folder.dir, path, &present, stored)).collect();
         for path in new {
-            let held = Held::read(&place_in(folder, path)?)?;
+            let held = Held::read(folder, &place_in(&folder.dir, path)?)?;
             let object = store_blob(git, repo, held.bytes)?;
             changed.push(index_entry(held.mode, &object, path)?);
         }
@@ -52,7 +53,8 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folders: &FixFolders, stor
 pub(super) fn files_held_apart(git: &Git, repo: &Path, folders: &FixFolders, stored: &Entries) -> Vec<HeldApart> {
     let apart: BTreeSet<&SurrogateText> = folders.held_apart().collect();
     let now = |path: &SurrogateText, mode: &str, object: &str| {
-        let held = Held::read(&place_in(&folders.holding(path).dir, path)?)?;
+        let folder = folders.holding(path);
+        let held = Held::read(folder, &place_in(&folder.dir, path)?)?;
         let object = if names_blob(object, &held.bytes) { object.to_string() } else { store_blob(git, repo, held.bytes.clone())? };
         Some((held.mode_in_place_of(mode).to_string(), object))
     };
@@ -75,8 +77,8 @@ fn spells_a_stored_name(folder: &Path, path: &SurrogateText, present: &[Surrogat
 }
 
 /// Store a file and give the index entry that sets it, None for one equal to what is stored or that could not be stored.
-pub(super) fn entry_of(git: &Git, repo: &Path, at: &Path, path: &SurrogateText, stored: Option<&(String, String)>) -> Option<Vec<u8>> {
-    let held = Held::read(at)?;
+pub(super) fn entry_of(git: &Git, repo: &Path, folder: &FixFolder, at: &Path, path: &SurrogateText, stored: Option<&(String, String)>) -> Option<Vec<u8>> {
+    let held = Held::read(folder, at)?;
     let mode = stored.map_or("100644", |(mode, _)| held.mode_in_place_of(mode));
     let object = store_blob(git, repo, held.bytes)?;
     (stored != Some(&(mode.to_string(), object.clone()))).then(|| index_entry(mode, &object, path))?
@@ -96,10 +98,11 @@ struct Held {
 }
 
 impl Held {
-    fn read(at: &Path) -> Option<Held> {
+    /// Read what a place in a folder holds, a link with the target git stores for it.
+    fn read(folder: &FixFolder, at: &Path) -> Option<Held> {
         let meta = fs::symlink_metadata(at).ok()?;
         if meta.file_type().is_symlink() {
-            return Some(Held { mode: LINK, bytes: encoded(&os_text(fs::read_link(at).ok()?.as_os_str()))? });
+            return Some(Held { mode: LINK, bytes: encoded(&os_text(folder.stored_target(at, fs::read_link(at).ok()?).as_os_str()))? });
         }
         Some(Held { mode: if executable(&meta) { "100755" } else { "100644" }, bytes: fs::read(at).ok()? })
     }

@@ -8,9 +8,10 @@ use std::sync::Arc;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
-use saw_git::working_tree::listed_entries::{Entries, index_entries, tree_entries};
+use saw_git::working_tree::checkouts::tracked_files;
+use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{StandsIn, Tracked, path_of_text, path_text, walk_by_path};
+use saw_platform::files::{StandsIn, path_of_text, path_text, walk_by_path};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -195,11 +196,6 @@ fn stored_in(git: &Git, repo: &Path, commit: &str) -> Option<Stored> {
     let submodules = files.iter().filter(|(_, listed)| !is_a_file(listed)).filter_map(|(name, _)| path_of_text(name)).collect();
     files.retain(|_, listed| is_a_file(listed));
     Some(Stored { files, submodules })
-}
-
-/// List the files and links a repository's checkout tracks, None when git failed.
-fn tracked_files(git: &Git, repo: &Path) -> Option<Tracked> {
-    Some(index_entries(git, repo)?.iter().filter(|(_, listed)| is_a_file(listed)).filter_map(|(name, _)| path_of_text(name)).collect())
 }
 
 /// Tell whether git stores content of a file or link for a name, and no submodule.
