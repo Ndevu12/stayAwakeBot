@@ -27,7 +27,7 @@ pub fn replay_gh(git: &Git, holding: &Holding, args: &[String]) -> Replayed {
 /// Run the real gh, found on the operator's PATH, in a working tree.
 fn run_gh(git: &Git, work: &Path, args: &[String]) -> Ending {
     let said = |text: &str| Ending { output: (String::new(), text.to_string()), ..Ending::default() };
-    let Some(program) = real_program("gh", &git.inherited) else { return said(GH_NOT_FOUND) };
+    let Some(program) = real_program("gh", &saw_platform::own_search_path::with_program_path(&git.inherited, &[])) else { return said(GH_NOT_FOUND) };
     let mut environment = unchecked(&git.inherited);
     if let Some(scripts) = handing_over_from_saw(&program, &environment) {
         environment.insert(HANDED_OVER_TO.into(), scripts);

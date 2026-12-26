@@ -7,6 +7,7 @@ use std::io;
 use saw_model::release::RELEASE;
 use saw_platform::env::Environment;
 use saw_platform::os_text::os_text;
+use saw_platform::own_search_path::LeftOut;
 use saw_platform::programs::ExitCode;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
@@ -69,6 +70,15 @@ fn read_line(words: &[OsString]) -> Option<Parsed> {
             say_refused(&refused);
             None
         }
+    }
+}
+
+/// Say which PATH entries name no absolute folder, once saw has taken them out of every program
+/// it starts.
+pub fn say_path_left_out(left_out: &LeftOut) {
+    if !left_out.not_absolute.is_empty() {
+        let shown: Vec<String> = left_out.not_absolute.iter().map(|entry| format!("'{entry}'")).collect();
+        eprintln!("saw: PATH names the folder saw runs in ({}). saw removed it for every program it starts. Use absolute folders in PATH.", shown.join(", "));
     }
 }
 
