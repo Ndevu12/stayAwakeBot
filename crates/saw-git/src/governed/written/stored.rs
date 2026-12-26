@@ -9,7 +9,7 @@ use crate::history::GitRepo;
 use crate::history::objects::read_blobs as read_in_batches;
 use crate::{Git, Request};
 
-const FILE_AND_LINK_MODES: [&str; 3] = ["100644", "100755", "120000"];
+pub const FILE_AND_LINK_MODES: [&str; 3] = ["100644", "100755", "120000"];
 const BLOBS_PER_READ: usize = 256;
 const LARGEST_BATCHED_BLOB: u64 = 16 << 20;
 const MOST_BYTES_PER_READ: u64 = 128 << 20;

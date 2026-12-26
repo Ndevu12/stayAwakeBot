@@ -60,7 +60,8 @@ nothing is found in it, and so is an update that changes a file a hook manager r
 a husky, lefthook or pre-commit hook, a file any of those names, a package.json script or Makefile a
 hook runs and the files that script names, or a file your configuration has git run or include. So is
 an update that changes your own git settings file, when that file lies in the folder or your
-`.gitconfig` is a link to it. What those files go on to load or run is checked by the scan like the
+`.gitconfig` is a link to it. The same holds when your hooks folder, a hook or your settings file is
+reached through a link that the update changes. What those files go on to load or run is checked by the scan like the
 rest of the update.
 
 When the verdict is suspicious or infected, the update is held and your open folder stays as it

@@ -21,6 +21,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw govern` holds an update that changes your own git settings file, when that file lies in the folder or your
   `.gitconfig` is a link to it. It names the file, and you let the update in once you have checked it.
+- `saw govern` holds an update that brings a hook into your folder through a link: a linked hooks folder that the
+  update points elsewhere or replaces, and a hook that is itself a link to a file the update changes.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its

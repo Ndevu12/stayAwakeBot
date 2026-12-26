@@ -6,7 +6,7 @@ use std::path::Path;
 
 use saw_git::governed::Replayed;
 use saw_git::governed::judged::{Content, GITLINK, folder_holds, judged_whole, moved_to};
-use saw_git::governed::runs_from_the_folder::{own_settings_files, run_on_arrival};
+use saw_git::governed::runs_from_the_folder::{Landing, own_settings_files, run_on_arrival};
 use saw_git::governed::written::{bytes_as_written, copy_out_as_written, hex_sha256};
 use saw_model::documents::govern::{Decision, GovernField};
 use saw_model::documents::scan::Verdict;
@@ -118,8 +118,9 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
     let changed: Vec<String> = written_files.iter().map(|(rel, _, _)| String::from_utf8_lossy(rel).into_owned()).collect();
     let before = |rel: &str| saw_git::attributes::regular_file(&top.join(rel), MOST_READ_BEFORE);
     let after = |rel: &str| as_written.get(rel.as_bytes()).cloned();
-    let runs = run_on_arrival(checking.git, writer, &changed, &before, &after);
-    let settings = own_settings_files(checking.git, writer, &holding.work, &result.files)
+    let landing = Landing::of(checking.git, writer, &holding.work, &result.files);
+    let runs = landing.as_ref().and_then(|landing| run_on_arrival(checking.git, writer, landing, &changed, &before, &after));
+    let settings = landing.as_ref().and_then(|landing| own_settings_files(checking.git, writer, landing))
         .map(|settings| settings.into_iter().filter(|rel| runs.as_ref().is_none_or(|runs| !runs.contains(rel))).collect::<Vec<_>>());
     let runs_something = scanned_clean && runs.as_ref().is_none_or(|runs| !runs.is_empty());
     let changes_settings = scanned_clean && settings.as_ref().is_none_or(|settings| !settings.is_empty());

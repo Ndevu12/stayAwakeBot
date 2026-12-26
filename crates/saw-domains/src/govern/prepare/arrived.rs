@@ -6,7 +6,7 @@ use std::path::Path;
 
 use saw_git::governed::{FileChange, Replayed};
 use saw_git::governed::in_progress::{Arrived, UNCARRIED};
-use saw_git::governed::runs_from_the_folder::{hook_files, own_settings_files, top_of};
+use saw_git::governed::runs_from_the_folder::{Landing, hook_files, own_settings_files, top_of};
 use saw_git::governed::written::{BlobCopies, changes_between, copy_out_as_written};
 use saw_model::documents::govern::{Decision, GovernField, LeaveUnchangedDecision};
 
@@ -53,9 +53,9 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
         arrived.stopped = None;
         return checked_and_left_out(checking, &arrived, fields, code, &verdict, &findings, &already_there, scanned_clean);
     }
-    let paths: Vec<String> = arrived.paths.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
-    let hooks = hook_files(checking.git, Path::new(repo), &paths);
-    let settings = changes_brought(checking, &arrived).and_then(|changes| own_settings_files(checking.git, Path::new(repo), &arrived.root, &changes));
+    let brought = changes_brought(checking, &arrived).and_then(|changes| Landing::of(checking.git, Path::new(repo), &arrived.root, &changes));
+    let hooks = brought.as_ref().and_then(|brought| hook_files(checking.git, Path::new(repo), brought));
+    let settings = brought.as_ref().and_then(|brought| own_settings_files(checking.git, Path::new(repo), brought));
     let changes_hooks = scanned_clean && hooks.as_ref().is_none_or(|hooks| !hooks.is_empty());
     let changes_settings = scanned_clean && settings.as_ref().is_none_or(|settings| !settings.is_empty());
     let asks = changes_hooks || changes_settings;
@@ -107,8 +107,9 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
 /// List what the update changes in the folder, each file in a conflict too. None when git could not.
 fn changes_brought(checking: &Checking<'_>, arrived: &Arrived) -> Option<Vec<FileChange>> {
     let mut changes = changes_between(checking.git, &arrived.root, &arrived.base, arrived.files_at())?;
+    changes.retain(|change| !change.mode.is_empty() || !arrived.paths.contains(&change.path));
     let listed: BTreeSet<Vec<u8>> = changes.iter().map(|change| change.path.clone()).collect();
-    changes.extend(arrived.paths.iter().filter(|path| !listed.contains(*path)).map(|path| FileChange { path: path.clone(), ..FileChange::default() }));
+    changes.extend(arrived.paths.iter().filter(|path| !listed.contains(*path)).map(|path| FileChange { path: path.clone(), mode: "100644".into(), blob: String::new() }));
     Some(changes)
 }
 

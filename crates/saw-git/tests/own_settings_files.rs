@@ -1,86 +1,17 @@
 //! Tests for picking the changes of an update that git reads the operator's own settings through.
 
+#[path = "support/landing_folder.rs"]
+mod landing_folder;
 mod support;
 
-use std::ffi::OsString;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use landing_folder::Folder;
 use saw_git::governed::FileChange;
-use saw_git::governed::runs_from_the_folder::{own_settings_files, top_of};
-use saw_git::governed::written::changes_between;
-use saw_git::{Folders, Git};
-use saw_platform::sandbox::Isolated;
+use saw_git::governed::runs_from_the_folder::own_settings_files;
 
-struct Folder {
-    git: Git,
-    repo: PathBuf,
-    isolated: Isolated,
-}
-
-impl Folder {
-    fn new(name: &str) -> Folder {
-        let isolated = Isolated::new(&format!("own-settings-{name}")).unwrap();
-        let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let mut git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
-        for name in ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"] {
-            git.inherited.remove(&OsString::from(name));
-        }
-        git.inherited.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
-        let made = isolated.folder("repo").unwrap();
-        support::fixture_git(&git.inherited, &made, &["init", "-q", "-b", "main"], &[]);
-        let repo = top_of(&git, &made).unwrap();
-        Folder { git, repo, isolated }
-    }
-
-    fn with(mut self, name: &str, value: &Path) -> Folder {
-        self.git.inherited.insert(name.into(), value.as_os_str().to_os_string());
-        self
-    }
-
-    /// Make a folder that lies beside the repository.
-    fn beside(&self, name: &str) -> PathBuf {
-        self.isolated.folder(name).unwrap()
-    }
-
-    fn write(&self, at: &Path, text: &str) {
-        fs::create_dir_all(at.parent().unwrap()).unwrap();
-        fs::write(at, text).unwrap();
-    }
-
-    fn commit(&self, files: &[(&str, &str)]) {
-        for (name, text) in files {
-            match text.strip_prefix("-> ") {
-                Some(target) => self.link(&self.repo.join(name), target),
-                None => self.write(&self.repo.join(name), text),
-            }
-        }
-        support::fixture_git(&self.git.inherited, &self.repo, &["add", "-A"], &[]);
-        support::fixture_git(&self.git.inherited, &self.repo, &["commit", "-q", "--allow-empty", "-m", "files"], &[]);
-    }
-
-    #[cfg(unix)]
-    fn link(&self, at: &Path, target: &str) {
-        fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(target, at).unwrap();
-    }
-
-    #[cfg(not(unix))]
-    fn link(&self, _: &Path, _: &str) {
-        unreachable!("links are tested on Unix");
-    }
-
-    /// Pick from an update that leaves only these files, and keep the folder unchanged.
-    fn picked(&self, files: &[(&str, &str)]) -> Vec<String> {
-        let run = |args: &[&str]| support::fixture_git(&self.git.inherited, &self.repo, args, &[]).trim().to_string();
-        let before = run(&["rev-parse", "HEAD"]);
-        run(&["rm", "-r", "-q", "-f", "--ignore-unmatch", "."]);
-        self.commit(files);
-        let after = run(&["rev-parse", "HEAD"]);
-        run(&["reset", "-q", "--hard", &before]);
-        let changes = changes_between(&self.git, &self.repo, &before, &after).unwrap();
-        own_settings_files(&self.git, &self.repo, &self.repo, &changes).unwrap()
-    }
+fn picked(folder: &Folder, files: &[(&str, &str)]) -> Vec<String> {
+    own_settings_files(&folder.git, &folder.repo, &folder.landing_of(files)).unwrap()
 }
 
 /// An update that writes each of these files anew.
@@ -94,7 +25,7 @@ fn picked_with(name: &str, value: &str) -> Vec<String> {
     let folder = Folder::new("place");
     let value = value.strip_prefix("REPO").map_or_else(|| PathBuf::from(value), |rest| folder.repo.join(rest.trim_start_matches('/')));
     let folder = folder.with(name, &value);
-    own_settings_files(&folder.git, &folder.repo, &folder.repo, &written(&CHANGED)).unwrap()
+    own_settings_files(&folder.git, &folder.repo, &folder.landing(&written(&CHANGED))).unwrap()
 }
 
 #[test]
@@ -110,7 +41,7 @@ fn a_home_folder_elsewhere_has_no_settings_file_in_the_repository() {
     let folder = Folder::new("elsewhere");
     let home = folder.beside("own-home");
     let folder = folder.with("HOME", &home);
-    assert!(own_settings_files(&folder.git, &folder.repo, &folder.repo, &written(&CHANGED)).unwrap().is_empty());
+    assert!(own_settings_files(&folder.git, &folder.repo, &folder.landing(&written(&CHANGED))).unwrap().is_empty());
 }
 
 #[test]
@@ -125,8 +56,8 @@ fn a_settings_file_an_update_removes_counts() {
     let repo = folder.repo.clone();
     let folder = folder.with("HOME", &repo);
     folder.commit(&[(".gitconfig", "[a]\n\tb = 1\n"), ("a.txt", "one\n")]);
-    assert_eq!(folder.picked(&[("a.txt", "one\n")]), [".gitconfig"]);
-    assert!(folder.picked(&[(".gitconfig", "[a]\n\tb = 1\n"), ("a.txt", "two\n")]).is_empty());
+    assert_eq!(picked(&folder, &[("a.txt", "one\n")]), [".gitconfig"]);
+    assert!(picked(&folder, &[(".gitconfig", "[a]\n\tb = 1\n"), ("a.txt", "two\n")]).is_empty());
 }
 
 #[test]
@@ -135,7 +66,7 @@ fn a_plain_file_at_the_name_of_a_settings_folder_holds_no_settings() {
     let repo = folder.repo.clone();
     let folder = folder.with("HOME", &repo);
     folder.commit(&[(".config", "one\n")]);
-    assert!(folder.picked(&[(".config", "two\n")]).is_empty());
+    assert!(picked(&folder, &[(".config", "two\n")]).is_empty());
 }
 
 #[test]
@@ -145,7 +76,30 @@ fn a_file_your_settings_include_counts_also_with_a_space_in_its_place() {
     let folder = folder.with("HOME", &home);
     folder.write(&home.join(".gitconfig"), &format!("[include]\n\tpath = \"{}\"\n", folder.repo.join("my settings/git").display().to_string().replace('\\', "/")));
     folder.commit(&[("a.txt", "one\n")]);
-    assert_eq!(folder.picked(&[("a.txt", "one\n"), ("my settings/git", "[a]\n\tb = 1\n")]), ["my settings/git"]);
+    assert_eq!(picked(&folder, &[("a.txt", "one\n"), ("my settings/git", "[a]\n\tb = 1\n")]), ["my settings/git"]);
+}
+
+#[test]
+fn a_file_included_by_one_that_does_not_apply_yet_counts() {
+    let folder = Folder::new("nested");
+    let home = folder.beside("own-home");
+    let folder = folder.with("HOME", &home);
+    let in_repo = folder.repo.join("team/git").display().to_string().replace('\\', "/");
+    folder.write(&home.join(".gitconfig"), "[includeIf \"onbranch:team\"]\n\tpath = work.inc\n");
+    folder.write(&home.join("work.inc"), &format!("[include]\n\tpath = \"{in_repo}\"\n"));
+    folder.commit(&[("a.txt", "one\n"), ("team/git", "# 1\n")]);
+    assert_eq!(picked(&folder, &[("a.txt", "two\n"), ("team/git", "# 2\n")]), ["team/git"]);
+}
+
+#[test]
+fn a_file_that_takes_the_place_of_a_settings_folder_counts() {
+    let folder = Folder::new("folder-to-file");
+    let repo = folder.repo.clone();
+    let folder = folder.with("HOME", &repo);
+    folder.commit(&[(".gitignore", "/.config\n")]);
+    let landing = folder.landing_of(&[(".gitignore", "\n"), (".config", "one\n")]);
+    folder.write(&repo.join(".config/git/config"), "# 1\n");
+    assert_eq!(own_settings_files(&folder.git, &folder.repo, &landing).unwrap(), [".config"]);
 }
 
 #[cfg(unix)]
@@ -159,8 +113,8 @@ mod through_links {
         folder.link(&home.join(".gitconfig"), &folder.repo.join("dotfiles/gitconfig").display().to_string());
         let folder = folder.with("HOME", &home);
         folder.commit(&[("dotfiles/gitconfig", "-> ../notes/one"), ("notes/one", "# 1\n"), ("notes/two", "# 2\n")]);
-        assert_eq!(folder.picked(&[("dotfiles/gitconfig", "-> ../notes/one"), ("notes/one", "# 3\n"), ("notes/two", "# 4\n")]), ["notes/one"]);
-        assert_eq!(folder.picked(&[("dotfiles/gitconfig", "-> ../notes/two"), ("notes/one", "# 1\n"), ("notes/two", "# 4\n")]), ["dotfiles/gitconfig", "notes/two"]);
+        assert_eq!(picked(&folder, &[("dotfiles/gitconfig", "-> ../notes/one"), ("notes/one", "# 3\n"), ("notes/two", "# 4\n")]), ["notes/one"]);
+        assert_eq!(picked(&folder, &[("dotfiles/gitconfig", "-> ../notes/two"), ("notes/one", "# 1\n"), ("notes/two", "# 4\n")]), ["dotfiles/gitconfig", "notes/two"]);
     }
 
     #[test]
@@ -169,8 +123,8 @@ mod through_links {
         let repo = folder.repo.clone();
         let folder = folder.with("HOME", &repo);
         folder.commit(&[(".config", "-> dot"), ("dot/git/config", "# 1\n")]);
-        assert_eq!(folder.picked(&[(".config/git/config", "# 2\n"), ("dot/git/config", "# 1\n")]), [".config", ".config/git/config"]);
-        assert_eq!(folder.picked(&[(".config", "-> other"), ("dot/git/config", "# 1\n"), ("other/git/config", "# 2\n")]), [".config", "other/git/config"]);
+        assert_eq!(picked(&folder, &[(".config/git/config", "# 2\n"), ("dot/git/config", "# 1\n")]), [".config", ".config/git/config"]);
+        assert_eq!(picked(&folder, &[(".config", "-> other"), ("dot/git/config", "# 1\n"), ("other/git/config", "# 2\n")]), [".config", "other/git/config"]);
     }
 
     #[test]
@@ -179,6 +133,6 @@ mod through_links {
         let repo = folder.repo.clone();
         let folder = folder.with("HOME", &repo);
         folder.commit(&[("a.txt", "one\n")]);
-        assert_eq!(folder.picked(&[(".config", "-> dot"), ("a.txt", "one\n"), ("dot/git/config", "# 1\n")]), [".config", "dot/git/config"]);
+        assert_eq!(picked(&folder, &[(".config", "-> dot"), ("a.txt", "one\n"), ("dot/git/config", "# 1\n")]), [".config", "dot/git/config"]);
     }
 }
