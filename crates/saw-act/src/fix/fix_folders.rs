@@ -1,11 +1,13 @@
 //! The folders a fix keeps its base's files in, each file under exactly the name it is stored by.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::path_of_text;
+use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -14,6 +16,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub struct FixFolder {
     pub dir: PathBuf,
     pub rollback: PathBuf,
+    /// The folder of the run made for `dir` alone.
+    made_for_it: PathBuf,
 }
 
 /// The folders of a fix's files: the first holds every file it can, each later one the files whose place another file has in those before it.
@@ -55,7 +59,7 @@ impl FixFolders {
     /// Delete every folder of files.
     pub fn remove(&self) {
         for folder in self.all() {
-            let _ = fs::remove_dir_all(&folder.dir);
+            let _ = fs::remove_dir_all(&folder.made_for_it);
         }
     }
 }
@@ -63,6 +67,8 @@ impl FixFolders {
 /// Gives each stored file a place under its exact name, opening a further folder when another file has it.
 pub(super) struct Placing<'a> {
     scratch: &'a Scratch,
+    /// The name of the repository's own folder, which a relative link may lead back in by.
+    named: Option<OsString>,
     folders: Vec<Filling>,
     held_apart: BTreeMap<SurrogateText, usize>,
 }
@@ -74,15 +80,15 @@ struct Filling {
 }
 
 impl<'a> Placing<'a> {
-    /// Start with no folder.
-    pub(super) fn new(scratch: &'a Scratch) -> Placing<'a> {
-        Placing { scratch, folders: Vec::new(), held_apart: BTreeMap::new() }
+    /// Start with no folder, each later one to carry the name of the repository's own.
+    pub(super) fn new(scratch: &'a Scratch, repo: &Path) -> Placing<'a> {
+        Placing { scratch, named: real_path(repo).file_name().map(OsString::from), folders: Vec::new(), held_apart: BTreeMap::new() }
     }
 
     /// Make the folders above these files in the first folder, each where nothing under another name has its place.
     pub(super) fn make_folders_of<'p>(&mut self, mut paths: impl Iterator<Item = &'p SurrogateText>) -> Option<()> {
         if self.folders.is_empty() {
-            self.folders.push(Filling::new(self.scratch)?);
+            self.folders.push(self.another()?);
         }
         paths.try_for_each(|path| self.folders[0].free_place(&path_of_text(path)?).ok().map(|_| ()))
     }
@@ -92,7 +98,7 @@ impl<'a> Placing<'a> {
         let relative = path_of_text(path)?;
         for at in 0..=self.folders.len() {
             if at == self.folders.len() {
-                self.folders.push(Filling::new(self.scratch)?);
+                self.folders.push(self.another()?);
             }
             if let Some(place) = self.folders[at].free_place(&relative).ok()? {
                 write(&place).ok()?;
@@ -111,28 +117,33 @@ impl<'a> Placing<'a> {
     }
 
     /// Give the folders filled, one empty folder when nothing was placed.
-    pub(super) fn done(self) -> Option<FixFolders> {
+    pub(super) fn done(mut self) -> Option<FixFolders> {
+        if self.folders.is_empty() {
+            self.folders.push(self.another()?);
+        }
         let mut folders = self.folders.into_iter().map(|filling| filling.folder);
-        let first = folders.next().or_else(|| Filling::new(self.scratch).map(|filling| filling.folder))?;
+        let first = folders.next()?;
         Some(FixFolders { first, later: folders.collect(), held_apart: self.held_apart })
     }
 
     /// Give the folders back unused.
     pub(super) fn release(self) {
         for filling in self.folders {
-            self.scratch.release_path(&filling.folder.dir);
+            self.scratch.release_path(&filling.folder.made_for_it);
             self.scratch.release_path(&filling.folder.rollback);
         }
+    }
+
+    /// Make a further folder under the repository's name, or without it where the disk refuses the name.
+    fn another(&self) -> Option<Filling> {
+        let made_for_it = self.scratch.new_dir("the fix worktree", None).ok()?;
+        let named = self.named.as_ref().map(|name| made_for_it.join(name)).filter(|dir| fs::create_dir(dir).is_ok());
+        let rollback = self.scratch.new_dir("rollback", None).ok()?;
+        Some(Filling { folder: FixFolder { dir: named.unwrap_or_else(|| made_for_it.clone()), rollback, made_for_it }, made: BTreeSet::new() })
     }
 }
 
 impl Filling {
-    fn new(scratch: &Scratch) -> Option<Filling> {
-        let dir = scratch.new_dir("the fix worktree", None).ok()?;
-        let rollback = scratch.new_dir("rollback", None).ok()?;
-        Some(Filling { folder: FixFolder { dir, rollback }, made: BTreeSet::new() })
-    }
-
     /// Make the folders above a path and give its place, None when something under another name has the place of one of them or of the file.
     fn free_place(&mut self, relative: &Path) -> io::Result<Option<PathBuf>> {
         let mut above: Vec<&Path> = relative.ancestors().skip(1).filter(|folder| !folder.as_os_str().is_empty()).take_while(|folder| !self.made.contains(*folder)).collect();

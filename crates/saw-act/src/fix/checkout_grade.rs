@@ -7,6 +7,12 @@ use super::suspicious_in_checkout::SuspiciousInCheckout;
 use super::verdict::{Checkout, CheckoutDetail};
 use crate::remediation::live::CheckoutResult;
 
+/// Name each changed file a tool opens through a link to its folder, with the names it opens it by.
+fn changed_behind_links(result: &CheckoutResult) -> Vec<String> {
+    let changed = result.removed.removed.iter().chain(&result.removed.stripped);
+    changed.filter_map(|file| Some(format!("{} ({})", plain(file, 200), result.linked.opened_as(file)?))).collect()
+}
+
 /// Grade what a run did to the checkout, with the counts and names its line is rendered from.
 pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
     let mut reasons: Vec<String> = Vec::new();
@@ -48,6 +54,10 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
     let named = |paths: &[SurrogateText]| paths.iter().map(|path| plain(path, 200)).collect::<Vec<_>>().join(", ");
     if !result.removed.led_to.is_empty() {
         notes.push(format!("removed, because a removed link led to it: {}", named(&result.removed.led_to)));
+    }
+    let changed_behind_links = changed_behind_links(result);
+    if !changed_behind_links.is_empty() {
+        notes.push(format!("changed in the folder a link leads to: {}", changed_behind_links.join(", ")));
     }
     let behind_a_link: Vec<SurrogateText> = result.behind_a_link.iter().chain(&result.unjudged_links).chain(&result.copies_behind_a_link).cloned().collect();
     if !behind_a_link.is_empty() {

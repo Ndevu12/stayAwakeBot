@@ -40,6 +40,11 @@ be read, the confirmed files are still removed one by one, but the installed tre
 the checkout is not called clean.
 A link saw confirms is removed; the file it points at goes only when that file carries the payload
 itself.
+When a `.vscode` or `.claude` folder is a link to another folder of the repository, the file in that
+folder is repaired and the link stays; the report names the file by its own path. One that git does not
+track, that several links lead to, or that your allowlist names by its own path, is named and left to you.
+When only a link in your checkout leads to an infected file that your default branch stores too, saw names
+the file, and you remove it from that branch when nothing there needs it.
 
 **What is not this repository's, it does not take.** Anything linked to a location outside the
 repository loses the link, and what it points at is left alone. Directories you listed under

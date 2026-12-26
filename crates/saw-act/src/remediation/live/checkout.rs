@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
 use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
 use saw_model::finding::{Confidence, Finding, Remediation};
-use saw_platform::files::path_of_bytes_lossy;
+use saw_platform::files::{passes_through_a_link, path_of_bytes_lossy, path_of_text};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
@@ -20,18 +20,20 @@ use super::scope::{digests, kept_within, skipped_within, unread};
 use super::stored_content::StoredContent;
 use crate::remediation::installed::{Report, remove_installed};
 use crate::remediation::kept_copies::copies_behind_a_link;
+use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
+use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
 
 const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
 const HELD_BACK_FOR_A_CONFIRMED_HOOK: &str = "your uncommitted work and staged changes were left as they are, because a confirmed \
      git hook in this repository is still in place; remove it, then run `saw fix` again";
 
-/// The confirmed findings saw removes, one per path and signature, the last read of each kept in first-seen order.
-fn confirmed_once(reads: &[CheckoutRead]) -> Vec<Finding> {
+/// The confirmed findings saw removes, each at the file it acts on, one per path and signature, the last read of each kept in first-seen order.
+fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders, judge: &dyn ContentJudge) -> Vec<Finding> {
     let mut order: Vec<(SurrogateText, String)> = Vec::new();
     let mut found: BTreeMap<(SurrogateText, String), Finding> = BTreeMap::new();
-    for finding in reads.iter().flat_map(|read| &read.findings) {
+    for finding in linked.at_their_files(reads.iter().flat_map(|read| read.findings.clone()).collect(), judge) {
         if finding.confidence != Confidence::Confirmed || finding.remediation == Remediation::Report {
             continue;
         }
@@ -39,7 +41,7 @@ fn confirmed_once(reads: &[CheckoutRead]) -> Vec<Finding> {
         if !found.contains_key(&key) {
             order.push(key.clone());
         }
-        found.insert(key, finding.clone());
+        found.insert(key, finding);
     }
     order.into_iter().filter_map(|key| found.remove(&key)).collect()
 }
@@ -79,6 +81,11 @@ fn path_of(finding: &Finding) -> SurrogateText {
     finding.path.clone()
 }
 
+/// Tell whether a folder on the way to a path is a link.
+fn reached_through_a_link(repo: &Path, path: &SurrogateText) -> bool {
+    path_of_text(path).is_some_and(|relative| passes_through_a_link(repo, &relative))
+}
+
 /// Text read from the strings an engine part names.
 fn texts(names: &[String]) -> impl Iterator<Item = SurrogateText> + '_ {
     names.iter().map(SurrogateText::from)
@@ -95,16 +102,19 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
     let copies_behind_a_link = copies_behind_a_link(repo);
-    let mut findings = confirmed_once(&reads);
+    let linked = LinkedFolders::in_checkout(checkout.git, repo);
+    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
+    let mut findings = confirmed_once(&reads, &linked, judge);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
+    let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
     let settings = (live.take_settings)(&every_first);
-    let stored = StoredContent::new(checkout.git, repo, live.judge);
+    let stored = StoredContent::new(checkout.git, repo, judge);
     let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
-        let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
-        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
+        let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
+        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -142,9 +152,10 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         scan_error = NOT_READ_IN_FULL.to_string();
     }
     let known: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
-    findings.extend(confirmed_once(&later).into_iter().filter(|finding| !known.contains(&path_of(finding))));
+    findings.extend(confirmed_once(&later, &linked, judge).into_iter().filter(|finding| !known.contains(&path_of(finding))));
     payload_digests.extend(digests(repo, &findings, limit));
-    let (mut removed, not_cleaned) = clean(repo, &findings, live.markers, live.judge);
+    let (mut removed, not_cleaned) = clean(repo, &findings, live.markers, judge);
+    let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path)).collect();
     for reason in &not_cleaned {
         failure = joined(&failure, reason);
     }
@@ -157,7 +168,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     removed.stripped.extend(texts(&settings.stripped));
     removed.absent.extend(texts(&settings.absent));
     removed.unread.extend(texts(&settings.unread));
-    let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
+    let (committed_behind_links, unjudged_links) = payloads_behind_links(&checkout, judge);
+    let behind_a_link = once(committed_behind_links.into_iter().chain(left_behind_links));
     let left_paths: Vec<SurrogateText> = texts(&settings.left_paths).collect();
     let theirs_text: Vec<SurrogateText> = theirs.iter().map(|path| decoded(path)).collect();
     let accounted: BTreeSet<SurrogateText> = theirs_text.iter().chain(&committed_payloads).cloned().collect();
@@ -188,7 +200,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         };
         let confirms = |data: &[u8], path: &[u8], is_symlink: bool| {
             payload_digests.contains(&Sha256::digest(data).to_vec())
-                || live.judge.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
+                || judge.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
         };
         kept = preserve(checkout, Some(&theirs), &named_paths, Some(&confirms), limit, live.stamp).unwrap_or_else(|error| Preserved {
             reason: format!("git could not list your uncommitted work ({error})"),
@@ -208,7 +220,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     if untouched {
         failure = joined(&failure, "your staged changes could not be rewritten");
     }
-    let fresh = StoredContent::new(checkout.git, repo, live.judge);
+    let fresh = StoredContent::new(checkout.git, repo, judge);
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
@@ -229,5 +241,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         copies_removed,
         copies_left,
         copies_behind_a_link,
+        linked,
+        confirmed_behind_links,
     }
 }

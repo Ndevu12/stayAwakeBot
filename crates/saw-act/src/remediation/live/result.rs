@@ -5,6 +5,7 @@ use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::installed::Report;
+use crate::remediation::linked_folders::LinkedFolders;
 use crate::remediation::preserve::Preserved;
 
 /// The condemned paths a run removed, stripped, found gone, could not read or was refused.
@@ -60,6 +61,10 @@ pub struct CheckoutResult {
     pub copies_removed: Vec<String>,
     pub copies_left: Vec<String>,
     pub copies_behind_a_link: Vec<SurrogateText>,
+    /// The files a tool opens through a link to their folder.
+    pub linked: LinkedFolders,
+    /// The files behind the confirmed findings whose path led through links before the run.
+    pub confirmed_behind_links: LinkedFolders,
 }
 
 impl CheckoutResult {

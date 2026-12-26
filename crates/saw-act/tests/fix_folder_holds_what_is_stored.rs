@@ -3,6 +3,7 @@
 #[path = "../../saw-git/tests/support/mod.rs"]
 mod support;
 
+use std::ffi::OsStr;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -31,10 +32,16 @@ struct Place {
 impl Place {
     /// Make a repository whose one commit stores these files.
     fn storing(name: &str, files: &[(&str, &str)]) -> Place {
+        Place::storing_in(OsStr::new("repo"), name, files)
+    }
+
+    /// Make a repository in a folder of this name whose one commit stores these files.
+    fn storing_in(folder: &OsStr, name: &str, files: &[(&str, &str)]) -> Place {
         let isolated = Isolated::new(name).unwrap();
         let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
         let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
-        let repo = as_typed(isolated.folder("repo").unwrap());
+        let repo = as_typed(isolated.root().to_path_buf()).join(folder);
+        std::fs::create_dir_all(&repo).unwrap();
         let place = Place { isolated, git, repo };
         place.run(&["init", "-q", "-b", "main"]);
         for (path, content) in files {
@@ -134,4 +141,30 @@ fn names_one_disk_may_hold_as_one_are_each_held_and_removed_under_their_own() {
         assert_eq!(committed, gone);
         place.run(&["update-ref", "-d", &format!("refs/heads/{BRANCH}")]);
     }
+}
+
+/// Check that a fix's folder has the name of the repository's, and that removing it leaves nothing of it.
+fn assert_named_alike(folder: &OsStr, sandbox: &str) {
+    let place = Place::storing_in(folder, sandbox, &[("config.mjs", STORED)]);
+    let scratch = Scratch::new(as_typed(place.isolated.folder("scratch").unwrap()), as_typed(place.isolated.folder("scratch/kept").unwrap()));
+    let fix = FixCheckout::open(&place.git, &scratch, &place.repo, BRANCH, "main").unwrap();
+    let dir = fix.folders().first().dir.clone();
+    assert_eq!(dir.file_name(), Some(folder));
+    assert_eq!(std::fs::read_to_string(dir.join("config.mjs")).unwrap(), STORED);
+    fix.remove();
+    assert!(!dir.parent().unwrap().exists());
+}
+
+#[test]
+fn a_fix_folder_has_the_name_of_the_repository_folder() {
+    assert_named_alike(OsStr::new("a repository"), "fix-folder-name");
+    assert_named_alike(OsStr::new("node_modules"), "fix-folder-name-of-an-install");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_fix_folder_has_a_name_that_is_not_text_or_is_the_longest_one() {
+    use std::os::unix::ffi::OsStrExt;
+    assert_named_alike(OsStr::from_bytes(b"re\xffpo"), "fix-folder-name-no-text");
+    assert_named_alike(OsStr::new(&"n".repeat(255)), "fix-folder-name-long");
 }

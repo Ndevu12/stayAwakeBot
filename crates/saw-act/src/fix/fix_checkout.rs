@@ -101,6 +101,11 @@ impl<'a> FixCheckout<'a> {
         &self.folders
     }
 
+    /// The entries the base stores.
+    pub fn stored(&self) -> &Entries {
+        &self.stored
+    }
+
     fn fix_branch(&self) -> String {
         format!("refs/heads/{}", self.branch)
     }

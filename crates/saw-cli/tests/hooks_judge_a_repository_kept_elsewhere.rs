@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::hooked_repository::{Hooked, allowing_the_sample};
+use support::linked_tool_folder::{committed, linked, payload_agent_settings, payload_tasks, written};
 use support::payload_repository::{NO_COMMIT, commit_the_payload, git, ran, repository_named, saw};
 use support::{Output, real_git, script};
 
@@ -125,6 +126,19 @@ fn a_worm_that_arrives_through_a_named_git_folder_is_reported() {
     let done = home.pull(&tree, &options);
     assert!(done.said().contains(WORM) && done.said().contains("dist/index.js"), "{}", done.said());
     assert!(done.said().contains("`saw fix` does not reach this repository") && !done.said().contains("saw fix --path"), "{}", done.said());
+}
+
+#[test]
+fn a_worm_behind_a_linked_tool_folder_in_a_named_git_folder_is_reported() {
+    for (link, file, text) in [(".claude", "settings.json", payload_agent_settings()), (".vscode", "tasks.json", payload_tasks())] {
+        let home = Home::new(&format!("kept-elsewhere-linked{link}"));
+        let (tree, options) = home.apart("tree");
+        written(&home.origin, &format!("dotfiles/kept/{file}"), &text);
+        linked(&home.origin, "dotfiles/kept", link);
+        committed(&home.sandbox, &home.origin);
+        let done = home.pull(&tree, &options);
+        assert!(done.said().contains(WORM) && done.said().contains(&format!("{link}/{file}")), "{link}: {}", done.said());
+    }
 }
 
 #[test]
