@@ -14,7 +14,7 @@ const WAIT_FOR_ROOM_MILLISECONDS: libc::c_int = 50;
 pub(super) fn shown(command: &str, text: &[u8], environment: &BTreeMap<OsString, OsString>) -> io::Result<bool> {
     let (read_end, write_end) = io::pipe()?;
     let kept = read_end.try_clone()?;
-    let mut pager = Command::new(SHELL).arg("-c").arg(OsStr::new(command)).env_clear().envs(environment).stdin(Stdio::from(read_end)).spawn()?;
+    let mut pager = Command::new(SHELL).arg("-c").arg(OsStr::new(command)).env_clear().envs(crate::own_search_path::with_program_path(environment, &[])).stdin(Stdio::from(read_end)).spawn()?;
     let went_in = written_while_the_pager_runs(&mut pager, write_end, text)?;
     let status = pager.wait()?;
     let left_unread = bytes_left_unread(&kept)?;

@@ -75,6 +75,7 @@ pub use stall_record::stalls_recorded;
 use unchecked_path::leave_out_checking_folders;
 
 use saw_platform::deadline::Deadline;
+use saw_platform::own_search_path::with_program_path;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
 
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -424,7 +425,7 @@ impl Git {
     /// Build the git handle. Takes saw's folders and the inherited environment. Returns the handle,
     /// with the git saw runs found on that environment's PATH and no deadline.
     pub fn new(folders: Folders, inherited: BTreeMap<OsString, OsString>) -> Self {
-        Git { program: real_git(&inherited), folders, inherited, deadline: Deadline::none() }
+        Git { program: real_git(&with_program_path(&inherited, &[])), folders, inherited, deadline: Deadline::none() }
     }
 
     /// Give the handle a deadline each command's time limit is cut to.

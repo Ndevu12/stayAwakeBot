@@ -10,11 +10,13 @@ use saw_domains::govern::prepare::{PrepareNeeds, PrepareRequest, prepare};
 use saw_domains::govern::status::StatusRecords;
 use saw_engine::policy::signature_words;
 use saw_engine::records::Records;
+use saw_git::command_typing::folders_named::folders_a_command_names;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_model::documents::govern::{Decision, GovernDocument, GovernField};
 use saw_model::finding::Finding;
 use saw_platform::clock;
 use saw_platform::env::Environment;
+use saw_platform::own_search_path::with_program_path;
 use saw_platform::programs::ExitCode;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::sandbox::Sandbox;
@@ -44,10 +46,13 @@ pub fn answered(parsed: &Parsed) -> Answered {
     let process = environment_variables();
     let (left, taken) = take_environment(&process);
     let environment = Environment::from_os_variables(Environment::from_process().os_variables().iter().filter(|(name, _)| left.contains_key(&name.to_string_lossy().into_owned())).map(|(name, value)| (name.clone(), value.clone())));
+    let (repo, into, tool) = (parsed.text("repo").unwrap_or("."), parsed.text("into").unwrap_or_default(), parsed.text("tool").unwrap_or("git"));
+    let named = folders_a_command_names(&std::env::current_dir().unwrap_or_default(), &args, &process);
+    let command_folders: Vec<&Path> = std::iter::once(Path::new(repo)).chain(named.iter().map(PathBuf::as_path)).collect();
+    let environment = Environment::from_os_variables(with_program_path(environment.os_variables(), &command_folders));
     let Ok(now) = clock::now() else { return Answered { document: None, code: DID_NOT_RUN } };
     let words = signature_words();
     let describe = |finding: &Finding| described(&words, &finding.signature_id, &finding.category, &finding.description).to_string();
-    let (repo, into, tool) = (parsed.text("repo").unwrap_or("."), parsed.text("into").unwrap_or_default(), parsed.text("tool").unwrap_or("git"));
     let request = PrepareRequest {
         repo,
         into,

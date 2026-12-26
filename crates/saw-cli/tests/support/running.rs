@@ -87,13 +87,19 @@ pub fn sandbox_variables(sandbox: &Isolated) -> Vec<(OsString, OsString)> {
     own.map(|(name, value)| (name.clone(), as_git_takes(value.into()).into_os_string())).chain(system).collect()
 }
 
-/// Run a program in a folder with exactly these variables, and wait for it.
+/// Run a program in a folder with exactly these variables, PATH as given, and wait for it.
+pub fn run_as_typed(program: &Path, args: &[&str], folder: &Path, variables: &[(OsString, OsString)]) -> Output {
+    let done = std::process::Command::new(program).args(args).current_dir(folder).env_clear().envs(variables.iter().cloned()).output().expect("the program started");
+    Output { code: done.status.code(), stdout: done.stdout, stderr: done.stderr }
+}
+
+/// Run a program in a folder with these variables, PATH as saw hands it a program, and wait for it.
 pub fn run_in(program: &Path, args: &[&str], folder: &Path, variables: &[(OsString, OsString)]) -> Output {
     run_within(program, args, folder, variables, TIME_LIMIT).expect("the program ran and finished in time")
 }
 
-/// Run a program in a folder with exactly these variables, none when it did not start or finish
-/// within the time given.
+/// Run a program in a folder with these variables, PATH as saw hands it a program, none when it did
+/// not start or finish within the time given.
 pub fn run_within(program: &Path, args: &[&str], folder: &Path, variables: &[(OsString, OsString)], limit: Duration) -> Option<Output> {
     let asker = FolderAsker {
         folder: folder.to_path_buf(),

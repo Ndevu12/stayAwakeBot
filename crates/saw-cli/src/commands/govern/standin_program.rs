@@ -5,6 +5,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
+use saw_platform::own_search_path::for_lookups;
 use saw_platform::programs::on_path::program_on_path;
 
 const STANDIN_NAME: &str = "saw-git-standin";
@@ -28,5 +29,5 @@ pub fn installed_standin(environment: &Environment) -> Option<PathBuf> {
         return Path::new(&named).is_file().then(|| PathBuf::from(named));
     }
     let names: &[&str] = if cfg!(windows) { &["saw-git-standin.exe", STANDIN_NAME] } else { &[STANDIN_NAME] };
-    standin_beside_this_saw().or_else(|| names.iter().find_map(|name| program_on_path(name, environment)))
+    standin_beside_this_saw().or_else(|| names.iter().find_map(|name| program_on_path(name, &for_lookups(environment))))
 }
