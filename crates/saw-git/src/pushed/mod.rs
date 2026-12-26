@@ -7,6 +7,7 @@ mod remote;
 mod repository;
 mod scope;
 mod through_links;
+mod whole_history;
 
 use std::collections::BTreeSet;
 
@@ -17,6 +18,7 @@ pub use remote::remote_for_url;
 pub use repository::{PushingRepository, pushing_repository};
 pub use scope::{commits_reached, history_entries, introduced, tip_versions};
 pub use through_links::{ToolFolders, names_through_links};
+pub use whole_history::versions_added;
 
 /// The most file versions one listing collects.
 pub const MOST_VERSIONS_LISTED: usize = 200_000;

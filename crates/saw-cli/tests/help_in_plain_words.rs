@@ -1,4 +1,4 @@
-//! Tests that no command's help uses a term only saw's own developers know.
+//! Tests that no command's help uses a term only saw's own developers know, and that each names the config it reads.
 
 use saw_cli::arguments::Command;
 use saw_cli::commands;
@@ -31,4 +31,13 @@ fn no_command_help_uses_an_internal_term() {
     let mut allowed = PLAIN_IN.to_vec();
     allowed.sort_unstable();
     assert_eq!(used, allowed);
+}
+
+#[test]
+fn the_help_of_every_command_that_takes_a_config_says_which_one_it_reads() {
+    let mut helps = Vec::new();
+    every_help(&commands::root(), "saw", &mut helps);
+    let named: Vec<&str> = helps.iter().filter(|(_, text)| text.contains("default: the one saw's hooks were installed with")).map(|(command, _)| command.as_str()).collect();
+    assert_eq!(named, ["saw scan", "saw fix", "saw discard", "saw guard check", "saw guard setup", "saw guard drift"]);
+    assert!(helps.iter().all(|(_, text)| !text.contains("when present")));
 }

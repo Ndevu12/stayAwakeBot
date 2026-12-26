@@ -23,6 +23,8 @@ pub enum Slot {
     Count,
     /// Any text that is not empty.
     Text,
+    /// A file's path in a repository, the bytes git stores.
+    StoredPath,
     /// One line of a file as `-L` takes it, `<line>,<line>:<file>`, the file the bytes git stores.
     LineRange,
     /// A pattern for setting names.
@@ -56,6 +58,7 @@ impl Slot {
             Slot::ObjectId => "an object id",
             Slot::Count => "a count",
             Slot::Text => "a text",
+            Slot::StoredPath => "a stored path",
             Slot::LineRange => "a line range",
             Slot::Pattern => "a setting pattern",
             Slot::RefPattern => "a ref pattern",
@@ -70,7 +73,7 @@ impl Slot {
         }
     }
 
-    /// Tell whether a value is one of this kind. Only a line range may hold bytes that are not UTF-8.
+    /// Tell whether a value is one of this kind. Only a line range and a stored path may hold bytes that are not UTF-8.
     pub fn admits(self, value: &[u8]) -> bool {
         if value.is_empty() || value.contains(&0) {
             return false;
@@ -78,12 +81,15 @@ impl Slot {
         if self == Slot::LineRange {
             return is_one_line_of_a_file(value);
         }
+        if self == Slot::StoredPath {
+            return true;
+        }
         std::str::from_utf8(value).is_ok_and(|text| self.admits_text(text))
     }
 
     fn admits_text(self, value: &str) -> bool {
         match self {
-            Slot::Revision | Slot::Pattern | Slot::Text => true,
+            Slot::Revision | Slot::Pattern | Slot::Text | Slot::StoredPath => true,
             Slot::ObjectId => OBJECT_ID_LENGTHS.contains(&value.len()) && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
             Slot::Count => value.bytes().all(|byte| byte.is_ascii_digit()),
             Slot::LineRange => is_one_line_of_a_file(value.as_bytes()),
