@@ -135,7 +135,7 @@ fn history_outcome(run: &RewriteRun<'_>, scan: &FolderScan, resolver: Option<Ask
     let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
     let run = &RewriteRun { placing: &Placing { judge: &judge, ..*run.placing }, ..*run };
     let oracle = Oracle::new(&objects, run.placing.judge);
-    let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, &path.with_surrogates_replaced());
+    let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, path);
     let reading = Reading { git: run.git, repo: run.repo, objects: &objects, display: run.display, scan: run.versions };
     let at = plan_state::At { run, objects: &objects, view: &view, plan_repo: &plan_repo, survives: &survives, reading: &reading, resolver, linked: &linked };
     let mut plan = Plan::default();

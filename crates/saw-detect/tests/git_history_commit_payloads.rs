@@ -87,7 +87,7 @@ impl HistoryReads for Stored {
         Err(ReplayError::Unavailable("no replay in memory".into()))
     }
 
-    fn blob_id_at(&self, _revision: &str, _path: &str) -> Option<String> {
+    fn blob_id_at(&self, _revision: &str, _path: &SurrogateText) -> Option<String> {
         None
     }
 

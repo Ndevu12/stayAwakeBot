@@ -19,7 +19,7 @@ pub const UNANSWERED: &str = "unanswered";
 /// One finding put to the operator, with where it came from and a clean version to restore, if any.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UncertainItem {
-    pub path: String,
+    pub path: SurrogateText,
     pub category: String,
     pub signature_id: String,
     pub description: String,

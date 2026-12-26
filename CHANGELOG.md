@@ -28,8 +28,11 @@ reader, not the mechanism or the weakness it closed.
   a file could stop it.
 - Under `saw govern`, a merge, rebase, cherry-pick, revert, stash or pull names the author and committer exported in
   the environment, as git does. It named the one in git's settings, and stopped when none was set there.
-- `saw fix` tells you when your commits still hold the payload of a file it left in your checkout, and which command takes it
-  out. `saw fix --json` said `"history_holds_payload": false`.
+- `saw fix amend` repairs your history also when the name of a file is not valid UTF-8. It stopped before when an older
+  version of the infected file was clean, and it left the file in the history when you chose to remove it. Beside a file
+  with a name that looks the same, it could take out the other file and leave the infected one. When a merge infected the
+  file, you get the clean version back.
+- In `saw scan --json`, the `related_paths` of a merge keep each name whole, as `path` does.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make
@@ -72,6 +75,8 @@ reader, not the mechanism or the weakness it closed.
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
+- `saw fix` tells you when your commits still hold the payload of a file it left in your checkout, and which command takes it
+  out. `saw fix --json` said `"history_holds_payload": false`.
 - Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
 - The help of `saw scan`, `saw fix`, `saw discard` and `saw guard` names the config they use when you give none: the one
