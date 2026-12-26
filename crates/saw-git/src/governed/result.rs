@@ -17,7 +17,7 @@ const STASH_LOG: [&str; 3] = ["logs", "refs", "stash"];
 
 /// One working-tree path whose bytes change: its path, and its new mode and blob, both empty for a
 /// removed file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileChange {
     pub path: Vec<u8>,
     pub mode: String,

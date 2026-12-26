@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use saw_git::governed::refusal::{READS_STANDARD_INPUT, RUNS_OTHER_COMMANDS, WRITES_ELSEWHERE, refusal};
 use saw_git::governed::replay::{MERGE_OPTIONS_SET, NOT_REPLAYED};
-use saw_git::governed::runs_from_the_folder::run_on_arrival;
+use saw_git::governed::runs_from_the_folder::{Landing, run_on_arrival};
 use saw_git::governed::written::{copy_out_as_written, windows_can_hold};
-use saw_git::governed::ReplayedCommand;
+use saw_git::governed::{FileChange, ReplayedCommand};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -67,6 +67,8 @@ fn files_are_copied_as_written_and_a_hook_manager_file_runs_on_arrival() {
     assert_eq!(copies.digests.len(), 2);
     let changed = vec![".husky/pre-commit".to_string(), "a.txt".to_string()];
     let none = |_: &str| None;
-    let runs = run_on_arrival(&git, &repo, &changed, &none, &|rel: &str| fs::read(repo.join(rel)).ok()).unwrap();
+    let changes: Vec<FileChange> = changed.iter().map(|path| FileChange { path: path.clone().into_bytes(), mode: "100644".into(), blob: String::new() }).collect();
+    let landing = Landing::of(&git, &repo, &repo, &changes).unwrap();
+    let runs = run_on_arrival(&git, &repo, &landing, &changed, &none, &|rel: &str| fs::read(repo.join(rel)).ok()).unwrap();
     assert_eq!(runs, vec![".husky/pre-commit".to_string()]);
 }
