@@ -9,7 +9,7 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{expanded_line, fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
+use saw_git::folder_guard::{expanded_line, fingerprint_pinned, guard_by, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_present::standin_messages::{ran_without_settings_not_checked, ran_without_the_settings, trust_command};
 
@@ -54,9 +54,9 @@ fn for_the_repository_it_acts_on(reads: &dyn Fn() -> Reads, folder: &Path, args:
         Ok(Some((found, judged))) if found.is_empty() => return Ok((as_typed_on(Judgement::Repository(judged)), false)),
         Ok(Some((found, judged))) => {
             let digest = found.digest();
-            let recorded = recorded_for(environ, &found.repository);
+            let recorded = recorded_for(&found.repository);
             let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
-            if kept || kept_when_asked(saw, &found, &digest, &recorded, &folder_notice(&found, folder), environ) {
+            if kept || kept_when_asked(saw, &found, &digest, &recorded, &folder_notice(&found, folder)) {
                 return Ok((as_typed_on(Judgement::Repository(judged)), true));
             }
         }
@@ -65,7 +65,7 @@ fn for_the_repository_it_acts_on(reads: &dyn Fn() -> Reads, folder: &Path, args:
             if guarded.is_ok() {
                 let repository = repository_of(&reads(), folder, args, environ);
                 let in_person = attended() && output_is_terminal();
-                tell_once(ran_without_settings_not_checked(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, environ);
+                tell_once(ran_without_settings_not_checked(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person);
             }
             return guarded.map(|run_with| (run_with, false));
         }
@@ -88,39 +88,29 @@ fn folder_notice(found: &Fingerprint, folder: &Path) -> String {
 
 /// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no
 /// one answered no to, or tell a notice, once per fingerprint unasked. Tell whether they are kept.
-pub(super) fn kept_when_asked(saw: &dyn Saw, found: &Fingerprint, digest: &str, recorded: &Recorded, notice: &str, environ: &Environment) -> bool {
+pub(super) fn kept_when_asked(saw: &dyn Saw, found: &Fingerprint, digest: &str, recorded: &Recorded, notice: &str) -> bool {
     let in_person = attended() && output_is_terminal();
     if !found.covers_the_hooks_git_runs || recorded.declined(digest) || !in_person {
-        tell_once(notice, Some(found.repository.as_path()), digest, in_person, environ);
+        tell_once(notice, Some(found.repository.as_path()), digest, in_person);
         return false;
     }
-    saw.ask_to_keep_settings(&found.folder) && recorded_for(environ, &found.repository).keeps(digest)
+    saw.ask_to_keep_settings(&found.folder) && recorded_for(&found.repository).keeps(digest)
 }
 
 /// Write a notice, to a terminal no person is asked at only once a day for a repository and digest,
 /// each such tell recorded.
-pub(super) fn tell_once(notice: &str, repository: Option<&Path>, digest: &str, in_person: bool, environ: &Environment) {
+pub(super) fn tell_once(notice: &str, repository: Option<&Path>, digest: &str, in_person: bool) {
     let recorded = repository.filter(|_| !in_person && io::stderr().is_terminal());
-    if recorded.is_some_and(|repository| recorded_for(environ, repository).told(digest)) {
+    if recorded.is_some_and(|repository| recorded_for(repository).told(digest)) {
         return;
     }
     let written = writeln!(io::stderr(), "{notice}").and_then(|()| io::stderr().flush()).is_ok();
     if let Some(repository) = recorded.filter(|_| written) {
-        record_told(environ, repository, digest);
-    }
-}
-
-/// Record that a terminal not asked was told about these settings.
-fn record_told(environ: &Environment, repository: &Path, digest: &str) {
-    if let Ok(no_hooks) = no_hooks_folder(environ) {
-        kept_settings::record_told(&SawEnvironment::from_process(), &no_hooks, repository, digest);
+        kept_settings::record_told(&SawEnvironment::from_process(), repository, digest);
     }
 }
 
 /// Read what the kept-settings record holds for a repository.
-pub(super) fn recorded_for(environ: &Environment, repository: &Path) -> Recorded {
-    match no_hooks_folder(environ) {
-        Ok(no_hooks) => kept_settings::read(&SawEnvironment::from_process(), &no_hooks, repository),
-        Err(_) => Recorded::default(),
-    }
+pub(super) fn recorded_for(repository: &Path) -> Recorded {
+    kept_settings::read(&SawEnvironment::from_process(), repository)
 }

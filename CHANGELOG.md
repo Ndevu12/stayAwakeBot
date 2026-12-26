@@ -28,6 +28,8 @@ reader, not the mechanism or the weakness it closed.
   a file could stop it.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
+- Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make
+  a folder named `~` in the folder you were in, and could refuse later commands there.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
   own is refused. git ran it.
 - `saw fix` names each submodule the default branch records with a payload, and the command that repairs it. It said

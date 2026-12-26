@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::exec_keys::rule_for;
 use super::fingerprint::runs_a_program;
-use super::{locate, operator_entries, paths, surface, Environment, RunWith};
+use super::{locate, operator_entries, surface, Environment, RunWith};
 use crate::command_typing::git_reads::Git;
 use crate::command_typing::typed_command::{self, TypedCommand};
 
@@ -66,7 +66,6 @@ struct Pagers {
 impl Pagers {
     /// Read them, None when some of the settings cannot be read.
     fn read(git: &Git, place: &Path, named_for_it: &str, command: TypedCommand, environ: &Environment) -> Option<Pagers> {
-        git.use_no_hooks_folder(&paths::no_hooks_folder(environ).ok()?);
         let found = locate::found(git, place, &command, environ).ok()?;
         let top = found.as_ref().and_then(|found| found.top.as_deref());
         let (mut own, controlled) = operator_entries(git, found.as_ref().map_or(place, |found| found.git_dir.as_path()), top)?;

@@ -19,7 +19,7 @@ const UNREADABLE: char = '\u{FFFD}';
 pub type Decided = (Vec<(String, String)>, Vec<(String, String)>);
 
 /// Decide every setting and environment variable the command runs with, from the folder's and the
-/// operator's own entries, saw's empty hooks folder and the environment, or why it may not run.
+/// operator's own entries, a hooks folder without hooks and the environment, or why it may not run.
 pub fn decide(commands: &[Found], operator: &[(String, Option<String>)], hooks: &Path, environ: &Environment) -> Result<Decided, String> {
     let own: HashMap<&str, &str> = operator.iter().map(|(key, value)| (key.as_str(), value.as_deref().unwrap_or("true"))).collect();
     let mut settings: Vec<(String, String)> = Vec::new();
@@ -104,7 +104,7 @@ pub fn set(environment: &mut Vec<(String, String)>, name: &str, value: &str) {
 }
 
 /// The folder git runs hooks from: the operator's own, when it names an absolute folder, else
-/// saw's empty one.
+/// the one without hooks.
 fn hooks_path(own: Option<&str>, hooks: &Path, environ: &Environment) -> String {
     match own {
         Some(own) if !own.is_empty() && Path::new(&paths::expand_user(own, environ)).is_absolute() => own.to_string(),
