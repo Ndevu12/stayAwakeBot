@@ -30,7 +30,9 @@ reader, not the mechanism or the weakness it closed.
   the environment, as git does. It named the one in git's settings, and stopped when none was set there.
 - `saw fix amend` repairs your history also when the name of a file is not valid UTF-8. It stopped before when an older
   version of the infected file was clean, and it left the file in the history when you chose to remove it. Beside a file
-  with a name that looks the same, it could take out the other file and leave the infected one.
+  with a name that looks the same, it could take out the other file and leave the infected one. When a merge infected the
+  file, you get the clean version back.
+- In `saw scan --json`, the `related_paths` of a merge keep each name whole, as `path` does.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make
