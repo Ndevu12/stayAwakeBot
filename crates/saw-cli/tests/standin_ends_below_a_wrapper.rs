@@ -16,7 +16,7 @@ use support::{linked_as, real_git, run_in, sandbox_variables, script, took, vari
 fn wrapper(sandbox: &Isolated, folder: &str, tool: &str) -> PathBuf {
     let wrapper = sandbox.folder(folder).unwrap().join(tool);
     let log = sandbox.root().join("runs.log");
-    script(&wrapper, &format!("#!/bin/sh\necho {folder} >> {log:?}\n[ $(wc -l < {log:?}) -gt 200 ] && exit 99\n{tool} \"$@\"\n"));
+    script(&wrapper, &format!("#!/bin/sh\necho {folder} >> {log:?}\n[ $(/usr/bin/wc -l < {log:?}) -gt 200 ] && exit 99\n{tool} \"$@\"\n"));
     wrapper
 }
 
@@ -63,7 +63,7 @@ fn a_wrapper_with_no_git_behind_it_ends_with_the_reason() {
     let sandbox = Isolated::new("standin-wrapper-alone").unwrap();
     let one = wrapper(&sandbox, "one", "git");
     let shell = sandbox.folder("shell").unwrap();
-    for tool in ["sh", "wc"] {
+    for tool in ["sh"] {
         std::os::unix::fs::symlink(Path::new("/bin").join(tool), shell.join(tool)).unwrap();
     }
     let done = checked(&sandbox, &linked_as(&sandbox, "git"), &[one.parent().unwrap(), &shell], &[], &["--version"]);
