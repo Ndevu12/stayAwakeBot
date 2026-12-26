@@ -49,6 +49,28 @@ fn a_payload_the_branch_keeps_is_not_said_to_be_removed() {
 }
 
 #[test]
+fn a_payload_removed_with_its_folder_is_not_said_to_be_in_the_checkout() {
+    let home = Home::new(Isolated::new("fix-left-none").unwrap());
+    let repo = home.repository("project");
+    commit(&home, &repo, &[("born.js", &payload())]);
+    let said = fixed(&home, &repo, &[]);
+    assert!(!repo.join("dist").exists() && said.contains("removed dist"), "{said}");
+    assert!(!said.contains("still in it") && said.contains("your history still carries it") && said.contains("dist/born.js"), "{said}");
+}
+
+#[test]
+fn a_staged_payload_removed_with_its_folder_leaves_the_staged_changes_too() {
+    let home = Home::new(Isolated::new("fix-left-staged").unwrap());
+    let repo = home.repository("project");
+    commit(&home, &repo, &[("index.js", CLEAN_CONFIG)]);
+    fs::write(repo.join("dist/born.js"), payload()).unwrap();
+    home.real(&repo, &["add", "-f", "dist/born.js"]);
+    let said = fixed(&home, &repo, &[]);
+    let staged = run_in(&home.git, &["ls-files", "dist/born.js"], &repo, &home.variables()).stdout;
+    assert!(!repo.join("dist/born.js").exists() && staged.is_empty() && !said.contains("still in it"), "{staged:?}: {said}");
+}
+
+#[test]
 fn a_folder_the_configuration_leaves_out_is_named_and_its_branch_not_called_clean() {
     let home = Home::new(Isolated::new("fix-left-out").unwrap());
     let repo = home.repository("project");

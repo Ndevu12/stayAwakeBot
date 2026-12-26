@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 
 use super::clean::clean;
 use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
-use super::index_state::{index_payloads, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::index_state::{index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
 use super::result::CheckoutResult;
 use super::scope::{digests, kept_within, skipped_within, unread};
 use super::stored_content::StoredContent;
@@ -209,9 +209,11 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         });
     }
     let left: BTreeSet<&SurrogateText> = left_paths.iter().collect();
-    let dealt: BTreeSet<SurrogateText> =
-        removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).cloned().chain(removed.unfinished()).filter(|path| !left.contains(path)).collect();
-    let cleared: BTreeSet<&SurrogateText> = removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).collect();
+    let went_with_a_folder: Vec<SurrogateText> =
+        if report.as_ref().is_some_and(Report::acted) { findings.iter().map(path_of).filter(|path| is_absent(repo, path)).collect() } else { Vec::new() };
+    let taken_out = || removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).chain(&went_with_a_folder);
+    let dealt: BTreeSet<SurrogateText> = taken_out().cloned().chain(removed.unfinished()).filter(|path| !left.contains(path)).collect();
+    let cleared: BTreeSet<&SurrogateText> = taken_out().collect();
     let gone = once(named.iter().filter(|path| cleared.contains(path)).cloned().chain(staged_only.iter().cloned()));
     let history_only: Vec<SurrogateText> = committed_payloads.iter().filter(|path| !gone.contains(path)).cloned().collect();
     let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored, &left_out_before) };
