@@ -61,7 +61,7 @@ pub enum Way {
     Open,
     /// It can once a folder on the way is there.
     OnceAFolderIsThere,
-    /// It goes up from a file, or names one as a folder.
+    /// It goes up from a file, or ends the name of one with a separator.
     Broken,
     /// Its links lead back to themselves.
     Loops,
