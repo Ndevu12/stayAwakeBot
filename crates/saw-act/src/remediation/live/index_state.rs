@@ -138,7 +138,7 @@ fn link_on_the_way(root: &Path, relative: &Path) -> Option<PathBuf> {
 }
 
 /// Tell whether the file a path leads to through its links carries a payload, None when it could not be judged.
-fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) -> Option<bool> {
+pub(super) fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) -> Option<bool> {
     let confirms = |content: &[u8], is_link: bool| {
         let verdict = judge.confirms(content, path, is_link);
         (!could_not_judge(verdict.as_deref())).then_some(verdict.is_some())

@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 
 use super::clean::clean;
 use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
-use super::index_state::{committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::index_state::{carries_where_it_leads, committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
 use super::result::{CheckoutResult, LiveResult};
 use super::scope::{digests, kept_within, skipped_within, unread};
 use super::behind_links::InfectedBehindLinks;
@@ -251,6 +251,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     }
     let fresh = StoredContent::new(checkout.git, repo, judge_of_staged);
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
+    let still_carries = |path: &SurrogateText| carries_where_it_leads(&repo.join(path_of_text(path)?), &path.with_surrogates_replaced(), judge_of_staged);
+    let not_taken_out = staged.iter().chain(staged_only.iter().filter(|path| still_carries(path) != Some(false))).cloned().collect();
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
         suspicious: to_review.left(repo),
@@ -262,6 +264,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         kept,
         failure: joined(&failure, links_unread),
         staged,
+        not_taken_out,
         cleared: gone.into_iter().chain(history_only).collect(),
         scan_error,
         unstaged,

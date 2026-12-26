@@ -180,6 +180,30 @@ fn a_file_behind_a_second_link_stays_on_your_disk_with_your_edit() {
 }
 
 #[test]
+fn a_staged_file_that_is_still_infected_on_your_disk_or_still_staged_is_not_said_to_be_removed() {
+    for state in ["behind-two-links", "index-locked"] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-still-{state}"));
+        written(&repo, FILE, &payload_tasks());
+        if state == "behind-two-links" {
+            linked(&repo, "../tools/t.json", "cfg/tasks.json");
+            linked(&repo, "cfg", ".vscode");
+        } else {
+            linked(&repo, "../tools/t.json", NAME);
+        }
+        git(&sandbox, &repo, &["add", "-A"]);
+        if state == "index-locked" {
+            fs::remove_file(repo.join(NAME)).unwrap();
+            fs::write(repo.join(".git/index.lock"), "").unwrap();
+        }
+        let done = saw(&sandbox, &repo, &["fix", "--json", "."], None);
+        let record: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap();
+        let result = &record["results"][0];
+        assert!(result["removed"] == serde_json::json!([]) && done.said().contains("your checkout is not clean"), "{state}: {result} {}", done.said());
+        assert!(repo.join(FILE).exists(), "{state}: {}", done.said());
+    }
+}
+
+#[test]
 fn a_staged_payload_that_any_versions_of_a_conflict_open_leaves_your_staged_changes() {
     for merge in ["stash", "resolve"] {
         let (sandbox, repo) = sandboxed(&format!("fix-staged-versions-{merge}"));
