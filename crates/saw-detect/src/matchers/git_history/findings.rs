@@ -12,7 +12,7 @@ use saw_utils::characters::first_characters;
 
 /// Say whether the content a merge introduced at some paths is still in the working tree. Takes the
 /// history, the merge and the paths. Returns the clause, per state and never collapsed to removed.
-fn liveness_note(history: &dyn HistoryReads, merge: &str, paths: &[String]) -> String {
+fn liveness_note(history: &dyn HistoryReads, merge: &str, paths: &[SurrogateText]) -> String {
     let states: Vec<Liveness> = paths.iter().map(|path| introduced_liveness(history, merge, path)).collect();
     let present = states.iter().filter(|state| **state == Liveness::Present).count();
     if present > 0 {
@@ -36,6 +36,10 @@ fn merge_finding(signature: &Signature, merge: &str, evidence: String, confidenc
     finding.confidence = confidence;
     finding.composed_evidence = true;
     finding
+}
+
+fn shown(paths: &[SurrogateText]) -> Vec<String> {
+    paths.iter().map(SurrogateText::with_surrogates_replaced).collect()
 }
 
 fn first_three(paths: &[String]) -> String {
@@ -62,16 +66,15 @@ fn what_the_merge_added(flagged: &MergeEvidence<Signature>) -> String {
 /// merge, the flagged paths with why, the loader signature and the heuristic signature. Returns the
 /// finding, graded by its loader paths, or None when neither signature is served.
 pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvidence<Signature>, loader: Option<&Signature>, heuristic: Option<&Signature>) -> Option<Finding> {
-    let exact: Vec<&SurrogateText> = flagged.flagged.keys().collect();
-    let paths: Vec<String> = exact.iter().map(|path| path.with_surrogates_replaced()).collect();
-    let loader_paths: Vec<SurrogateText> = exact.iter().filter(|path| flagged.flagged[**path].starts_with(LOADER_REASON_PREFIX)).map(|path| (*path).clone()).collect();
+    let paths: Vec<SurrogateText> = flagged.flagged.keys().cloned().collect();
+    let loader_paths: Vec<SurrogateText> = paths.iter().filter(|path| flagged.flagged[*path].starts_with(LOADER_REASON_PREFIX)).cloned().collect();
     let chosen = if loader_paths.is_empty() { heuristic } else { loader };
     let signature = chosen.or(heuristic).or(loader)?;
-    let why = &flagged.flagged[loader_paths.first().unwrap_or(exact[0])];
+    let why = &flagged.flagged[loader_paths.first().unwrap_or(&paths[0])];
     let evidence = format!(
         "{}; e.g. {} ({why}); {}; by {}",
         what_the_merge_added(flagged),
-        first_three(&paths),
+        first_three(&shown(&paths)),
         liveness_note(history, merge, &paths),
         author(history, merge),
     );
@@ -93,9 +96,8 @@ pub fn collision_attack_finding(signature: &Signature, oid: &str) -> Finding {
 /// Build the finding for a merge that carries a known payload other than a loader. Takes the
 /// history, the merge, its evidence and the signature. Returns the finding.
 pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvidence<Signature>, signature: &Signature) -> Finding {
-    let exact: Vec<&SurrogateText> = read.payloads.keys().collect();
-    let paths: Vec<String> = exact.iter().map(|path| path.with_surrogates_replaced()).collect();
-    let first = &read.payloads[exact[0]];
+    let paths: Vec<SurrogateText> = read.payloads.keys().cloned().collect();
+    let first = &read.payloads[&paths[0]];
     let what = match first.get("shown_as").filter(|shown| shown.is_truthy()) {
         Some(shown) => shown.display_text(),
         None => first.get("description").map_or_else(|| first.id(), |description| description.display_text()),
@@ -103,13 +105,13 @@ pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvid
     let evidence = format!(
         "{} file(s) where this merge holds a known payload that neither parent held; e.g. {} ({what}); {}; by {}",
         paths.len(),
-        first_three(&paths),
+        first_three(&shown(&paths)),
         liveness_note(history, merge, &paths),
         author(history, merge),
     );
     let mut finding = merge_finding(signature, merge, evidence, Confidence::Confirmed);
-    finding.related_paths = read.flagged.keys().map(SurrogateText::with_surrogates_replaced).collect();
-    finding.payload_paths = exact.into_iter().cloned().collect();
+    finding.related_paths = read.flagged.keys().cloned().collect();
+    finding.payload_paths = paths;
     finding
 }
 

@@ -89,7 +89,7 @@ fn body(item: &UncertainItem) -> Vec<String> {
 pub fn render_item(item: &UncertainItem) -> String {
     let mut head = vec![
         if item.confirmed { HEADER_CONFIRMED } else { HEADER }.to_string(),
-        format!("  path:    {}", shown(&item.path)),
+        format!("  path:    {}", shown(&item.path.with_surrogates_replaced())),
         format!("  type:    {}{}", shown(&item.category), if item.signature_id.is_empty() { String::new() } else { format!("  ({})", shown(&item.signature_id)) }),
     ];
     if !item.description.is_empty() {

@@ -29,7 +29,7 @@ impl Resolver for ChoicesMade<'_> {
         let made = match (question, &answer) {
             (Question::Delivery(asked), Answer::Delivery(given)) if given.action != UNANSWERED => Some(json!({"kind": "delivery", "commit": asked.commit, "action": given.action, "chosen": given.chosen.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>()})),
             (Question::Dependency(asked), Answer::Dependency(given)) if given.action != UNANSWERED => Some(json!({"kind": "package", "name": asked.name, "action": given.action})),
-            (Question::Finding(item), Answer::Finding(given)) => Some(json!({"kind": "file", "path": item.path, "action": given.action})),
+            (Question::Finding(item), Answer::Finding(given)) => Some(json!({"kind": "file", "path": item.path.with_surrogates_replaced(), "action": given.action})),
             _ => None,
         };
         self.made.extend(made);

@@ -65,7 +65,7 @@ fn went_in(history: &mut History<'_>, finding: &Finding) -> Option<WentIn> {
     }
     let reads: Vec<SurrogateText> = [finding.path.clone()]
         .into_iter()
-        .chain(finding.related_paths.iter().map(SurrogateText::from))
+        .chain(finding.related_paths.iter().cloned())
         .chain(finding.payload_paths.iter().cloned())
         .chain(finding.dated_with.iter().cloned())
         .collect();

@@ -31,7 +31,7 @@ pub fn unhandled_items(repo: &PlanRepo<'_>, findings: &[Finding], linked: &Linke
                 None => None,
             };
             Ok(Some(UncertainItem {
-                path: path.with_surrogates_replaced(),
+                path: path.clone(),
                 category: finding.category.clone(),
                 signature_id: finding.signature_id.clone(),
                 description: finding.description.clone(),
@@ -55,7 +55,7 @@ pub fn path_items(objects: &GitRepo<'_>, paths: &[SurrogateText], treeish: &str,
     for path in paths {
         let Some(Some(entry)) = naming_unread(unread, || stored_entry(objects, treeish, path)) else { continue };
         out.push(UncertainItem {
-            path: path.with_surrogates_replaced(),
+            path: path.clone(),
             category: "evil-merge".into(),
             description: "injected by a merge saw could not model".into(),
             preview: objects.blob_bytes(&entry.oid).unwrap_or_default(),
@@ -84,7 +84,7 @@ pub fn uncertain_items(objects: &GitRepo<'_>, findings: &[Finding], taken: &BTre
         seen.insert(path.clone());
         let came = origin(path);
         out.push(UncertainItem {
-            path: path.with_surrogates_replaced(),
+            path: path.clone(),
             category: finding.category.clone(),
             signature_id: finding.signature_id.clone(),
             description: finding.description.clone(),

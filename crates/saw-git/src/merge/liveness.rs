@@ -1,6 +1,8 @@
 //! Tells whether the content a merge introduced is still in the working tree, or was removed after.
 //! An identical blob proves the bytes survive; a different blob proves only that the file changed.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::history::reads::HistoryReads;
 
 /// Whether the blob a merge recorded at a path is still the blob at the newest commit.
@@ -26,7 +28,7 @@ impl Liveness {
 
 /// Tell whether the blob a merge recorded at a path is still the blob at the revision the history
 /// stands at, `HEAD` or a copy's. An unreadable revision is never reported as gone.
-pub fn introduced_liveness(history: &dyn HistoryReads, merge: &str, path: &str) -> Liveness {
+pub fn introduced_liveness(history: &dyn HistoryReads, merge: &str, path: &SurrogateText) -> Liveness {
     let Some(at_merge) = history.blob_id_at(merge, path) else { return Liveness::Unknown };
     let head = history.head_revision();
     match history.blob_id_at(head, path) {

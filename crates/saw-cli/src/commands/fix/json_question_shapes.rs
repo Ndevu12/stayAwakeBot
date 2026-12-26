@@ -132,7 +132,7 @@ pub fn file_asked(item: &UncertainItem) -> FileAsked {
     let either = |first: &String, second: &String| if first.is_empty() { second.clone() } else { first.clone() };
     FileAsked {
         kind: "file",
-        path: item.path.clone(),
+        path: item.path.with_surrogates_replaced(),
         category: item.category.clone(),
         signature_id: item.signature_id.clone(),
         description: item.description.clone(),
