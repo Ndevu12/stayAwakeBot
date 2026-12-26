@@ -25,8 +25,23 @@ pub(crate) fn global_settings(git: &Git, worktree: &Path) -> BTreeMap<String, St
 pub(crate) fn home_expanded(git: &Git, named: &str) -> Option<PathBuf> {
     match named.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => Some(home(git)?.join(rest.trim_start_matches(['/', '\\']))),
-        _ => Some(PathBuf::from(named)),
+        Some(rest) => Some(of_an_account(rest).unwrap_or_else(|| PathBuf::from(named))),
+        None => Some(PathBuf::from(named)),
     }
+}
+
+/// Write out a path that starts with the name of an account from that account's home folder, None
+/// for a name no account has.
+#[cfg(unix)]
+fn of_an_account(rest: &str) -> Option<PathBuf> {
+    let (name, below) = rest.split_once('/').unwrap_or((rest, ""));
+    Some(saw_platform::account::account_by_name(name)?.home.join(below))
+}
+
+/// Leave a path that starts with the name of an account to git.
+#[cfg(not(unix))]
+fn of_an_account(_: &str) -> Option<PathBuf> {
+    None
 }
 
 /// Find the operator's global ignore file when it exists: the one its global settings name, else

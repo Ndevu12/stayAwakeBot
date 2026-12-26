@@ -9,10 +9,11 @@ use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::inside_a_repository::is_bare_repository;
+use saw_git::repository_queries::{RepositoryQueries, git_folder_found};
 use saw_git::working_tree::checkouts::tracked_files;
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{StandsIn, path_of_text, path_text, walk_by_path};
+use saw_platform::files::{StandsIn, path_of_text, path_text, same_place, walk_by_path};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -91,7 +92,8 @@ impl<'a> CommitCopy<'a> {
             scratch.release_path(&folder);
             return None;
         }
-        let is_bare = !repo.join(".git").exists() && is_bare_repository(git, None, repo) == Some(true);
+        let is_its_own_git_folder = || git_folder_found(&RepositoryQueries::new(git, None, repo)).is_some_and(|git_folder| same_place(&git_folder, repo));
+        let is_bare = is_bare_repository(git, None, repo) == Some(true) && is_its_own_git_folder();
         let stands_in = if is_bare { StandsIn::a_checkout_of(repo, &folder) } else { StandsIn::new(repo, &folder, Arc::new(tracked)) }.with_submodules(stored.submodules.clone());
         let held_apart = held_apart(&folder, &stored.files);
         Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, versions: versions(&stored.files) })

@@ -11,6 +11,7 @@ use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{Style, to_string};
 
 use super::hooks::{hook_files, hooks_folder, hooks_in};
+use super::landing::Landing;
 use super::places::{LARGEST_CONFIG, Places, normalised, relative, resolved, text_of, words};
 use super::settings::{configured_paths, git_dir_of, top_of};
 use crate::calls::LS_FILES;
@@ -30,9 +31,9 @@ pub type Reader<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 /// Pick the changed paths that git or a hook manager runs, or reads to decide what runs, from each
 /// path's bytes before and after. None when git cannot say where hooks run from or what it tracks.
-pub fn run_on_arrival(git: &Git, repo: &Path, changed: &[String], before: Reader<'_>, after: Reader<'_>) -> Option<Vec<String>> {
+pub fn run_on_arrival(git: &Git, repo: &Path, landing: &Landing, changed: &[String], before: Reader<'_>, after: Reader<'_>) -> Option<Vec<String>> {
     let (folder, top, git_dir) = (hooks_folder(git, repo)?, top_of(git, repo)?, git_dir_of(git, repo)?);
-    let picked = hook_files(git, repo, changed)?;
+    let picked = hook_files(git, repo, landing)?;
     let tracked = tracked(git, repo)?;
     let configured = configured_paths(git, repo)?;
     let managers = hook_managers();

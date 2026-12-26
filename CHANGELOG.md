@@ -39,6 +39,10 @@ reader, not the mechanism or the weakness it closed.
   a folder named `~` in the folder you were in, and could refuse later commands there.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
   own is refused. git ran it.
+- `saw govern` holds an update that changes your own git settings file, when that file lies in the folder or your
+  `.gitconfig` is a link to it. It names the file, and you let the update in once you have checked it.
+- `saw govern` holds an update that brings a hook into your folder through a link: a linked hooks folder that the
+  update points elsewhere or replaces, and a hook that is itself a link to a file the update changes.
 - `saw fix` names each submodule the default branch records with a payload, and the command that repairs it. It said
   the branch was clean, and a new clone was infected again.
 - An infected file your commits reach through a link, or through a linked folder such as `.vscode`, is
@@ -91,6 +95,8 @@ reader, not the mechanism or the weakness it closed.
   too. saw called it a confirmed payload.
 - A `.gitignore` whose environment section ignores `.env` after two or more blank lines, or by `/.env`, `**/.env` or
   `*.env`, no longer gets the note that it may not ignore your environment file.
+- Under `saw govern`, `git --version`, `git --exec-path` and `git` alone print what git prints, with no warning about the
+  folder's settings, and `git --help` runs. `git -p` without a command no longer starts a pager the repository chose.
 
 ## [1.1.0] - 2026-12-26
 

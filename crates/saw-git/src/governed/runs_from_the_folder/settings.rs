@@ -46,6 +46,12 @@ pub fn settings_running_working_tree_files(git: &Git, place: &Path, top: Option<
     picked
 }
 
+/// Tell whether a setting includes another settings file.
+pub(super) fn includes(key: &str) -> bool {
+    let lowered = key.to_lowercase();
+    INCLUDES.contains(&lowered.as_str()) || (lowered.starts_with("includeif.") && lowered.ends_with(".path"))
+}
+
 /// Find the settings that name a file or folder for git to run, copy hooks from or include, each as
 /// `key=value`, the path, and whether the path is the setting's own program or folder.
 pub fn named_paths(git: &Git, top: &Path, git_dir: &Path, settings: &[PlacedSetting]) -> Vec<(String, PathBuf, bool)> {
@@ -56,7 +62,7 @@ pub fn named_paths(git: &Git, top: &Path, git_dir: &Path, settings: &[PlacedSett
         let places = Places { git, top: top.to_path_buf(), git_dir: git_dir.to_path_buf(), beside: beside.clone() };
         let from_top = places.beside(top);
         let mut paths: Vec<(PathBuf, bool)> = Vec::new();
-        if INCLUDES.contains(&lowered.as_str()) || (lowered.starts_with("includeif.") && lowered.ends_with(".path")) {
+        if includes(key) {
             paths.extend(candidates(&words(value, &places), &places).into_iter().map(|path| (path, true)));
         } else if FOLDER_KEYS.contains(&lowered.as_str()) {
             paths.extend(candidates(&words(value, &places), &from_top).into_iter().map(|path| (path, true)));
@@ -78,9 +84,8 @@ pub fn named_paths(git: &Git, top: &Path, git_dir: &Path, settings: &[PlacedSett
     named
 }
 
-/// List the files and folders in the working tree that the folder's own configuration, local,
-/// global or included, has git run or include, None when git could not list it.
-pub fn configured_paths(git: &Git, repo: &Path) -> Option<BTreeSet<String>> {
+/// List the folder's own configuration, local, global or included, None when git could not.
+pub(super) fn listed_settings(git: &Git, repo: &Path) -> Option<Vec<PlacedSetting>> {
     let top = top_of(git, repo)?;
     let listed = output_of(git, &Request::new(Some(repo), CONFIG_LIST_WITH_SCOPES.call()))?;
     let fields: Vec<&[u8]> = listed.split(|byte| *byte == 0).collect();
@@ -97,6 +102,13 @@ pub fn configured_paths(git: &Git, repo: &Path) -> Option<BTreeSet<String>> {
         };
         settings.push((key.to_string(), Some(value.to_string()), beside));
     }
+    Some(settings)
+}
+
+/// List the files and folders in the working tree that the folder's own configuration has git run
+/// or include, None when git could not list it.
+pub fn configured_paths(git: &Git, repo: &Path) -> Option<BTreeSet<String>> {
+    let (top, settings) = (top_of(git, repo)?, listed_settings(git, repo)?);
     let git_dir = git_dir_of(git, repo).unwrap_or_else(|| top.join(".git"));
     Some(named_paths(git, &top, &git_dir, &settings).iter().filter_map(|(_, path, _)| in_the_tree(&top, path)).collect())
 }

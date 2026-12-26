@@ -10,6 +10,11 @@ use super::tables::{brings_no_files, table};
 const GIT_AS_COMMANDS: [(&str, &str); 4] = [("--help", "help"), ("-h", "help"), ("--version", "version"), ("-v", "version")];
 const MOST_ALIASES: usize = 16;
 
+/// Name the command git runs for one of its own options, `version` for `--version`.
+pub fn command_of_an_option(option: &str) -> Option<&'static str> {
+    GIT_AS_COMMANDS.iter().find(|(given, _)| *given == option).map(|(_, command)| *command)
+}
+
 /// How a command line reads: the subcommand after aliases, its arguments and the folder it acts
 /// on, or why it could not be read.
 #[derive(Debug, Default)]
@@ -51,7 +56,7 @@ fn read_expanding(args: &[String], folder: &Path, alias_of: &dyn Fn(&Path, &str)
         if !arg.starts_with('-') {
             break;
         }
-        if let Some((_, sub)) = GIT_AS_COMMANDS.iter().find(|(option, _)| *option == arg) {
+        if let Some(sub) = command_of_an_option(arg) {
             return read_as(Some(sub.to_string()), &args[index + 1..], folder);
         }
         if table("global_queries").contains(&arg) || arg.starts_with("--list-cmds=") {

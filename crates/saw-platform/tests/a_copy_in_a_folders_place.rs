@@ -91,11 +91,13 @@ fn a_copy_of_a_bare_repository_is_followed_like_a_checkout_beside_it() {
     for made in [bare.join("hooks"), bare.join("own"), copy.join("hooks"), copy.join("tools"), above.join("checkout-0")] {
         fs::create_dir_all(made).unwrap();
     }
+    put_link(Path::new("../elsewhere"), &bare.join("modules")).unwrap();
     let stands_in = StandsIn::a_checkout_of(&bare, &copy).with_submodules(vec![PathBuf::from("vendor/lib")]);
     let checkout = above.join("checkout-1");
     for (target, expected, on_disk, way) in [
         ("../hooks/x", checkout.join("hooks/x"), copy.join("hooks/x"), Way::Open),
-        ("../.git/hooks/x", bare.join("hooks/x"), bare.join("hooks/x"), Way::Open),
+        ("../.git/hooks/x", checkout.join(".git/hooks/x"), bare.join("hooks/x"), Way::Open),
+        ("../.git/modules/a/config", checkout.join(".git/modules/a/config"), bare.join("modules/a/config"), Way::Open),
         ("../.git/hooks/../../tools/x", checkout.join("tools/x"), copy.join("tools/x"), Way::Open),
         ("../vendor/lib/../../tools/x", checkout.join("tools/x"), copy.join("tools/x"), Way::Open),
         ("../own/x", checkout.join("own/x"), copy.join("own/x"), Way::Open),
@@ -107,6 +109,5 @@ fn a_copy_of_a_bare_repository_is_followed_like_a_checkout_beside_it() {
         let (leads_to, found) = stands_in.followed(&place);
         assert_eq!((leads_to, stands_in.on_disk(&place), found), (expected, on_disk, way), "{target}");
     }
-    assert_eq!(stands_in.hooks_folder_in_the_checkout(&bare.join(".githooks")), Some(checkout.join(".githooks")));
-    assert_eq!(stands_in.hooks_folder_in_the_checkout(&bare.join("hooks")), None);
+    assert_eq!(stands_in.checkout_of_a_bare_repository(), Some(checkout.as_path()));
 }

@@ -32,8 +32,11 @@ pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &En
     starts_no_program_in(git, folder, args, environ).is_some()
 }
 
-/// Tell the same, giving the repository read plainly, none when the command acts on none.
+/// Tell the same, giving the repository read plainly, none when the command acts on none, unread when it needs none.
 pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> Option<Judgement> {
+    if typed_command::needs_no_repository(args) {
+        return Some(Judgement::Unread);
+    }
     if names_a_repository_or_settings(environ) {
         return None;
     }

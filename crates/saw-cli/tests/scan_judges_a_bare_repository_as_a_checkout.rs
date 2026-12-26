@@ -97,24 +97,58 @@ fn a_folder_of_the_project_named_like_one_of_git_is_no_place_git_runs() {
     linked(&repo, "config", "settings");
     committed(&sandbox, &repo);
     let bare = bare_clone(&sandbox, &repo);
-    for options in [&[][..], &["--branches"]] {
-        let result = result_of(&sandbox, &bare, options);
-        assert_eq!(result["verdict"], "clean", "{options:?}: {result}");
+    for own_entry in [false, true] {
+        if own_entry {
+            fs::write(bare.join(".git"), "gitdir: .\n").unwrap();
+        }
+        for options in [&[][..], &["--branches"]] {
+            let result = result_of(&sandbox, &bare, options);
+            assert_eq!(result["verdict"], "clean", "{own_entry} {options:?}: {result}");
+        }
     }
 }
 
 #[test]
 fn a_link_into_the_hooks_folder_a_bare_repository_names_is_found() {
-    let sandbox = Isolated::new("bare-named-folder").unwrap();
+    for named in [".githooks", "hooks", "hooks/git", "config/git-hooks"] {
+        let sandbox = Isolated::new(&format!("bare-named-{}", named.replace('/', "-"))).unwrap();
+        let repo = repository(&sandbox);
+        written(&repo, &format!("{named}/pre-commit"), "true\n");
+        linked(&repo, &format!("../{named}/pre-commit"), "docs/a");
+        committed(&sandbox, &repo);
+        let bare = bare_clone(&sandbox, &repo);
+        git(&sandbox, &bare, &["config", "core.hooksPath", named]);
+        for options in [&[][..], &["--branches"]] {
+            let result = result_of(&sandbox, &bare, options);
+            assert_eq!(paths_with(&result, "symlink-write-redirect"), ["docs/a"], "{named} {options:?}: {result}");
+        }
+        git(&sandbox, &bare, &["config", "core.hooksPath", bare.join(named).to_str().unwrap()]);
+        let result = result_of(&sandbox, &bare, &[]);
+        assert!(paths_with(&result, "symlink-write-redirect").is_empty(), "{named} by its whole path: {result}");
+        git(&sandbox, &bare, &["config", "core.hooksPath", named]);
+        git(&sandbox, &bare, &["config", "--add", "core.hooksPath", ""]);
+        let result = result_of(&sandbox, &bare, &[]);
+        assert!(paths_with(&result, "symlink-write-redirect").is_empty(), "{named} turned off: {result}");
+    }
+}
+
+#[test]
+fn a_link_below_the_git_folder_is_judged_by_its_name_whatever_the_bare_folder_is_called() {
+    let sandbox = Isolated::new("bare-below-git").unwrap();
     let repo = repository(&sandbox);
-    written(&repo, ".githooks/pre-commit", "true\n");
-    linked(&repo, "../.githooks/pre-commit", "docs/a");
+    for (at, target) in [("a", ".git/modules/a/hooks/pre-commit"), ("b", ".git/config.worktree"), ("c", ".git"), ("d", ".git/info")] {
+        linked(&repo, target, at);
+    }
     committed(&sandbox, &repo);
     let bare = bare_clone(&sandbox, &repo);
-    git(&sandbox, &bare, &["config", "core.hooksPath", ".githooks"]);
+    let other = bare.with_file_name("project");
+    fs::rename(&bare, &other).unwrap();
+    linked(&other, "../elsewhere", "modules");
+    let checkout = result_of(&sandbox, &repo, &[]);
+    assert_eq!(paths_with(&checkout, "symlink-write-redirect"), ["a", "b", "c"], "{checkout}");
     for options in [&[][..], &["--branches"]] {
-        let result = result_of(&sandbox, &bare, options);
-        assert_eq!(paths_with(&result, "symlink-write-redirect"), ["docs/a"], "{options:?}: {result}");
+        let result = result_of(&sandbox, &other, options);
+        assert_eq!(found(&result).keys().collect::<Vec<_>>(), found(&checkout).keys().collect::<Vec<_>>(), "{options:?}: {result}");
     }
 }
 

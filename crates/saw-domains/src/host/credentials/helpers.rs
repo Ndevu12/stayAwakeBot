@@ -1,6 +1,7 @@
 //! Works out which credential helpers git runs for https://github.com, and from that whether git is
 //! set up to read a token cached in the platform's store.
 
+use saw_git::governed::runs_from_the_folder::MACHINE_SETTINGS_FILES;
 use saw_git::operator_settings::SettingEntry;
 use saw_platform::network::proxy::unquote;
 use saw_utils::characters::lowercase_text;
@@ -20,7 +21,6 @@ pub type PlaceHelpers = (Vec<HelperOrigin>, bool);
 const HELPERS_THAT_READ_NO_STORE: &[&str] = &["store", "cache"];
 const SYSTEM_CONFIG_PREFIXES: &[&str] =
     &["/library/developer/commandlinetools/", "/applications/xcode.app/", "/usr/local/git/"];
-const SYSTEM_CONFIG_EXACT: &[&str] = &["/etc/gitconfig", "/usr/local/etc/gitconfig", "/opt/homebrew/etc/gitconfig"];
 
 fn origin_path(origin: &str) -> &str {
     if lowercase_text(origin).starts_with("file:") { origin.split_once(':').map_or(origin, |(_, path)| path) } else { origin }
@@ -28,7 +28,7 @@ fn origin_path(origin: &str) -> &str {
 
 fn is_system_config(origin: &str) -> bool {
     let path = lowercase_text(origin_path(origin));
-    SYSTEM_CONFIG_EXACT.contains(&path.as_str()) || SYSTEM_CONFIG_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+    MACHINE_SETTINGS_FILES.contains(&path.as_str()) || SYSTEM_CONFIG_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
 }
 
 /// Find the read-only system settings file that alone sets the active helper. Takes the helpers in

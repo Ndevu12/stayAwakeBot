@@ -18,9 +18,6 @@ const NOWHERE: &str = ".git/nowhere";
 /// The name of the git folder of a checkout.
 const GIT_FOLDER: &str = ".git";
 
-/// The names under which a git folder has its own hooks and settings.
-const OF_A_GIT_FOLDER: [&str; 2] = ["hooks", "config"];
-
 /// A folder and a copy of other files that is read in its place, the way the folder would be with those files checked out there.
 /// What is in the folder stays, but for the files its checkout tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,10 +80,9 @@ impl StandsIn {
         StandsIn { git_folder: Some(git_folder), ..StandsIn::new(&place, copy, Arc::default()) }
     }
 
-    /// Give the place in a checkout of a hooks folder that the settings of a bare repository name by a path of their own.
-    pub fn hooks_folder_in_the_checkout(&self, hooks: &Path) -> Option<PathBuf> {
-        let inside = hooks.strip_prefix(self.git_folder.as_ref()?).ok()?;
-        (!OF_A_GIT_FOLDER.iter().any(|own| inside.starts_with(own))).then(|| self.folder.join(inside))
+    /// Give the place of the checkout a copy of a bare repository stands for.
+    pub fn checkout_of_a_bare_repository(&self) -> Option<&Path> {
+        self.git_folder.as_ref().map(|_| self.folder.as_path())
     }
 
     /// Name the places where the files of the copy have submodules.
@@ -133,7 +129,7 @@ impl StandsIn {
         Ok(names.into_iter().filter(|name| self.read_at(&led_to.join(name)).symlink_metadata().is_ok()).map(|name| folder.join(name)).collect())
     }
 
-    /// Follow every link and `..` of a path as they lead with the copy at the folder's place. What lies in the copy is named as in the folder.
+    /// Follow every link and `..` of a path as they lead with the copy at the folder's place, the links a bare repository has in its own folder left out. What lies in the copy is named as in the folder.
     pub fn real_path(&self, path: &Path) -> PathBuf {
         self.followed(path).0
     }
@@ -162,11 +158,14 @@ impl StandsIn {
                 continue;
             }
             at.push(part);
+            if self.in_the_git_folder(&at).is_some() {
+                continue;
+            }
             let stored = at.strip_prefix(&self.folder).ok().and_then(|inside| self.stored_links.get(inside).cloned());
             if let Some(target) = stored.or_else(|| fs::read_link(self.read_at(&at)).ok()) {
                 links += 1;
                 if links > MOST_LINKS {
-                    return (self.in_the_git_folder(&at).unwrap_or(at), Way::Loops);
+                    return (at, Way::Loops);
                 }
                 at.pop();
                 at = walk_down(&target, &mut left).unwrap_or(at);
@@ -175,10 +174,10 @@ impl StandsIn {
                 at = self.folder.clone();
             }
         }
-        (self.in_the_git_folder(&at).unwrap_or(at), way)
+        (at, way)
     }
 
-    /// Give the place in a bare repository of a path in the git folder of its checkout.
+    /// Give the place to read a path in the git folder of a checkout, when that folder is a bare repository elsewhere.
     fn in_the_git_folder(&self, path: &Path) -> Option<PathBuf> {
         let inside = path.strip_prefix(self.folder.join(GIT_FOLDER)).ok()?;
         self.git_folder.as_ref().map(|git_folder| git_folder.components().chain(inside.components()).collect())
