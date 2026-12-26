@@ -8,6 +8,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use saw_platform::files::answers_in_other_letters;
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::write::*;
 
@@ -84,8 +85,9 @@ fn only_old_contents_never_put_in_place_are_cleared() {
     let root = sandbox.folder("work").unwrap();
     let day = Duration::from_secs(24 * 60 * 60);
     let (abandoned, recent) = (".saw-0123456789abcdef.jsonl", ".saw-fedcba9876543210.jsonl");
-    let own = [".saw-0123456789ABCDEF.jsonl", ".saw-0123456789abcdef.my notes.jsonl", ".saw-0123456789abcdef.txt", ".saw-notes.jsonl", "npm.jsonl"];
-    for name in [abandoned, recent].into_iter().chain(own) {
+    let in_capitals = Some(".saw-0123456789ABCDEF.jsonl").filter(|_| !answers_in_other_letters(&root));
+    let own: Vec<&str> = in_capitals.into_iter().chain([".saw-0123456789abcdef.my notes.jsonl", ".saw-0123456789abcdef.txt", ".saw-notes.jsonl", "npm.jsonl"]).collect();
+    for name in [abandoned, recent].into_iter().chain(own.iter().copied()) {
         fs::write(root.join(name), b"x").unwrap();
         if name != recent {
             fs::File::options().write(true).open(root.join(name)).unwrap().set_modified(SystemTime::now() - 2 * day).unwrap();
