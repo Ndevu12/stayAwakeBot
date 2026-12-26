@@ -1,13 +1,13 @@
 //! The engine's own scan as `saw fix` reads it: a folder's findings and the live checkout read.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
 use saw_engine::judge::Judgement;
 use saw_engine::planner::{LocalPlanner, PlannedTarget, TargetKind};
-use saw_engine::policy::{JudgedRepository, Policy, ScanOptions};
+use saw_engine::policy::{Coverage, JudgedRepository, Policy, ScanOptions};
 use saw_git::{Git, Pass};
 use saw_platform::files::{LocalDisk, path_of_text};
 use saw_engine::scan::{LocalRun, ScanSession};
@@ -84,6 +84,11 @@ impl EngineReads<'_> {
         let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };
         let judged = whole.judged(&target, &display.into());
         if judged.held_nothing_to_read() { FolderScan::default() } else { FolderScan::from(&judged) }
+    }
+
+    /// Give the committed files among some that lie in no folder the operator's settings leave out.
+    pub fn read_among(&self, files: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+        Coverage::committed_and_read(self.run.options, files)
     }
 
     /// Scan a planned target under the name its report shows.

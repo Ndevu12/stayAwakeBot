@@ -228,14 +228,15 @@ fn names_in(folder: &Path) -> BTreeSet<SurrogateText> {
     found.files.iter().chain(found.links.iter().map(|link| &link.path)).map(|path| exact_name(path)).collect()
 }
 
-/// List each stored file with no place of its own in a folder: another one has it, or shares it, on a disk that takes two names for one.
-fn held_apart(folder: &Path, stored: &Entries) -> Vec<HeldApart> {
+/// List each stored file or link with no place of its own in a folder: another one has it, or shares it, on a disk that takes two names for one.
+pub fn held_apart(folder: &Path, stored: &Entries) -> Vec<HeldApart> {
     let there = names_in(folder);
     let folded = |name: &SurrogateText| composed_path(&name.as_replaced_str(), true);
-    let shared: BTreeSet<String> = stored.keys().filter(|name| !there.contains(*name)).map(folded).collect();
+    let files = || stored.iter().filter(|(_, listed)| is_a_file(listed));
+    let shared: BTreeSet<String> = files().map(|(name, _)| name).filter(|name| !there.contains(*name)).map(folded).collect();
     if shared.is_empty() {
         return Vec::new();
     }
-    let apart = stored.iter().filter(|(name, _)| shared.contains(&folded(name)));
+    let apart = files().filter(|(name, _)| shared.contains(&folded(name)));
     apart.filter_map(|(name, listed)| listed.last().map(|(mode, object)| HeldApart { path: name.clone(), mode: mode.clone(), object: object.clone() })).collect()
 }

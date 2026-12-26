@@ -1,7 +1,7 @@
 //! What a fix sent for a pull request says, written by the fix report: the body, the issue and the outcome line.
 
 use saw_act::fix::branches::passed_over_fix_branches;
-use saw_act::fix::{BuiltFix, PullRequestText};
+use saw_act::fix::{BuiltFix, PullRequestText, told_in_a_pull_request};
 use saw_act::pull_request::IssueRequest;
 use saw_git::naming::SIBLING_LIMIT;
 use saw_model::finding::Finding;
@@ -17,7 +17,7 @@ impl PullRequestText for ReportedPullRequest {
     fn body(&self, slug: &str, fix: &BuiltFix) -> String {
         let changes: Vec<AppliedChange> = fix.applied.iter().map(|applied| AppliedChange { action: applied.action.clone(), path: applied.path.with_surrogates_replaced() }).collect();
         let computed: Vec<ReviewItem> = fix.computed.iter().map(|item| review_item(&item.path.with_surrogates_replaced(), item.line, &item.signature_id, &item.reason, &item.action.with_surrogates_replaced())).collect();
-        let manual: Vec<ReviewItem> = fix.manual.iter().map(|item| review_item(&item.path.with_surrogates_replaced(), item.line, &item.signature_id, &item.reason, &item.action.with_surrogates_replaced())).collect();
+        let manual: Vec<ReviewItem> = fix.manual.iter().map(told_in_a_pull_request).map(|item| review_item(&item.path.with_surrogates_replaced(), item.line, &item.signature_id, &item.reason, &item.action.with_surrogates_replaced())).collect();
         let parts = PrBodyParts { computed: &computed, suspicious: &fix.suspicious, manual: &manual, findings: &fix.findings, advisories: &fix.advisories, base: &fix.base, left_out: &fix.checkout.left_out };
         pr_body(slug, &changes, &parts)
     }
