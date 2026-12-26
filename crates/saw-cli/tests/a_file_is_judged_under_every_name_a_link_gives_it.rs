@@ -4,13 +4,15 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use saw_platform::sandbox::Isolated;
 use support::hooked_repository::Hooked;
 use support::linked_tool_folder::{CLEAN_TASKS, committed, linked, payload_agent_settings, payload_tasks, scanned, written};
-use support::payload_repository::{git, repository, saw};
+use support::payload_repository::{git, ran, repository, saw};
 
 #[test]
 fn a_linked_tool_folder_is_judged_by_the_name_of_the_link() {
@@ -59,6 +61,36 @@ fn a_linked_tool_folder_that_cannot_be_opened_is_not_called_clean() {
     let said = saw(&sandbox, &repo, &["scan", "."], None);
     fs::set_permissions(repo.join("dist"), fs::Permissions::from_mode(0o755)).unwrap();
     assert!(said.said().contains(".vscode") && said.code != Some(0), "{}", said.said());
+}
+
+/// Scan some paths in the shell's way from a folder, giving each verdict and the paths found.
+fn scanned_from(sandbox: &Isolated, repo: &Path, folder: &str, named: &str) -> (Vec<String>, BTreeSet<String>) {
+    let typed = format!("cd {folder} && '{}' scan --json {named}", env!("CARGO_BIN_EXE_saw"));
+    let said = ran(sandbox, Path::new("/bin/sh"), &["-c", &typed], repo, None);
+    let report: serde_json::Value = serde_json::from_slice(&said.stdout).unwrap_or_else(|_| panic!("{named}: {}", said.said()));
+    let results = report["results"].as_array().unwrap();
+    let found = results.iter().flat_map(|result| result["findings"].as_array().unwrap()).map(|finding| finding["path"].as_str().unwrap().to_string());
+    (results.iter().map(|result| result["verdict"].as_str().unwrap().to_string()).collect(), found.collect())
+}
+
+#[test]
+fn a_path_named_through_a_link_is_judged_by_the_name_it_was_given() {
+    let sandbox = Isolated::new("linked-tool-folder-named").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, "tools/kept/tasks.json", &payload_tasks());
+    written(&repo, "tools/clean/tasks.json", CLEAN_TASKS);
+    linked(&repo, "tools/kept", ".vscode");
+    linked(&repo, "../tools/clean", "app/.vscode");
+    committed(&sandbox, &repo);
+    let found = BTreeSet::from([".vscode/tasks.json".to_string()]);
+    for (folder, named) in [(".", ".vscode"), (".", ".vscode/"), (".", ".vscode/tasks.json"), (".vscode", "."), (".vscode", "tasks.json"), ("tools", "../.vscode")] {
+        let (verdicts, paths) = scanned_from(&sandbox, &repo, folder, named);
+        assert!(verdicts.contains(&"infected".to_string()) && paths == found, "{folder} {named}: {verdicts:?} {paths:?}");
+    }
+    for (folder, named) in [(".", "app/.vscode"), (".", "app/.vscode/tasks.json"), ("app/.vscode", "."), (".", "tools/kept"), (".", "tools/kept/tasks.json")] {
+        let (verdicts, paths) = scanned_from(&sandbox, &repo, folder, named);
+        assert!(verdicts.iter().all(|verdict| verdict == "clean") && paths.is_empty(), "{folder} {named}: {verdicts:?} {paths:?}");
+    }
 }
 
 #[test]
