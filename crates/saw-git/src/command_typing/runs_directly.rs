@@ -3,10 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use super::command_line::command_of_an_option;
 use super::destinations::reaches_this_machine;
 use super::git_reads::Git;
 use super::subcommand_options::{options_name_what_saw_checks, resolve};
 use super::tables::{brings_no_files, table};
+use super::typed_command::needs_no_repository;
 use super::Environment;
 
 /// What the stand-in does with a command.
@@ -31,12 +33,15 @@ pub fn decide(tool: &str, args: &[String], folder: &Path, environ: &Environment,
 }
 
 fn git_decision(args: &[String], folder: &Path, environ: &Environment, git: &Git) -> Decision {
+    if needs_no_repository(args) {
+        return Decision::RunsAsTyped;
+    }
     let line = read_git_line(args);
     if !line.read {
         return Decision::Checked;
     }
     let Some(at) = line.subcommand else { return Decision::RunsAsTyped };
-    let sub = args[at].as_str();
+    let sub = command_of_an_option(&args[at]).unwrap_or(&args[at]);
     if !brings_no_files(sub) || line.names_a_work_tree || environ.contains_key("GIT_WORK_TREE") {
         return Decision::Checked;
     }
@@ -63,7 +68,7 @@ pub struct Place<'a> {
 
 /// A git command line read through git's global options.
 pub struct GitLine<'a> {
-    /// Where the subcommand is, when git reaches one.
+    /// Where the subcommand is, or the option git runs one for, when git reaches one.
     pub subcommand: Option<usize>,
     /// Each `-C <path>` before the subcommand, in order.
     pub folders: Vec<&'a str>,
@@ -82,7 +87,7 @@ pub fn read_git_line(args: &[String]) -> GitLine<'_> {
         GitLine { subcommand: None, folders: Vec::new(), read: true, settings: Vec::new(), names_a_work_tree: false };
     let mut i = 0;
     while let Some(arg) = args.get(i).map(String::as_str) {
-        if !arg.starts_with('-') {
+        if !arg.starts_with('-') || command_of_an_option(arg).is_some() {
             line.subcommand = Some(i);
             return line;
         }

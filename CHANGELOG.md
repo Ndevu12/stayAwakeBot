@@ -44,6 +44,8 @@ reader, not the mechanism or the weakness it closed.
   checkout. A staged copy of it leaves the staged changes too.
 - Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
+- Under `saw govern`, `git --version`, `git --exec-path` and `git` alone print what git prints, with no warning about the
+  folder's settings, and `git --help` runs. `git -p` without a command no longer starts a pager the repository chose.
 
 ## [1.1.0] - 2026-12-26
 

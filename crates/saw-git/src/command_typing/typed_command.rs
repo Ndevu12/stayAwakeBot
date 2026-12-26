@@ -1,6 +1,7 @@
 //! A git command the way the operator typed it, read the way saw's `typed_command` reads it: the
 //! settings its command line and environment give and what names its repository.
 
+use super::command_line::command_of_an_option;
 use super::Environment;
 
 pub const LOCATION_VARIABLES: [&str; 9] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -13,8 +14,11 @@ const OPTIONS_WITH_A_SEPARATE_VALUE: [&str; 5] = ["-C", "-c", "--git-dir", "--wo
 const OPTIONS_NOT_READ: [&str; 6] = ["--super-prefix", "--attr-source", "--shallow-file", "--config-env", "--exec-path", "--list-cmds"];
 const KEPT_FLAGS: [&str; 9] = ["--no-replace-objects", "--no-lazy-fetch", "--no-optional-locks", "--no-advice",
     "--literal-pathspecs", "--no-literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs"];
-const DROPPED_FLAGS: [&str; 4] = ["-p", "--paginate", "-P", "--no-pager"];
-const PRINTS_AND_STOPS: [&str; 8] = ["-h", "--help", "-v", "--version", "--exec-path", "--html-path", "--man-path", "--info-path"];
+const PAGER_FLAGS: [&str; 2] = ["-p", "--paginate"];
+const NO_PAGER_FLAGS: [&str; 2] = ["-P", "--no-pager"];
+const PRINTS_AND_STOPS: [&str; 4] = ["--exec-path", "--html-path", "--man-path", "--info-path"];
+const LISTS_COMMANDS: &str = "--list-cmds=";
+const BUILD_OPTIONS: &str = "--build-options";
 pub const NOT_READ: &str = "how git would run this command cannot be checked";
 
 /// A git command read through git's own options.
@@ -31,7 +35,9 @@ pub struct TypedCommand {
     pub settings: Vec<(String, Option<String>)>,
     /// The variables that name the repository, with their values.
     pub locations: Vec<(String, String)>,
-    /// The subcommand, empty before one is read.
+    /// Whether the last of git's own pager options asks for one.
+    pub asks_for_a_pager: bool,
+    /// The subcommand, empty when the line names none.
     pub sub: String,
     /// The arguments after the subcommand.
     pub rest: Vec<String>,
@@ -71,42 +77,68 @@ impl TypedCommand {
 }
 
 /// Read a git command line through git's own options and its environment, or give `NOT_READ` when
-/// git would not reach a subcommand saw can read or its settings cannot be read.
+/// an option or the settings cannot be read.
 pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, &'static str> {
     let mut settings = environment_settings(environment).ok_or(NOT_READ)?;
     if UNREAD_VARIABLES.iter().any(|name| environment.get(*name).is_some_and(|value| !value.is_empty())) {
         return Err(NOT_READ);
     }
-    let mut command = TypedCommand { flags: pathspec_flags(environment), ..TypedCommand::default() };
+    let mut command = read_line(args)?;
+    settings.append(&mut command.settings);
+    command.settings = settings;
+    command.flags = pathspec_flags(environment).into_iter().chain(command.flags).collect();
+    command.locations = LOCATION_VARIABLES
+        .iter()
+        .filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).map(|value| (name.to_string(), value.clone())))
+        .collect();
+    if command.namespace.is_empty() {
+        command.namespace = environment.get("GIT_NAMESPACE").cloned().unwrap_or_default();
+    }
+    command.template = environment.get(TEMPLATE_VARIABLE).cloned().unwrap_or_default();
+    command.setting_files = SETTING_FILE_VARIABLES.iter().filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).cloned()).collect();
+    Ok(command)
+}
+
+/// Tell whether git answers a command line without opening a repository or starting a program: with its version, one of
+/// its own folders, its commands or how to use it.
+pub fn needs_no_repository(args: &[String]) -> bool {
+    read_line(args).is_ok_and(|command| match command.sub.as_str() {
+        _ if command.asks_for_a_pager => false,
+        "" => command.rest.is_empty() && args.last().is_none_or(|last| !last.is_empty()),
+        "version" => command.rest.iter().all(|arg| arg == BUILD_OPTIONS || !arg.starts_with('-')),
+        _ => false,
+    })
+}
+
+/// Read what a git command line gives by itself.
+fn read_line(args: &[String]) -> Result<TypedCommand, &'static str> {
+    let mut command = TypedCommand::default();
     let mut index = 0;
     while index < args.len() {
         let arg = args[index].as_str();
-        if !arg.starts_with('-') {
-            command.settings = settings;
-            command.locations = LOCATION_VARIABLES
-                .iter()
-                .filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).map(|value| (name.to_string(), value.clone())))
-                .collect();
-            if command.namespace.is_empty() {
-                command.namespace = environment.get("GIT_NAMESPACE").cloned().unwrap_or_default();
-            }
-            command.template = environment.get(TEMPLATE_VARIABLE).cloned().unwrap_or_default();
-            command.setting_files = SETTING_FILE_VARIABLES.iter().filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).cloned()).collect();
-            command.sub = arg.to_string();
+        if let Some(sub) = if arg.starts_with('-') { command_of_an_option(arg) } else { Some(arg) } {
+            command.sub = sub.to_string();
             command.rest = args[index + 1..].to_vec();
+            return Ok(command);
+        }
+        if PRINTS_AND_STOPS.contains(&arg) || arg.starts_with(LISTS_COMMANDS) {
+            command.asks_for_a_pager = false;
             return Ok(command);
         }
         let (name, value) = match arg.split_once('=') {
             Some((name, value)) => (name, Some(value)),
             None => (arg, None),
         };
-        if PRINTS_AND_STOPS.contains(&arg) || OPTIONS_NOT_READ.contains(&name) {
+        if OPTIONS_NOT_READ.contains(&name) {
             return Err(NOT_READ);
         }
-        if KEPT_FLAGS.contains(&arg) || DROPPED_FLAGS.contains(&arg) {
-            if KEPT_FLAGS.contains(&arg) {
-                command.flags.push(arg.to_string());
-            }
+        if KEPT_FLAGS.contains(&arg) {
+            command.flags.push(arg.to_string());
+            index += 1;
+            continue;
+        }
+        if PAGER_FLAGS.contains(&arg) || NO_PAGER_FLAGS.contains(&arg) {
+            command.asks_for_a_pager = PAGER_FLAGS.contains(&arg);
             index += 1;
             continue;
         }
@@ -140,7 +172,7 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
                 if key.is_empty() {
                     return Err(NOT_READ);
                 }
-                settings.push((key, setting));
+                command.settings.push((key, setting));
             }
             "--git-dir" => command.git_dir = value,
             "--work-tree" => command.work_tree = value,
@@ -148,7 +180,7 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
             _ => {}
         }
     }
-    Err(NOT_READ)
+    Ok(command)
 }
 
 /// Read the settings a command's environment gives git, in the order git reads them. None when one
