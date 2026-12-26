@@ -21,8 +21,12 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - Under `saw govern`, a merge, rebase, cherry-pick, revert, stash or pull names the author and committer exported in
   the environment, as git does. It named the one in git's settings, and stopped when none was set there.
+- Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
+  folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
   own is refused. git ran it.
+- `saw fix` names each submodule the default branch records with a payload, and the command that repairs it. It said
+  the branch was clean, and a new clone was infected again.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.

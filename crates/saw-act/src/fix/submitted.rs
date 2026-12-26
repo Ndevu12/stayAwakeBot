@@ -7,6 +7,7 @@ use saw_model::fix_report::submit_result::{SubmitKind, SubmitResult};
 use super::build_parts::{BuiltFix, Stopped};
 use super::prepare::{ReviewText, blocked_by, left, signing_note, still_infected, suspicious_only, verdict};
 use super::still_stored::only_the_checkout_opens;
+use super::submodules_of_the_base::is_in_a_submodule;
 use super::verdict::{BaseFix, BaseState, FixVerdict};
 use crate::pull_request::{IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
 
@@ -90,7 +91,7 @@ fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submissi
     }
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let file = || file_dedup_issue(submission.fetch, owner, name, &words.pull_request.issue(owner, name, &fix.findings), submission.token);
-    let found_on_base = !fix.manual.iter().all(only_the_checkout_opens);
+    let found_on_base = !fix.manual.iter().all(|entry| only_the_checkout_opens(entry) || is_in_a_submodule(entry));
     let mut filed = None;
     if found_on_base {
         show(&format!("filing manual-review issue for {slug}…"), &mut || filed = Some(file()));

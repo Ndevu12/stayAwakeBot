@@ -23,6 +23,7 @@ use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
 use super::operator_checkout::clean_operator_checkout;
 use super::still_stored::still_stored;
+use super::submodules_of_the_base::submodules_of_the_base;
 use super::verdict::{BaseState, Checkout};
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::SettingsTaker;
@@ -164,8 +165,10 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let only_in_checkout = checkout.linked.clone().and(&checkout.confirmed_behind_links).only(|file, name| !judged_on_base.gives(file, name) && !changed(name));
     let mut still_stored = still_stored(wt, base, &only_in_checkout, parts.judge);
     still_stored.retain(|entry| !residual.iter().any(|finding| finding.path == entry.path));
-    let nothing_seen_on_base = applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty();
-    if nothing_seen_on_base && (scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges()) {
+    let submodules = submodules_of_the_base(parts, repo, base, wt, &done.confirmed());
+    still_stored.retain(|entry| !submodules.infected.iter().any(|told| told.path == entry.path));
+    let nothing_seen_on_base = applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty() && submodules.infected.is_empty();
+    if nothing_seen_on_base && (scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() || submodules.unread) {
         return Err(stopped("ABORTED — scan did not finish", &seen));
     }
     if nothing_seen_on_base && still_stored.is_empty() {
@@ -178,9 +181,12 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         } else {
             format!("'{base}' is clean")
         };
+        let text = submodules.how_to_fix_the_rest("its submodule(s)", base).map_or(text.clone(), |rest| format!("{text}. {rest}"));
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
     manual.extend(still_stored);
+    seen.detail.notes.extend(submodules.how_to_fix_the_rest(&format!("the submodule(s) of '{base}'"), base));
+    manual.extend(submodules.infected);
     Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
 }
 

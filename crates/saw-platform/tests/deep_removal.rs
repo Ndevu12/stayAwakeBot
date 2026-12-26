@@ -49,9 +49,10 @@ fn a_mount_point_deep_down_stops_only_its_own_branch() {
     let device = held.device().expect("device");
     assert!(!held.remove_on_one_device(OsStr::new("d"), device, &BTreeSet::from([mounted.clone()]), &parent));
     assert!(held.names().expect("names").iter().any(|name| name == "d"));
-    let mut above = mounted;
-    above.pop();
-    let left = saw_platform::files::presence::names_in(&above).expect("listed");
-    assert_eq!(left, ["d"]);
+    let mut above = open_folder(&parent, false, 0o777).expect("opened");
+    for _ in 1..mounted.components().filter(|part| part.as_os_str() == "d").count() {
+        above = above.open_under(std::path::Path::new("d")).expect("entered");
+    }
+    assert_eq!(above.names().expect("listed"), ["d"]);
     assert!(held.remove_on_one_device(OsStr::new("d"), device, &BTreeSet::new(), &parent));
 }

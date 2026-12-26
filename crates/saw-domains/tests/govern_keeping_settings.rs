@@ -29,6 +29,13 @@ fn repository(isolated: &Isolated, settings: &str) -> PathBuf {
     top
 }
 
+/// Give the sandbox's environment with no system settings file.
+fn without_system_settings(isolated: &Isolated) -> Environment {
+    let mut variables = isolated.sandbox().env().variables().clone();
+    variables.insert("GIT_CONFIG_SYSTEM".into(), "/dev/null".into());
+    Environment::from_variables(variables)
+}
+
 fn read(environment: &Environment, folder: &Path) -> Fingerprint {
     fingerprint_of(environment, folder).unwrap().expect("a repository")
 }
@@ -40,7 +47,7 @@ fn record_text(environment: &Environment) -> String {
 #[test]
 fn settings_are_declined_kept_and_forgotten_in_the_record() {
     let isolated = Isolated::new("keeping-settings-record").unwrap();
-    let environment = isolated.sandbox().env().clone();
+    let environment = without_system_settings(&isolated);
     let top = repository(&isolated, &format!("{SETTINGS}{FILTER}"));
     let found = read(&environment, &top);
     assert!(!found.is_empty() && !is_kept(&environment, &found));
@@ -60,7 +67,7 @@ fn settings_are_declined_kept_and_forgotten_in_the_record() {
 #[test]
 fn a_repository_whose_name_is_not_utf8_is_kept_by_its_bytes() {
     let isolated = Isolated::new("keeping-settings-bytes").unwrap();
-    let environment = isolated.sandbox().env().clone();
+    let environment = without_system_settings(&isolated);
     let named = |name: &[u8]| Fingerprint {
         repository: PathBuf::from(OsStr::from_bytes(name)),
         folder: PathBuf::from("/nowhere"),
@@ -77,7 +84,7 @@ fn a_repository_whose_name_is_not_utf8_is_kept_by_its_bytes() {
 #[test]
 fn settings_a_checked_update_changes_stay_kept_and_emptied_ones_are_forgotten() {
     let isolated = Isolated::new("keeping-settings-update").unwrap();
-    let environment = isolated.sandbox().env().clone();
+    let environment = without_system_settings(&isolated);
     let top = repository(&isolated, SETTINGS);
     fs::write(top.join(".git/hooks/pre-commit"), "#!/bin/sh\nexit 0\n").unwrap();
     assert_eq!(kept_before(&environment, &top), None, "settings no one kept were kept before");
@@ -91,7 +98,8 @@ fn settings_a_checked_update_changes_stay_kept_and_emptied_ones_are_forgotten() 
     assert!(is_kept(&environment, &read(&environment, &top)));
     let changed = kept_before(&environment, &top).expect("the settings kept after the update");
     fs::remove_file(top.join(".git/hooks/pre-commit")).unwrap();
-    assert!(read(&environment, &top).is_empty());
+    let left = read(&environment, &top);
+    assert!(left.is_empty(), "{left:?}");
     assert!(keep_after_a_governed_change(&environment, &top, Some(&changed)));
     assert!(!forget(&environment, &changed.repository), "emptied settings were still kept");
 }

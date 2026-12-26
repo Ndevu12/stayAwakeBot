@@ -2,19 +2,20 @@
 //! keeps the settings a checked update leaves in a folder whose settings the operator kept.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use saw_engine::records::Records;
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{self, Environment as GitEnvironment, Fingerprint};
-use saw_platform::env::{environment_key, Environment};
+use saw_git::folder_guard::{self, Fingerprint};
+use saw_platform::env::Environment;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{AtALink, Mode};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::value_writing::dumps_with_sorted_keys;
 
+use super::no_hooks::{git_environment, no_hooks_folder};
 use super::kept_settings::{self, record_key, record_path, records_git, Tables, DECLINED, KEPT};
 
 const RECORD_VERSION: i64 = 1;
@@ -28,7 +29,7 @@ pub fn fingerprint_of(environment: &Environment, folder: &Path) -> Result<Option
 
 /// Tell whether the operator kept exactly these settings.
 pub fn is_kept(environment: &Environment, found: &Fingerprint) -> bool {
-    no_hooks(environment).is_some_and(|no_hooks| kept_settings::read(environment, &no_hooks, &found.repository).keeps(&found.digest()))
+    no_hooks_folder(environment).ok().is_some_and(|no_hooks| kept_settings::read(environment, &no_hooks, &found.repository).keeps(&found.digest()))
 }
 
 /// Record that the operator keeps these settings, no longer answered no to. Tell whether the record
@@ -78,7 +79,7 @@ pub fn keep_after_a_governed_change(environment: &Environment, folder: &Path, be
 /// Read both tables of the record, empty without a record saw reads, none without saw's empty
 /// hooks folder.
 fn read_tables(environment: &Environment) -> Option<Tables> {
-    let no_hooks = no_hooks(environment)?;
+    let no_hooks = no_hooks_folder(environment).ok()?;
     let (stores, git) = (Stores::new(environment), records_git(environment, &no_hooks));
     let folder = stores.records_folder();
     let text = Records::new(&folder, &git).read_text(&record_path(&stores)).ok();
@@ -87,7 +88,7 @@ fn read_tables(environment: &Environment) -> Option<Tables> {
 
 /// Write both tables to the record, replacing it whole. Tell whether it was written.
 fn write_tables(environment: &Environment, tables: &Tables) -> bool {
-    let Some(no_hooks) = no_hooks(environment) else { return false };
+    let Some(no_hooks) = no_hooks_folder(environment).ok() else { return false };
     let (stores, git) = (Stores::new(environment), records_git(environment, &no_hooks));
     let folder = stores.records_folder();
     let records = Records::new(&folder, &git);
@@ -105,17 +106,4 @@ fn write_tables(environment: &Environment, tables: &Tables) -> bool {
 
 fn by_repository(table: &BTreeMap<Vec<u32>, SurrogateText>) -> Value {
     Value::map(table.iter().map(|(key, digest)| (Value::text(SurrogateText::from_code_points(key.clone())), Value::text(digest.clone()))).collect())
-}
-
-/// Find saw's empty hooks folder, which every git read runs from.
-fn no_hooks(environment: &Environment) -> Option<PathBuf> {
-    folder_guard::no_hooks_folder(&git_environment(environment)).ok()
-}
-
-/// Give the environment in the form the git reads take, each name spelled the way this system
-/// compares names.
-fn git_environment(environment: &Environment) -> GitEnvironment {
-    environment.os_variables().iter()
-        .map(|(name, value)| (environment_key(name).to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
-        .collect()
 }

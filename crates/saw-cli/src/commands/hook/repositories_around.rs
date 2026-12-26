@@ -56,7 +56,7 @@ fn judged_in(arrival: ArrivalToJudge<'_>, around: &Path, folder: &Path, err: &mu
     let named = NamedRepository::new(around, &session.home());
     let report = named.report(needs.colour);
     let queries = RepositoryQueries::new(session.git(), None, around);
-    let Some(mut names) = names_tools_read_in(&queries, around, folder) else {
+    let Some(names) = names_tools_read_in(&queries, around, folder) else {
         write!(err, "{}", if session.deadline_passed() { report.not_fully_scanned() } else { report.did_not_finish() })?;
         return Ok(2);
     };
@@ -70,8 +70,7 @@ fn judged_in(arrival: ArrivalToJudge<'_>, around: &Path, folder: &Path, err: &mu
     if let (None, Some(left_out)) = (&policy.left_out, &left_out) {
         write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
-    let excluded = Coverage::committed_left_out(policy_around.options());
-    names.retain(|name| !name.ancestors().skip(1).filter_map(|above| above.file_name()?.to_str()).any(|above| excluded.contains(above)));
+    let names = Coverage::committed_and_read(policy_around.options(), names);
     if names.is_empty() {
         return Ok(0);
     }
