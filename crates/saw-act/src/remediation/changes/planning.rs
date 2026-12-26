@@ -12,7 +12,7 @@ use super::{Change, ChangeAction};
 /// Tell whether a confirmed finding has an automatic repair.
 pub fn is_auto_fixable(finding: &Finding) -> bool {
     finding.confidence == Confidence::Confirmed
-        && matches!(finding.remediation, Remediation::RemoveFile | Remediation::RemoveForeignVscode | Remediation::StripGitignoreMarkers)
+        && matches!(finding.remediation, Remediation::RemoveFile | Remediation::RemoveForeignVscode | Remediation::StripVscodeSettings | Remediation::StripGitignoreMarkers)
 }
 
 /// Tell whether a path names the folder itself or its parent once its `.` parts are dropped.
@@ -31,9 +31,11 @@ pub fn repair_for(finding: &Finding) -> Option<Change> {
         return None;
     }
     let change = |action, detail: &str| Some(Change { action, path: finding.path.clone(), detail: detail.into() });
+    let strip_settings = || change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks");
     match finding.remediation {
         Remediation::RemoveForeignVscode if file_name_ends_with(&named, "tasks.json") => change(ChangeAction::Remove, "VS Code auto-run task harness"),
-        Remediation::RemoveForeignVscode if file_name_ends_with(&named, "settings.json") => change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks"),
+        Remediation::RemoveForeignVscode if file_name_ends_with(&named, "settings.json") => strip_settings(),
+        Remediation::StripVscodeSettings => strip_settings(),
         Remediation::RemoveForeignVscode => None,
         Remediation::StripGitignoreMarkers => change(ChangeAction::StripGitignore, &finding.description.chars().take(60).collect::<String>()),
         _ => change(ChangeAction::Remove, &finding.description.chars().take(60).collect::<String>()),

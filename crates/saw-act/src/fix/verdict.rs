@@ -135,6 +135,8 @@ pub struct CheckoutDetail {
     pub still_in: Vec<SurrogateText>,
     pub unread: Vec<SurrogateText>,
     pub reasons: Vec<String>,
+    /// What to do about each infected file outside the reach of the run.
+    pub left_behind: Vec<String>,
     pub notes: Vec<String>,
     pub suspicious: SuspiciousInCheckout,
 }

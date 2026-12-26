@@ -28,10 +28,10 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
     if !left_behind.is_empty() {
         reasons.push(format!("{} infected file(s) a removed link led to are still on your disk", left_behind.len()));
     }
-    let mut notes: Vec<String> = Vec::new();
-    notes.extend(left_behind.iter().map(|(link, file)| {
+    let left_behind = left_behind.iter().map(|(link, file)| {
         format!("read this file, and delete it when nothing needs it: {} (was opened as {})", plain(&os_text(file.as_os_str()), 1000), plain(link, 200))
-    }));
+    }).collect();
+    let mut notes: Vec<String> = Vec::new();
     if let Some(note) = result.report.as_ref().map(|report| report.note().with_surrogates_replaced()).filter(|note| !note.is_empty()) {
         notes.push(note);
     }
@@ -83,6 +83,7 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
         still_in: still_in.clone(),
         unread: result.removed.unread.clone(),
         reasons,
+        left_behind,
         notes,
         suspicious: SuspiciousInCheckout { count: result.suspicious.len(), ..SuspiciousInCheckout::default() },
     };

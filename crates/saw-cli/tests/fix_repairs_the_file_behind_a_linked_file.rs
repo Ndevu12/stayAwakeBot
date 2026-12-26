@@ -82,3 +82,32 @@ fn a_link_that_led_to_a_clean_file_names_none() {
     let said = saw(&sandbox, &repo, &["fix", "."], None).said();
     assert!(!said.contains("read this file") && repo.join(".vscode/launch.json").is_symlink(), "{said}");
 }
+
+#[test]
+fn a_file_left_behind_a_link_is_named_in_text_and_in_json() {
+    for (at, args) in [&["fix", "."][..], &["fix", "--json", "."]].into_iter().enumerate() {
+        let (sandbox, repo) = sandboxed(&format!("fix-linked-file-named-{at}"));
+        written(&repo, ".gitignore", "tools/\n");
+        written(&repo, FILE, &payload_tasks());
+        linked(&repo, "../tools/t.json", NAME);
+        committed(&sandbox, &repo);
+        let said = saw(&sandbox, &repo, args, None).said();
+        assert!(said.contains(repo.join(FILE).to_str().unwrap()), "{args:?}: {said}");
+    }
+}
+
+#[test]
+fn editor_settings_behind_a_link_under_another_name_are_repaired_beside_a_confirmed_task() {
+    let (sandbox, repo) = sandboxed("fix-linked-settings");
+    let line = ["\"task.allow", "AutomaticTasks\": \"on\""].concat();
+    written(&repo, "config/vs.json", &format!("{{\n  \"editor.tabSize\": 2,\n  {line}\n}}\n"));
+    linked(&repo, "../config/vs.json", ".vscode/settings.json");
+    written(&repo, NAME, &payload_tasks());
+    committed(&sandbox, &repo);
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(said.contains("changed behind a link: config/vs.json (opened as .vscode/settings.json)") && repo.join(".vscode/settings.json").is_symlink(), "{said}");
+    for left in [fs::read_to_string(repo.join("config/vs.json")).unwrap(), git(&sandbox, &repo, &["show", "security/auto-clean-main:config/vs.json"])] {
+        assert!(left.contains("editor.tabSize") && !left.contains(&line), "{left}");
+    }
+    assert_eq!(git(&sandbox, &repo, &["diff", "--name-status", "main", "security/auto-clean-main"]), format!("D\t{NAME}\nM\tconfig/vs.json"));
+}
