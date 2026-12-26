@@ -27,7 +27,7 @@ pub fn command() -> Command {
             shared_options::stream(),
             shared_options::no_stream(),
             Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
+            shared_options::config(),
             Opt::flag(&["-br", "--branch"], "branch", "delete the security/auto-clean branch locally and on its remote (git only)"),
             Opt::flag(&["--pr", "--close-pr"], "pr", "close the open security/auto-clean PR (leaves the branch)"),
             Opt::flag(&["-r", "--remote"], "remote", "sweep GitHub repos: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
