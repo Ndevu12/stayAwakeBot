@@ -1,7 +1,5 @@
 //! The places saw's git uses hold no hook and lie in no repository.
 
-use std::fs;
-
 use saw_git::git_dir_pointers::may_be_a_git_directory;
 use saw_git::system_places::{no_hooks_place, outside_every_repository};
 
@@ -9,8 +7,8 @@ use saw_git::system_places::{no_hooks_place, outside_every_repository};
 fn git_looks_for_hooks_below_a_file_where_none_can_lie() {
     let place = no_hooks_place();
     assert!(place.is_absolute(), "{}", place.display());
-    assert!(fs::metadata(&place).is_ok_and(|found| !found.is_dir()), "{} is no file", place.display());
-    assert!(fs::metadata(place.join("post-merge")).is_err());
+    assert!(place.exists() && !place.is_dir(), "{} is no file", place.display());
+    assert!(!place.join("post-merge").exists());
 }
 
 #[test]
