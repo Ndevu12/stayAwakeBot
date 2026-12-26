@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 - `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell, Windows Terminal and Git Bash
   windows check incoming updates to git and gh. Where a git installed for every account comes first in cmd and
@@ -2795,7 +2797,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...v1.0.0
