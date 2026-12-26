@@ -108,10 +108,7 @@ fn a_harmless_file_stays_in_every_commit_when_an_ignored_folder_on_the_disk_lead
     let repository = repository("amend-linked-ignored-folder");
     let files = [(".gitignore", "node_modules\nout/\n"), ("tools/t.json", CLEAN_TASKS)];
     commit_linked(&repository, "../node_modules/../tools/t.json", ".vscode/tasks.json", &files);
-    for (file, text) in [("out/nm/x", "1\n".to_string()), ("out/tools/t.json", task_file())] {
-        std::fs::create_dir_all(repository.path.join(file).parent().unwrap()).unwrap();
-        std::fs::write(repository.path.join(file), text).unwrap();
-    }
+    repository.write(&[("out/nm/x", "1\n"), ("out/tools/t.json", &task_file())]);
     link(&repository, "out/nm", "node_modules");
     _ = repository.outcome();
     assert_eq!(texts(&repository, "tools/t.json"), [None, Some(CLEAN_TASKS.trim_end().into())]);
@@ -131,14 +128,13 @@ fn a_harmless_file_stays_in_every_commit_when_the_disk_opens_it_by_a_name_that_l
             commit_linked(&repository, "../DIST/../m/t.json", ".vscode/tasks.json", &[(&format!("{deep}/keep"), "1\n"), ("m/t.json", &task_file()), (&own, CLEAN_TASKS)]);
             repository.commit("later", &[("a.js", "1\n")]);
             if change == "ignored" {
-                std::fs::write(repository.path.join(".git/info/exclude"), "DIST\n").unwrap();
-                std::fs::write(repository.path.join("a.js"), "2\n").unwrap();
+                repository.write(&[(".git/info/exclude", "DIST\n"), ("a.js", "2\n")]);
+                link(&repository, &deep, "DIST");
             } else {
-                std::fs::remove_file(repository.path.join("dist")).unwrap();
+                repository.git(&["mv", "dist", "DIST"]);
             }
-            link(&repository, &deep, "DIST");
-            if change == "staged" {
-                repository.git(&["add", "-A"]);
+            if change == "renamed" {
+                repository.git(&["reset", "-q"]);
             }
             repository.rewritten();
             assert_eq!((is_there(&repository, "m/t.json"), is_there(&repository, &own)), (vec![false; 3], vec![false, true, true]), "{harmless} {change}");
