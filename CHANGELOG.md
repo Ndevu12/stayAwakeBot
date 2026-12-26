@@ -44,6 +44,10 @@ reader, not the mechanism or the weakness it closed.
   checkout. A staged copy of it leaves the staged changes too.
 - Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
+- `global[ "require" ] = require`, with spaces inside the brackets, is no longer called a confirmed payload. The same
+  line without the spaces never was.
+- A `.gitignore` whose environment section ignores `.env` after two or more blank lines, or by `/.env`, `**/.env` or
+  `*.env`, no longer gets the note that it may not ignore your environment file.
 
 ## [1.1.0] - 2026-12-26
 
