@@ -8,9 +8,11 @@ use saw_model::finding::{Confidence, Finding};
 use saw_model::scan_report::ScanResult;
 use saw_platform::files::path_text;
 use saw_platform::programs::placed_link::place_link;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::LocalRun;
 use super::session::ScanSession;
+use crate::judge::accepts_at_its_file;
 use crate::planner::{PlannedTarget, TargetKind};
 use crate::policy::Policy;
 
@@ -50,9 +52,18 @@ impl ScanSession {
     /// Scan content written alone at a relative path with the policy's payload matchers.
     /// Answers the first confirmed signature at exactly that path, else why it went unjudged.
     pub fn content_confirms(&self, policy: &Policy, content: &[u8], path: &Path, written_as: WrittenAs) -> ContentVerdict {
+        self.confirms_besides(policy, content, path, written_as, |_| false)
+    }
+
+    /// Judge a file's content under the name a link gives it, leaving out each finding the allowlist accepts at the file's own path.
+    pub fn content_confirms_behind_a_link(&self, policy: &Policy, content: &[u8], name: &Path, file: &SurrogateText) -> ContentVerdict {
+        self.confirms_besides(policy, content, name, WrittenAs::File, |finding| accepts_at_its_file(policy.allowlist(), finding, file))
+    }
+
+    fn confirms_besides(&self, policy: &Policy, content: &[u8], path: &Path, written_as: WrittenAs, left_out: impl Fn(&Finding) -> bool) -> ContentVerdict {
         let Ok(folder) = self.scratch().new_dir(PURPOSE, None) else { return ContentVerdict::CouldNotWrite };
         let verdict = match write_alone(&folder, path, content, written_as) {
-            Ok(()) => self.judged_alone(policy, folder.clone(), path),
+            Ok(()) => self.judged_alone(policy, folder.clone(), path, left_out),
             Err(_) => ContentVerdict::CouldNotWrite,
         };
         self.scratch().release_path(&folder);
@@ -60,25 +71,25 @@ impl ScanSession {
     }
 
     /// Scan the one file at a path under a folder with the policy's payload matchers, as `saw scan` does.
-    fn judged_alone(&self, policy: &Policy, folder: PathBuf, path: &Path) -> ContentVerdict {
+    fn judged_alone(&self, policy: &Policy, folder: PathBuf, path: &Path, left_out: impl Fn(&Finding) -> bool) -> ContentVerdict {
         let payload = policy.payload_signatures();
         let run = LocalRun { signatures: &payload, ..self.local_run(policy, false) };
         let planned = PlannedTarget { include_only: Some(vec![path.to_path_buf()]), ..PlannedTarget::whole(folder, TargetKind::OneFile) };
         let shown = run.shown_name(&planned);
         match catch_unwind(AssertUnwindSafe(|| run.scan_target_as(&planned, &shown))) {
-            Ok(result) => verdict_at(&result, path),
+            Ok(result) => verdict_at(&result, path, left_out),
             Err(_) => ContentVerdict::CouldNotScan,
         }
     }
 }
 
-/// Read a scan's answer about the file at a path: its first confirmed finding there that is not advisory only.
-fn verdict_at(result: &ScanResult, path: &Path) -> ContentVerdict {
+/// Read a scan's answer about the file at a path: its first confirmed finding there that is neither advisory only nor left out.
+fn verdict_at(result: &ScanResult, path: &Path, left_out: impl Fn(&Finding) -> bool) -> ContentVerdict {
     if result.error.is_some() {
         return ContentVerdict::CouldNotScan;
     }
     let at_path = path_text(path);
-    let confirms = |finding: &&Finding| finding.path == at_path && finding.confidence == Confidence::Confirmed && !finding.advisory_only;
+    let confirms = |finding: &&Finding| finding.path == at_path && finding.confidence == Confidence::Confirmed && !finding.advisory_only && !left_out(finding);
     result.findings.iter().find(confirms).map_or(ContentVerdict::Clean, |finding| ContentVerdict::Confirms(finding.signature_id.clone()))
 }
 

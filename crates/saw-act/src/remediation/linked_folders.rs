@@ -86,11 +86,6 @@ impl LinkedFolders {
         self
     }
 
-    /// Leave out each file whose own place the operator's allowlist names, unless it names the link's place too.
-    pub fn open_to_repair(self, judge: &dyn ContentJudge) -> LinkedFolders {
-        self.only(|file, name| !judge.is_named_by_the_operator(file) || judge.is_named_by_the_operator(name))
-    }
-
     /// Give each file a link leads to.
     pub fn files(&self) -> impl Iterator<Item = &SurrogateText> {
         self.opened_as.keys()
@@ -107,11 +102,13 @@ impl LinkedFolders {
         self.opened_as.iter().find(|(_, names)| names.contains(name)).map_or(name, |(file, _)| file)
     }
 
-    /// Put each confirmed finding at the stored file a repair acts on, one for a file found under several names.
-    pub fn at_their_files(&self, findings: Vec<Finding>) -> Vec<Finding> {
+    /// Put each confirmed finding at the stored file a repair acts on, one for a file found under several names, and leave one the
+    /// operator's allowlist accepts at that file where it is.
+    pub fn at_their_files(&self, findings: Vec<Finding>, judge: &dyn ContentJudge) -> Vec<Finding> {
         let mut placed: Vec<Finding> = Vec::with_capacity(findings.len());
         for finding in findings {
-            let path = if finding.confidence == Confidence::Confirmed { self.file_behind(&finding.path).clone() } else { finding.path.clone() };
+            let file = Some(self.file_behind(&finding.path)).filter(|file| finding.confidence == Confidence::Confirmed && !judge.is_accepted_at_its_file(&finding, file));
+            let path = file.unwrap_or(&finding.path).clone();
             let finding = Finding { path, ..finding };
             if !self.opened_as.contains_key(&finding.path) || !placed.contains(&finding) {
                 placed.push(finding);
@@ -129,10 +126,11 @@ pub struct ByEveryName<'a> {
 
 impl ContentJudge for ByEveryName<'_> {
     fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String> {
-        let through_links = self.linked.opened_as.iter().filter(|(file, _)| file.as_replaced_str() == path).flat_map(|(_, names)| names).map(SurrogateText::with_surrogates_replaced);
+        let files = self.linked.opened_as.iter().filter(|(file, _)| file.as_replaced_str() == path && !is_symlink);
+        let through_links = files.flat_map(|(file, names)| names.iter().map(move |name| self.judge.confirms_behind_a_link(content, &name.with_surrogates_replaced(), file)));
         let mut unjudged = None;
-        for name in std::iter::once(path.to_string()).chain(through_links) {
-            let verdict = self.judge.confirms(content, &name, is_symlink).filter(|said| !said.is_empty());
+        for verdict in std::iter::once_with(|| self.judge.confirms(content, path, is_symlink)).chain(through_links) {
+            let verdict = verdict.filter(|said| !said.is_empty());
             if could_not_judge(verdict.as_deref()) {
                 unjudged = verdict;
             } else if verdict.is_some() {
@@ -142,8 +140,8 @@ impl ContentJudge for ByEveryName<'_> {
         unjudged
     }
 
-    fn is_named_by_the_operator(&self, file: &SurrogateText) -> bool {
-        self.judge.is_named_by_the_operator(file)
+    fn is_accepted_at_its_file(&self, finding: &Finding, file: &SurrogateText) -> bool {
+        self.judge.is_accepted_at_its_file(finding, file)
     }
 }
 

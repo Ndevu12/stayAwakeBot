@@ -18,15 +18,9 @@ pub(super) fn accepting(finding: &Finding, allowlist: &[Value]) -> (Vec<usize>, 
     (rules.into_iter().map(|(place, _)| place).collect(), reason)
 }
 
-/// Tell whether an allowlist rule names a place in the repository that a path is in.
-pub fn names_the_place(allowlist: &[Value], path: &SurrogateText) -> bool {
-    allowlist.iter().filter(|rule| rule.as_map().is_some() && unknown_keys(rule).is_empty()).any(|rule| lies_where_named(rule, path) == Some(true))
-}
-
-/// Tell whether a path is where a rule's pattern says, None for a rule with no pattern.
-fn lies_where_named(rule: &Value, path: &SurrogateText) -> Option<bool> {
-    let glob = rule.get("path_glob").filter(Value::is_truthy)?;
-    Some(glob.to_surrogate_text().is_some_and(|glob| path_matches(path, glob.view())))
+/// Tell whether an allowlist rule accepts a finding under a link's name at the file the link leads to.
+pub fn accepts_at_its_file(allowlist: &[Value], finding: &Finding, file: &SurrogateText) -> bool {
+    *file != finding.path && !accepting(&Finding { path: file.clone(), ..finding.clone() }, allowlist).0.is_empty()
 }
 
 /// List the allowlist rules that accepted nothing in any of some results, leaving out each one with an unknown key.
@@ -74,7 +68,9 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
     if !names_the_signature {
         return false;
     }
-    if lies_where_named(rule, &finding.path) == Some(false) {
+    if let Some(glob) = rule.get("path_glob").filter(Value::is_truthy)
+        && !glob.to_surrogate_text().is_some_and(|glob| path_matches(&finding.path, glob.view()))
+    {
         return false;
     }
     if let Some(commit) = rule.get("commit")

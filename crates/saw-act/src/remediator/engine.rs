@@ -7,9 +7,10 @@ use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::obfuscation::analyze_file;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::registry::{corroborators, saws_own_hooks};
-use saw_engine::judge::names_the_place;
+use saw_engine::judge::accepts_at_its_file;
 use saw_engine::policy::Policy;
 use saw_engine::scan::{ContentVerdict, ScanSession, WrittenAs};
+use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR};
@@ -26,8 +27,12 @@ impl ContentJudge for ScanJudge<'_> {
         judged(self.session.content_confirms(self.policy, content, Path::new(path), written_as))
     }
 
-    fn is_named_by_the_operator(&self, file: &SurrogateText) -> bool {
-        names_the_place(self.policy.allowlist(), file)
+    fn confirms_behind_a_link(&self, content: &[u8], name: &str, file: &SurrogateText) -> Option<String> {
+        judged(self.session.content_confirms_behind_a_link(self.policy, content, Path::new(name), file))
+    }
+
+    fn is_accepted_at_its_file(&self, finding: &Finding, file: &SurrogateText) -> bool {
+        accepts_at_its_file(self.policy.allowlist(), finding, file)
     }
 }
 

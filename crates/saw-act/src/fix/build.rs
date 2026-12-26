@@ -70,8 +70,8 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let roots: Vec<std::path::PathBuf> = folders.all().map(|folder| folder.dir.clone()).collect();
     let root_of = |path: &SurrogateText| folders.holding(path).dir.clone();
     let display = repo.display().to_string();
-    let linked = LinkedFolders::among(&folders.first().dir, wt.stored()).open_to_repair(parts.judge);
-    let findings = linked.at_their_files(scan.findings.clone());
+    let linked = LinkedFolders::among(&folders.first().dir, wt.stored());
+    let findings = linked.at_their_files(scan.findings.clone(), parts.judge);
     let judged_on_base = linked.clone().and(&LinkedFolders::behind_findings(&folders.first().dir, &scan.findings));
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
@@ -124,7 +124,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         let suggested = recover(parts, &Recovering { repo, baseref, folders: &folders }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.planned(&wt.planned(), &display);
         if !rescan.error_besides_unchecked_merges() {
-            let auto: Vec<Finding> = linked.at_their_files(rescan.confirmed()).into_iter().filter(is_auto_fixable).collect();
+            let auto: Vec<Finding> = linked.at_their_files(rescan.confirmed(), parts.judge).into_iter().filter(is_auto_fixable).collect();
             if !auto.is_empty() {
                 for (folder, auto) in folders.with_their(&auto, |finding| &finding.path) {
                     let residual = remove_residual(&folder.dir, &auto, &folder.rollback).unwrap_or_default();
@@ -155,7 +155,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         }
     }
     let done = parts.reads.planned(&wt.planned_as_pushed(), &display);
-    let residual = linked.at_their_files(done.confirmed());
+    let residual = linked.at_their_files(done.confirmed(), parts.judge);
     let suspicious: Vec<Finding> = done.findings.iter().filter(|finding| finding.confidence != Confidence::Confirmed).cloned().collect();
     let changed = |path: &SurrogateText| applied.iter().any(|change| change.path == *path) || computed.iter().any(|strip| strip.path == *path);
     let taken_out: Vec<Finding> = scan.suspicious().into_iter().filter(|finding| changed(linked.file_behind(&finding.path))).collect();
