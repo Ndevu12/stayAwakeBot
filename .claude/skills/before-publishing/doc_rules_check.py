@@ -127,6 +127,11 @@ def check_diff(diff: str) -> list[str]:
     return problems
 
 
+def without_a_bots_text(body: str) -> str:
+    """Leave out each part a review bot added to a pull request body, between the marks it writes."""
+    return re.sub(r"<!-- This is an auto-generated comment: (.+?) -->.*?<!-- end of auto-generated comment: \1 -->", "", body, flags=re.S)
+
+
 def check_prose(text: str, what: str, paragraphs: int) -> list[str]:
     problems = []
     blocks = [b for b in re.split(r"\n\s*\n", text.strip()) if b.strip() and not re.match(r"^(Refs|Closes) ", b.strip())]
@@ -156,7 +161,7 @@ def main() -> int:
     options = parser.parse_args()
     problems = check_diff(Path(options.diff).read_text(errors="replace"))
     if options.pr:
-        problems += check_prose(Path(options.pr).read_text(), "PR body", 3)
+        problems += check_prose(without_a_bots_text(Path(options.pr).read_text()), "PR body", 3)
     if options.commit:
         problems += check_prose(Path(options.commit).read_text(), "commit message", 2)
     for problem in problems:
