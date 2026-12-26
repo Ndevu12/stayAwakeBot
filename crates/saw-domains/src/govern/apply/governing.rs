@@ -11,6 +11,7 @@ use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::stores::Stores;
 
+use super::super::no_hooks::no_hooks_folder;
 use super::super::status::StatusRecords;
 
 /// One run's git, scratch, records and status record.
@@ -36,7 +37,7 @@ pub fn with_governing<T>(environment: &Environment, work: impl FnOnce(&Governing
     let scratch = sandbox.scratch();
     let neutral = scratch.new_dir("git neutral", None).ok()?.join("dir");
     fs::create_dir_all(&neutral).ok()?;
-    let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None).ok()?, neutral };
+    let folders = Folders { empty_hooks: no_hooks_folder(environment).ok()?, neutral };
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let stores = sandbox.stores();
     let records_folder = stores.records_folder();

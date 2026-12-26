@@ -23,6 +23,8 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::local_time::{Now, iso_text};
 
+use crate::govern::no_hooks::no_hooks_folder;
+
 use super::super::let_in_records::{LetIn, blobs_let_in, let_in_commit};
 use super::super::status::StatusRecords;
 use super::answers::Answer;
@@ -88,13 +90,13 @@ impl OpenScan<'_> {
 
 pub const CHECK_DID_NOT_FINISH: &str = "the check could not finish";
 
-/// Build the git a check runs in a sandbox, with saw's empty hooks folder and a neutral folder in
-/// the sandbox's scratch.
-pub fn checking_git(sandbox: &Sandbox) -> std::io::Result<Git> {
+/// Build the git a check runs in a sandbox, with saw's lasting empty hooks folder and a neutral
+/// folder in the sandbox's scratch, or why it cannot be built.
+pub fn checking_git(sandbox: &Sandbox) -> Result<Git, String> {
     let scratch = sandbox.scratch();
-    let neutral = scratch.new_dir("git neutral", None)?.join("dir");
-    std::fs::create_dir_all(&neutral)?;
-    let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
+    let neutral = scratch.new_dir("git neutral", None).map_err(|_| CHECK_DID_NOT_FINISH.to_string())?.join("dir");
+    std::fs::create_dir_all(&neutral).map_err(|_| CHECK_DID_NOT_FINISH.to_string())?;
+    let folders = Folders { empty_hooks: no_hooks_folder(sandbox.env())?, neutral };
     Ok(Git::new(folders, sandbox.env().os_variables().clone()))
 }
 
@@ -103,8 +105,9 @@ pub fn with_checking(request: &PrepareRequest<'_>, needs: &PrepareNeeds<'_>, wor
     let sandbox = Sandbox::new(needs.environment.clone());
     let scratch = sandbox.scratch();
     let stores = sandbox.stores();
-    let Ok(git) = checking_git(&sandbox) else {
-        return (vec![saw_model::documents::govern::GovernField::Reason(CHECK_DID_NOT_FINISH.into())], super::INCOMPLETE);
+    let git = match checking_git(&sandbox) {
+        Ok(git) => git,
+        Err(why) => return (vec![saw_model::documents::govern::GovernField::Reason(why)], super::INCOMPLETE),
     };
     let records_folder = stores.records_folder();
     let records = Records::new(&records_folder, &git);

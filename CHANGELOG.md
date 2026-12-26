@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
+  folder that saw removed when the run ended.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.
