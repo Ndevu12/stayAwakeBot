@@ -143,6 +143,25 @@ fn a_harmless_file_stays_in_every_commit_when_the_disk_opens_it_by_a_name_that_l
 }
 
 #[test]
+fn a_link_with_two_ends_stays_when_an_uncommitted_edit_or_an_accepted_file_alone_is_infected() {
+    for case in ["edited", "accepted"] {
+        let repository = repository(&format!("amend-linked-two-ends-{case}"));
+        link(&repository, "b/deep", "dist");
+        if repository.path.join("DIST").symlink_metadata().is_ok() {
+            return;
+        }
+        let committed = if case == "accepted" { task_file() } else { CLEAN_TASKS.to_string() };
+        commit_linked(&repository, "../DIST/../m/t.json", ".vscode/tasks.json", &[("b/deep/keep", "1\n"), ("b/m/t.json", CLEAN_TASKS), ("m/t.json", &committed)]);
+        repository.write(&[("m/t.json", &task_file())]);
+        let accepted = ["allowlist:\n  - signature: vscode-task-", "runs-font\n    path_glob: 'm/t.json'\n"].concat();
+        let refused = repository.outcome_under(if case == "accepted" { &accepted } else { "{}\n" }).err();
+        let reasons: Vec<Cause> = refused.unwrap_or_else(|| panic!("{case}: rewritten")).reasons.iter().map(|reason| reason.cause).collect();
+        assert_eq!(reasons, [if case == "accepted" { Cause::PayloadNeedsManualRecovery } else { Cause::PayloadOnlyUncommitted }], "{case}");
+        assert_eq!(is_there(&repository, ".vscode/tasks.json"), [false, true], "{case}");
+    }
+}
+
+#[test]
 fn own_tasks_behind_a_linked_folder_stay_where_no_malware_replaced_them() {
     let repository = repository("amend-linked-own-tasks");
     commit_linked(&repository, "tools/e", ".vscode", &[(BEHIND, CLEAN_TASKS)]);

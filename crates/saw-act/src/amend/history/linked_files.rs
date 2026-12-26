@@ -12,6 +12,13 @@ use crate::remediation::oracle::{ContentJudge, could_not_judge};
 
 const COMMITS_FOLLOWED_AT_ONCE: usize = 2_000;
 
+/// One of the stored files a name can lead to, with its id.
+pub struct StoredEnd<'a> {
+    pub file: &'a SurrogateText,
+    pub id: &'a str,
+    pub is_the_only_one: bool,
+}
+
 /// Each stored file found by other names through links, with those names.
 #[derive(Debug, Clone, Default)]
 pub struct LinkedFiles {
@@ -20,14 +27,8 @@ pub struct LinkedFiles {
 
 impl LinkedFiles {
     /// Follow each name in one commit and keep the ones a link leads elsewhere, None when git could not answer. A name that goes over
-    /// a folder the commit does not hold leads to the files `is_infected` confirms under it, or to the one file there is when `opens` says it does.
-    pub fn followed_in(
-        objects: &GitRepo<'_>,
-        commit: &str,
-        names: BTreeSet<SurrogateText>,
-        is_infected: impl Fn(&SurrogateText, &SurrogateText, &str) -> bool,
-        opens: impl Fn(&SurrogateText, &SurrogateText) -> bool,
-    ) -> Option<LinkedFiles> {
+    /// a folder the commit does not hold leads to the files `evidence` puts first, given each with the name.
+    pub fn followed_in<E: Ord>(objects: &GitRepo<'_>, commit: &str, names: BTreeSet<SurrogateText>, evidence: impl Fn(&SurrogateText, StoredEnd<'_>) -> Option<E>) -> Option<LinkedFiles> {
         let asked: Vec<(String, SurrogateText)> = names.into_iter().map(|name| (commit.to_string(), name)).collect();
         let mut linked = LinkedFiles::default();
         let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to(&asked))?;
@@ -35,11 +36,18 @@ impl LinkedFiles {
             let ends: Vec<&LedTo> = in_each_view.iter().map(|led_to| &led_to[at]).collect();
             let is_certain = ends.iter().all(|end| *end == ends[0]);
             let files: BTreeMap<&SurrogateText, &String> = ends.into_iter().filter_map(|end| if let LedTo::File(file, id) = end { Some((file, id)) } else { None }).collect();
-            let mut led_to: Vec<&SurrogateText> = files.iter().filter(|(file, id)| is_certain || is_infected(name, file, id)).map(|(file, _)| *file).collect();
-            if led_to.is_empty() && files.len() == 1 {
-                led_to.extend(files.into_keys().filter(|file| opens(name, file)));
+            if is_certain {
+                files.into_keys().for_each(|file| linked.add(file, name));
+                continue;
             }
-            led_to.into_iter().for_each(|file| linked.add(file, name));
+            let is_the_only_one = files.len() == 1;
+            let mut by_evidence: BTreeMap<E, Vec<&SurrogateText>> = BTreeMap::new();
+            for (file, id) in files {
+                if let Some(evidence) = evidence(name, StoredEnd { file, id, is_the_only_one }) {
+                    by_evidence.entry(evidence).or_default().push(file);
+                }
+            }
+            by_evidence.into_values().next().into_iter().flatten().for_each(|file| linked.add(file, name));
         }
         Some(linked)
     }
