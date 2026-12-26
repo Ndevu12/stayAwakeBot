@@ -60,6 +60,10 @@ reader, not the mechanism or the weakness it closed.
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
 - The help of `saw scan`, `saw fix`, `saw discard` and `saw guard` names the config they use when you give none: the one
   you installed saw's hooks with. It named `config/security.yml` instead.
+- Code that gives Node's `require` to the global object under its own name is left alone with spaces inside the brackets
+  too. saw called it a confirmed payload.
+- A `.gitignore` whose environment section ignores `.env` after two or more blank lines, or by `/.env`, `**/.env` or
+  `*.env`, no longer gets the note that it may not ignore your environment file.
 
 ## [1.1.0] - 2026-12-26
 
