@@ -27,6 +27,8 @@ pub mod openssl;
 pub mod watch;
 pub mod shell_pattern;
 pub mod search_paths;
+pub mod own_search_path;
+pub mod working_folder;
 pub mod system_paths;
 pub mod terminal;
 pub mod workers;

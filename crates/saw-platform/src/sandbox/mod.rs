@@ -87,7 +87,8 @@ impl Isolated {
         }
         variables.insert("DBUS_SESSION_BUS_ADDRESS".into(), "disabled:".into());
         if let Some(path) = std::env::var_os("PATH") {
-            variables.insert("PATH".into(), path);
+            let absolute: Vec<PathBuf> = std::env::split_paths(&path).filter(|folder| folder.is_absolute()).collect();
+            variables.insert("PATH".into(), std::env::join_paths(absolute).unwrap_or(path));
         }
         Ok(Isolated { sandbox: Sandbox::new(Environment::from_os_variables(variables)), root })
     }
