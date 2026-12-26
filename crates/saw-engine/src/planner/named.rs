@@ -13,6 +13,7 @@ use saw_utils::patterns::PatternError;
 use super::LocalPlanner;
 use super::repository::holds_git;
 use super::target::{PlannedTarget, TargetKind};
+use crate::examiner::folder::FilesThroughLinks;
 
 impl LocalPlanner<'_> {
     /// Plan one named file, rooted where a scan of its folder is rooted: at the repository holding
@@ -24,7 +25,17 @@ impl LocalPlanner<'_> {
         let file = here.join(named.file_name().unwrap_or_default());
         let relative = file.strip_prefix(&root).map_or_else(|_| file.clone(), |below| as_listed(&root, below));
         let rooted_at_a_repository = holds_git(&root);
-        PlannedTarget { include_only: Some(vec![relative]), rooted_at_a_repository, ..PlannedTarget::whole(root, TargetKind::OneFile) }
+        let by_a_link = by_the_link_to_its_folder(named, &root).filter(|name| *name != relative);
+        PlannedTarget { include_only: Some(std::iter::once(relative).chain(by_a_link).collect()), rooted_at_a_repository, ..PlannedTarget::whole(root, TargetKind::OneFile) }
+    }
+
+    /// Plan one named link with the files a tool reads through it by its name.
+    pub(super) fn one_link(&self, named: &Path) -> PlannedTarget {
+        let mut link = self.one_file(named);
+        if let Some(names) = &mut link.include_only {
+            names.extend(names.first().and_then(|name| FilesThroughLinks::below(&link.root).of(name).ok()).unwrap_or_default());
+        }
+        link
     }
 
     /// Plan one named directory: a repository, a folder of a repository read from the repository's
@@ -41,6 +52,14 @@ impl LocalPlanner<'_> {
         let within = here.strip_prefix(&root).map_or_else(|_| here.clone(), |below| as_listed(&root, below));
         PlannedTarget { within: Some(within), ..PlannedTarget::whole(root, TargetKind::Directory) }
     }
+}
+
+/// Name a file by the link its folder is named through, None unless a tool reads it by that name.
+fn by_the_link_to_its_folder(named: &Path, root: &Path) -> Option<PathBuf> {
+    let folder = parent(named);
+    let link = real_path(&parent(&folder)).join(folder.file_name().filter(|_| folder.is_symlink())?);
+    let read_there = FilesThroughLinks::below(root).of(link.strip_prefix(root).ok()?).ok()?;
+    read_there.into_iter().find(|name| name.file_name() == named.file_name())
 }
 
 /// Write a path below a folder in the names the disk lists, on a disk that finds it under others too.

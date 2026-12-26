@@ -4,6 +4,7 @@ use std::io::Write;
 
 use saw_model::identity::intents::Intent;
 use saw_platform::env::Environment;
+use saw_platform::network::github::app_register::TimeLimits;
 use saw_platform::network::github::app_settings::app_exists;
 use saw_platform::network::github::sign_in::SignIn;
 use saw_platform::network::Fetch;
@@ -32,6 +33,8 @@ pub struct AuthRun<'a> {
     pub transport: Fetch<'a>,
     pub sign_in: &'a dyn Fn() -> SignIn,
     pub open_browser: &'a dyn Fn(&str) -> bool,
+    /// How long registering a new App waits for each step in the browser.
+    pub register_time_limits: TimeLimits,
 }
 
 /// Run a `saw auth` command line.

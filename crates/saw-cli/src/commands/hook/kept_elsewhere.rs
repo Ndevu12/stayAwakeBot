@@ -11,7 +11,7 @@ use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_comm
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
 use saw_engine::records::Records;
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{ScanSession, with_names_through_links};
 use saw_git::Git;
 use saw_git::holds_a_file::{a_tracked_file_leads_to, a_working_tree_holds};
 use saw_git::repository_queries::{RepositoryQueries, git_folder_found};
@@ -109,7 +109,11 @@ impl KeptElsewhere {
         } else {
             let _ = remember_not_clean(&records, &stores, TreesRecord::SettingsScans, root);
             let judging = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
-            let target = PlannedTarget::tracked_files(root.clone(), self.git_dir.clone(), files);
+            let Some(files) = with_names_through_links(&queries, root, files.into_iter().collect()) else {
+                write!(err, "{}", report.did_not_finish())?;
+                return Ok(2);
+            };
+            let target = PlannedTarget::tracked_files(root.clone(), self.git_dir.clone(), files.into_iter().collect());
             let judged = finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
             let Some(judged) = judged.filter(|judged| !cut_short(judged) || infected(judged)) else {
                 write!(err, "{}", report.not_fully_scanned())?;

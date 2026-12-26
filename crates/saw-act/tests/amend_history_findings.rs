@@ -105,7 +105,7 @@ fn past_findings(git: &Git, repo: &Path) -> Found {
     let markers = GitignoreMarkers::new(&[]).unwrap();
     let placing = Placing { signatures: &[], gitignore_markers: &markers, judge: &SampleJudge };
     let mut out = HistoryPayloads::default();
-    read_past_commits(&reading, &placing, &|_: &SurrogateText, _: &str| false, &BTreeSet::new(), &mut out);
+    read_past_commits(&reading, &placing, &|_: &SurrogateText, _: &str| false, &BTreeSet::new(), &BTreeSet::new(), &mut out);
     Found { take_out: out.take_out, manual: out.manual, unread: out.unread, on_other_refs: out.on_other_refs }
 }
 

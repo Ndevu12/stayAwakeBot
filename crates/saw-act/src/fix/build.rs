@@ -22,11 +22,13 @@ use super::opened::OpenedFix;
 use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
 use super::operator_checkout::clean_operator_checkout;
+use super::still_stored::still_stored;
 use super::verdict::{BaseState, Checkout};
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::kept_copies::ProvenCopies;
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
+use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::live::{CheckoutChoices, StoredContent};
 use crate::remediation::{LoaderFingerprints, Manual, Suggested, apply_suggested};
@@ -68,7 +70,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let roots: Vec<std::path::PathBuf> = folders.all().map(|folder| folder.dir.clone()).collect();
     let root_of = |path: &SurrogateText| folders.holding(path).dir.clone();
     let display = repo.display().to_string();
-    let findings = scan.findings.clone();
+    let linked = LinkedFolders::among(&folders.first().dir, wt.stored());
+    let findings = linked.at_their_files(scan.findings.clone(), parts.judge);
+    let judged_on_base = linked.clone().and(&LinkedFolders::behind_findings(&folders.first().dir, &scan.findings));
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
     let choose = |found: &[Finding]| parts.chooser.choose(found, &root_of, parts.resolver);
@@ -76,7 +80,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let checkout = clean_operator_checkout(parts, repo, &choices);
     let chosen = parts.chooser.choose(&findings, &root_of, parts.resolver);
     let (state, detail) = checkout_of(&checkout);
-    let stored = StoredContent::new(git, repo, parts.judge);
+    let linked_anywhere = linked.clone().and(&checkout.linked);
+    let judge = ByEveryName { judge: parts.judge, linked: &linked_anywhere };
+    let stored = StoredContent::new(git, repo, &judge);
     let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);
     if !scan.merges_left_unchecked.is_empty() {
         history.merges_left_unchecked = scan.merges_left_unchecked.clone();
@@ -118,7 +124,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         let suggested = recover(parts, &Recovering { repo, baseref, folders: &folders }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.planned(&wt.planned(), &display);
         if !rescan.error_besides_unchecked_merges() {
-            let auto: Vec<Finding> = rescan.confirmed().into_iter().filter(is_auto_fixable).collect();
+            let auto: Vec<Finding> = linked.at_their_files(rescan.confirmed(), parts.judge).into_iter().filter(is_auto_fixable).collect();
             if !auto.is_empty() {
                 for (folder, auto) in folders.with_their(&auto, |finding| &finding.path) {
                     let residual = remove_residual(&folder.dir, &auto, &folder.rollback).unwrap_or_default();
@@ -149,16 +155,20 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         }
     }
     let done = parts.reads.planned(&wt.planned_as_pushed(), &display);
-    let residual = done.confirmed();
+    let residual = linked.at_their_files(done.confirmed(), parts.judge);
     let suspicious: Vec<Finding> = done.findings.iter().filter(|finding| finding.confidence != Confidence::Confirmed).cloned().collect();
     let changed = |path: &SurrogateText| applied.iter().any(|change| change.path == *path) || computed.iter().any(|strip| strip.path == *path);
-    let taken_out: Vec<Finding> = scan.suspicious().into_iter().filter(|finding| changed(&finding.path)).collect();
+    let taken_out: Vec<Finding> = scan.suspicious().into_iter().filter(|finding| changed(linked.file_behind(&finding.path))).collect();
     seen.told_apart_from_the_base(&suspicious, &taken_out, !done.error_besides_unchecked_merges());
-    let manual = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews);
-    if applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty() {
-        if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
-            return Err(stopped("ABORTED — scan did not finish", &seen));
-        }
+    let mut manual: Vec<Manual> = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews).into_iter().map(|entry| naming_its_links(entry, &linked)).collect();
+    let only_in_checkout = checkout.linked.clone().and(&checkout.confirmed_behind_links).only(|file, name| !judged_on_base.gives(file, name) && !changed(name));
+    let mut still_stored = still_stored(wt, base, &only_in_checkout, parts.judge);
+    still_stored.retain(|entry| !residual.iter().any(|finding| finding.path == entry.path));
+    let nothing_seen_on_base = applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty();
+    if nothing_seen_on_base && (scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges()) {
+        return Err(stopped("ABORTED — scan did not finish", &seen));
+    }
+    if nothing_seen_on_base && still_stored.is_empty() {
         let text = if !seen.left_out.is_empty() {
             format!("'{base}' has no confirmed finding in the folders scanned")
         } else if seen.arrivals.undecided() {
@@ -170,5 +180,13 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         };
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
+    manual.extend(still_stored);
     Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
+}
+
+/// Add to a review entry the names a tool opens its file by through a link.
+fn naming_its_links(entry: Manual, linked: &LinkedFolders) -> Manual {
+    let Some(opened_as) = linked.opened_as(&entry.path) else { return entry };
+    let action = SurrogateText::surrounded("", &entry.action, &format!(" The file is {opened_as}, through a link."));
+    Manual { action, ..entry }
 }

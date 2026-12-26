@@ -9,6 +9,7 @@ pub mod footprint;
 pub mod git_settings;
 pub mod installed;
 pub mod kept_copies;
+pub mod linked_folders;
 pub mod live;
 pub mod loader_fingerprints;
 pub mod manifest;

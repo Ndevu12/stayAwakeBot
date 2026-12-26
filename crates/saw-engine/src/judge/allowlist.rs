@@ -7,6 +7,7 @@ use saw_model::finding::Finding;
 use saw_model::object_id::full_object_id;
 use saw_model::scan_report::ScanResult;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const RULE_KEYS: [&str; 5] = ["signature", "path_glob", "commit", "evidence", "reason"];
 
@@ -15,6 +16,11 @@ pub(super) fn accepting(finding: &Finding, allowlist: &[Value]) -> (Vec<usize>, 
     let rules: Vec<(usize, &Value)> = allowlist.iter().enumerate().filter(|(_, rule)| accepts(rule, finding)).collect();
     let reason = rules.iter().find_map(|(_, rule)| given(rule, "reason"));
     (rules.into_iter().map(|(place, _)| place).collect(), reason)
+}
+
+/// Tell whether an allowlist rule accepts a finding under a link's name at the file the link leads to.
+pub fn accepts_at_its_file(allowlist: &[Value], finding: &Finding, file: &SurrogateText) -> bool {
+    *file != finding.path && !accepting(&Finding { path: file.clone(), ..finding.clone() }, allowlist).0.is_empty()
 }
 
 /// List the allowlist rules that accepted nothing in any of some results, leaving out each one with an unknown key.

@@ -6,6 +6,7 @@ use saw_model::fix_report::submit_result::{SubmitKind, SubmitResult};
 
 use super::build_parts::{BuiltFix, Stopped};
 use super::prepare::{ReviewText, blocked_by, left, signing_note, still_infected, suspicious_only, verdict};
+use super::still_stored::only_the_checkout_opens;
 use super::verdict::{BaseFix, BaseState, FixVerdict};
 use crate::pull_request::{IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
 
@@ -80,7 +81,7 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
     verdict(slug, base_fix, &fix.checkout, review, words.review)
 }
 
-/// The verdict when nothing was fixable: heuristic findings only, or confirmed ones filed in an issue.
+/// The verdict when nothing was fixable: heuristic findings only, or confirmed ones, those on the base filed in an issue.
 fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submission: &Submission<'_>, review: Vec<String>, show: ShowStep<'_>) -> FixVerdict {
     let blocked = blocked_by(&fix.manual);
     if fix.manual.is_empty() {
@@ -89,9 +90,12 @@ fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submissi
     }
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let file = || file_dedup_issue(submission.fetch, owner, name, &words.pull_request.issue(owner, name, &fix.findings), submission.token);
+    let found_on_base = !fix.manual.iter().all(only_the_checkout_opens);
     let mut filed = None;
-    show(&format!("filing manual-review issue for {slug}…"), &mut || filed = Some(file()));
-    let issue = filed.unwrap_or_else(file);
+    if found_on_base {
+        show(&format!("filing manual-review issue for {slug}…"), &mut || filed = Some(file()));
+    }
+    let issue = if found_on_base { filed.unwrap_or_else(file) } else { None };
     let note = issue.as_deref().map(|issue| format!("; {issue}")).unwrap_or_default();
     let summary = format!(
         "{slug}: ABORTED — nothing auto-fixable; {} confirmed finding(s) need manual review{note}{}{}",
@@ -99,7 +103,11 @@ fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submissi
         words.review.manual(&fix.manual),
         words.review.suspicious(&fix.suspicious)
     );
-    let (remediation, cause) = if issue.is_some() { ("issue", "needs-manual-review") } else { ("failed", "issue-not-filed") };
+    let (remediation, cause) = match issue {
+        Some(_) => ("issue", "needs-manual-review"),
+        None if found_on_base => ("failed", "issue-not-filed"),
+        None => ("failed", "needs-manual-review"),
+    };
     let base_fix = BaseFix { base: fix.base.clone(), published: true, remediation: remediation.into(), cause: cause.into(), blocked_by: blocked, ..BaseFix::new(BaseState::Manual, &summary) };
     verdict(slug, base_fix, &fix.checkout, review, words.review)
 }

@@ -72,7 +72,7 @@ jobs:
           python-version: '3.12'
 
       - name: Run the Rust workspace's tests that run on Windows
-        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine --test registry_value_on_windows --test placed_copy
 
       - name: Run harden's and the fix folders' tests that run on Windows
         run: cargo test --locked -p saw-act --test harden_on_windows --test fix_folder_holds_what_is_stored
@@ -88,6 +88,74 @@ jobs:
 
       - name: Run the git stand-in's tests that run on Windows
         run: cargo test --locked -p saw-cli --test standin_platform_names_files_and_owners_alike --test standin_runs_the_real_git_on_every_system --test a_copy_of_the_standin_named_git_is_not_taken_for_git
+
+      - name: Run the tests of the Path saw govern install writes
+        run: cargo test --locked -p saw-domains --test govern_users_path --test govern_path_entries
+
+      - name: Put saw's git stand-in on the user's Path, and take it back
+        shell: pwsh
+        run: |
+          function Assert($holds, $what) { if (-not $holds) { throw $what } }
+          function UsersPath {
+            $key = Get-Item 'HKCU:\Environment'
+            if ($key.GetValueNames() -notcontains 'Path') { return 'no Path' }
+            "$($key.GetValueKind('Path')) $($key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames'))"
+          }
+          $bash = 'C:\Program Files\Git\bin\bash.exe'
+          function GitBashRuns($kind) { & $bash $kind 'cygpath -w "$(type -P git)"' 2>$null | Select-Object -Last 1 }
+          $saw = (Get-Command saw).Source
+          $before = UsersPath
+          $gitBashRan = GitBashRuns '-lic'
+          Assert ((& $saw govern status | Out-String).Contains('not installed')) 'covered before the install'
+
+          $said = & $saw govern install | Out-String
+          Write-Host $said
+          $once = UsersPath
+          Assert ($once -match '^\w+ ([^;]+\\saw\\govern\\bin)(;|$)') "not first on the user's Path: $once"
+          $folder = $Matches[1]
+          Assert ($said -match 'another git comes first on Path, in .*C:\\Program Files\\Git\\cmd') "the system's git is not named"
+          & $saw govern install | Out-Null
+          Assert ((UsersPath) -ceq $once) 'a second install changed the Path'
+          $status = & $saw govern status | Out-String
+          Write-Host $status
+          Assert ($status.Contains('another git comes first') -and $status.Contains('this terminal: off')) 'status calls terminals covered'
+
+          # A new Git Bash window, the first of which writes the login file that reads .bashrc.
+          Assert ($said.Contains('Git Bash: on') -and $status.Contains('Git Bash: on')) 'Git Bash is not said to be covered'
+          foreach ($kind in '-lic', '-lic', '-ic') {
+            $runs = GitBashRuns $kind
+            Assert ($runs -like "$folder\git*") "Git Bash ($kind) runs $runs"
+          }
+          $clone = & $bash -lic 'git clone nothing-is-here arrived 2>&1' | Out-String
+          Assert ($clone.Contains('git did not run')) "the stand-in did not check a clone in Git Bash: $clone"
+          $inside = & $bash -lic 'saw govern status' 2>$null | Out-String
+          Assert ($inside.Contains('this terminal: on')) "status in Git Bash says: $inside"
+
+          # A terminal whose system Path holds no git, as saw advises.
+          $actions = $env:Path
+          $system = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' | Where-Object { $_ -notlike '*\Git\*' -and $_ -notlike '*\GitHub CLI*' }
+          $env:Path = ($system + [Environment]::GetEnvironmentVariable('Path', 'User') + 'C:\Program Files\Git\cmd') -join ';'
+          Assert ((cmd /c where git | Select-Object -First 1) -eq "$folder\git.exe") 'cmd runs another git'
+          Assert ((powershell -NoProfile -Command '(Get-Command git).Source') -eq "$folder\git.exe") 'PowerShell runs another git'
+          Assert ((cmd /c git --version | Out-String).Contains('git version')) 'the stand-in did not run git'
+          $clone = cmd /c 'git clone nothing-is-here arrived 2>&1' | Out-String
+          Write-Host $clone
+          Assert ($clone.Contains('git did not run')) 'the stand-in did not check a clone'
+
+          # The same terminal with git's folder in quotes, and after a space.
+          $env:Path = ($system + $folder + '"C:\Program Files\Git\cmd"') -join ';'
+          Assert ((cmd /c git --version | Out-String).Contains('git version')) 'the git in a quoted folder is not found'
+          $env:Path = ($system + ' C:\Program Files\Git\cmd' + $folder) -join ';'
+          Assert ((& $saw govern status | Out-String).Contains('this terminal: off')) 'a git after a space is passed over'
+          $env:Path = $actions
+
+          & $saw govern uninstall
+          Assert ((UsersPath) -ceq $before) "the user's Path did not come back: $(UsersPath)"
+          Assert (-not (Test-Path $folder)) 'the stand-in is still in place'
+          Assert ((GitBashRuns '-lic') -eq $gitBashRan) 'Git Bash does not run its own git again'
+          Assert (-not (Select-String -Quiet 'saw govern' "$HOME\.bashrc")) 'saw left lines in .bashrc'
+          Assert ((& $saw govern uninstall | Out-String).Contains('not installed')) 'a second uninstall took something out'
+          exit 0
 
       - name: Scan a folder
         shell: bash

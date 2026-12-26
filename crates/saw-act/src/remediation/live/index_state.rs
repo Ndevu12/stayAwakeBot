@@ -2,6 +2,7 @@
 //! and takes confirmed content out of the operator's staged changes.
 
 use std::collections::{BTreeSet, HashMap};
+use std::io::ErrorKind;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,11 @@ type StagedRecord = (String, String, String);
 /// Tell whether the path exists on disk, a dangling link included.
 pub(super) fn lexists(repo: &Path, path: &SurrogateText) -> bool {
     path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(repo.join(relative)).is_ok())
+}
+
+/// Tell whether the disk holds nothing at the path, not for one it could not look at.
+pub(super) fn is_absent(repo: &Path, path: &SurrogateText) -> bool {
+    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(repo.join(relative)).is_err_and(|error| matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)))
 }
 
 /// The current commit's entries when it has one, empty when it has none, None when git failed.

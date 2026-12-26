@@ -17,6 +17,7 @@ use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
 use saw_cli::commands::scan;
 use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_refused};
 use saw_cli::mcp;
+use saw_cli::run_record::recorded;
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
@@ -52,7 +53,7 @@ fn main() -> ExitCode {
         }
         Ok(Outcome::Run(parsed)) => {
             remind_of_the_watcher(&parsed);
-            run_command(&parsed)
+            run_command(&parsed, &argv)
         }
         Err(refused) => {
             say_refused(&refused);
@@ -62,7 +63,7 @@ fn main() -> ExitCode {
 }
 
 /// Run a parsed command line, or say this build does not run that command yet.
-fn run_command(parsed: &Parsed) -> ExitCode {
+fn run_command(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
     match command_name(parsed) {
         "" => Some(printed(parsed, commands::intro::welcome)),
         "intro" => Some(printed(parsed, |environment, terminal, out| commands::intro::run(parsed, environment, terminal, out))),
@@ -76,13 +77,13 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "serve" => Some(mcp::with_session_needs(|needs| {
             ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
         })),
-        "audit" => Some(run_audit(parsed)),
+        "audit" => Some(run_audit(parsed, argv)),
         "auth" => Some(run_auth(parsed)),
         "doctor" => Some(run_doctor(parsed)),
         "db" => Some(run_db(parsed)),
         "guard" => Some(run_guard(parsed)),
         "mcp" => Some(mcp::answer_on_standard_streams()),
-        "scan" => Some(run_scan(parsed)),
+        "scan" => Some(run_scan(parsed, argv)),
         "fix" => Some(run_with_fix_needs("fix", |needs| commands::fix::run(parsed, needs))),
         "discard" => Some(run_with_fix_needs("discard", |needs| commands::discard::run(parsed, needs))),
         "harden" => run_harden(parsed),
@@ -118,9 +119,10 @@ fn printed(parsed: &Parsed, print: impl FnOnce(&Environment, bool, &mut dyn io::
     }
 }
 
-/// Run a `saw audit` command line with the system's environment, clock, programs and network.
-fn run_audit(parsed: &Parsed) -> ExitCode {
-    ExitCode::from(audit::audited_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
+/// Run a `saw audit` command line with the system's environment, clock, programs and network, and
+/// add it to the run history.
+fn run_audit(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
+    ExitCode::from(recorded(parsed, argv, |heard| audit::audited_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal(), heard)))
 }
 
 /// Run a `saw db` command line with the system's environment, clock and the advisory host.
@@ -152,7 +154,7 @@ fn run_auth(parsed: &Parsed) -> ExitCode {
     };
     let sign_in = || scan::github_sign_in(&environment, &transport, now);
     let open_browser = |url: &str| open_in_browser(url, &environment, MAIN_TIME_LIMITS.registration);
-    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in, open_browser: &open_browser };
+    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in, open_browser: &open_browser, register_time_limits: MAIN_TIME_LIMITS };
     ExitCode::from(auth::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
@@ -269,6 +271,7 @@ fn run_with_fix_needs(command: &str, run: impl FnOnce(&commands::fix::FixRun<'_>
     ExitCode::from(run(&commands::fix::FixRun { environment: &environment, now, auditors }))
 }
 
-fn run_scan(parsed: &Parsed) -> ExitCode {
-    ExitCode::from(scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
+/// Run a `saw scan` command line with the system's environment, and add it to the run history.
+fn run_scan(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
+    ExitCode::from(recorded(parsed, argv, |heard| scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal(), heard)))
 }

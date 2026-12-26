@@ -90,13 +90,26 @@ fn cleared(isolated: &Isolated, git: &Git, repo: &Path, scanned: Vec<&str>) -> C
 fn cleared_paths(
     isolated: &Isolated, git: &Git, repo: &Path, scanned: Vec<SurrogateText>, take_settings: &dyn Fn(&[Finding]) -> SettingsRemoval,
 ) -> CheckoutResult {
+    cleared_by(isolated, git, repo, &NamedScan(scanned), &SampleJudge, take_settings)
+}
+
+/// Clear the sandbox's checkout with a scan and a judge of the test's own, nothing else taken out.
+#[cfg(unix)]
+fn cleared_with(isolated: &Isolated, git: &Git, repo: &Path, scan: &dyn CheckoutScan, judge: &dyn ContentJudge) -> CheckoutResult {
+    cleared_by(isolated, git, repo, scan, judge, &|_| SettingsRemoval::default())
+}
+
+/// Clear the sandbox's checkout with a scan, a judge and the git settings taken out as given.
+fn cleared_by(
+    isolated: &Isolated, git: &Git, repo: &Path, scan: &dyn CheckoutScan, judge: &dyn ContentJudge, take_settings: &dyn Fn(&[Finding]) -> SettingsRemoval,
+) -> CheckoutResult {
     let scratch = Scratch::new(isolated.folder("scratch").unwrap(), isolated.folder("scratch/kept").unwrap());
     let markers = GitignoreMarkers::new(&[]).unwrap();
     let exclude_dirs: BTreeSet<String> = ["node_modules".to_string()].into();
     let live = LiveCheckout {
         checkout: LiveRepo { git, repo, scratch: &scratch },
-        scan: &NamedScan(scanned),
-        judge: &SampleJudge,
+        scan,
+        judge,
         markers: &markers,
         exclude_dirs: &exclude_dirs,
         max_file_bytes: 1_000_000,
@@ -302,4 +315,59 @@ fn a_live_result_names_what_is_unfinished() {
     assert_eq!(result.named(), [text("a"), text("b"), text("c")]);
     assert_eq!(result.unfinished(), [text("b"), text("c")]);
     assert!(!result.complete());
+}
+
+/// Confirms a file behind a linked folder, once the scan has changed where the link leads.
+#[cfg(unix)]
+struct SwappedAfterTheScan<'a>(&'a dyn Fn());
+
+#[cfg(unix)]
+impl CheckoutScan for SwappedAfterTheScan<'_> {
+    fn read(&self, _repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
+        if within.is_some() {
+            return CheckoutRead::default();
+        }
+        (self.0)();
+        CheckoutRead { findings: vec![confirmed(&text(".vscode/tasks.json"))], ..CheckoutRead::default() }
+    }
+}
+
+/// Confirms the payload sample, and changes the disk when it is first asked.
+#[cfg(unix)]
+struct SwappedWhenJudged<'a>(&'a dyn Fn());
+
+#[cfg(unix)]
+impl ContentJudge for SwappedWhenJudged<'_> {
+    fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String> {
+        (self.0)();
+        SampleJudge.confirms(content, path, is_symlink)
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_swapped_for_one_outside_during_a_fix_loses_nothing() {
+    for swapped_when_judged in [false, true] {
+        let isolated = Isolated::new(&format!("live-linked-swapped-{swapped_when_judged}")).unwrap();
+        let git = git_in(&isolated);
+        let repo = new_repo(&isolated, &git);
+        isolated.file("repo/tools/e/tasks.json", payload().as_bytes()).unwrap();
+        std::os::unix::fs::symlink("tools/e", repo.join(".vscode")).unwrap();
+        run(&git, &repo, &["add", "-A"]);
+        run(&git, &repo, &["commit", "-qm", "init"]);
+        let outside = isolated.file("mine/tasks.json", payload().as_bytes()).unwrap();
+        let swap = || {
+            let folder = repo.join(if swapped_when_judged { "tools/e" } else { ".vscode" });
+            if !folder.is_symlink() || !swapped_when_judged {
+                std::fs::rename(&folder, repo.join("before")).unwrap();
+                std::os::unix::fs::symlink(outside.parent().unwrap(), &folder).unwrap();
+            }
+        };
+        let still = || {};
+        let (at_scan, at_judging): (&dyn Fn(), &dyn Fn()) = if swapped_when_judged { (&still, &swap) } else { (&swap, &still) };
+        let done = cleared_with(&isolated, &git, &repo, &SwappedAfterTheScan(at_scan), &SwappedWhenJudged(at_judging));
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), payload());
+        assert_eq!((done.removed.removed.clone(), checkout_of(&done).0), (Vec::new(), Checkout::NotClean), "{done:?}");
+        assert!(!done.behind_a_link.is_empty(), "{done:?}");
+    }
 }

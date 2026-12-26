@@ -12,6 +12,8 @@ pub mod branches;
 pub mod editor;
 pub mod hooked_repository;
 pub mod kept;
+#[cfg(unix)]
+pub mod linked_tool_folder;
 pub mod loader_sample;
 pub mod payload_repository;
 pub mod running;

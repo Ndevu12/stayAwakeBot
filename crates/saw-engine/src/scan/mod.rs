@@ -5,6 +5,7 @@
 mod against_base;
 mod batches;
 mod branches;
+mod brought_together;
 mod commit_copy;
 mod copied_links;
 mod commit_payloads;
@@ -16,6 +17,7 @@ mod one_place_two_names;
 mod git_not_run;
 mod held_together;
 mod history;
+mod linked_names;
 mod payload_versions;
 mod progress;
 mod pushed_versions;
@@ -41,9 +43,11 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use against_base::{BaseName, compare_with_base};
 pub use batches::{PATHS_PER_BATCH, batches};
+pub use brought_together::CommitInRole;
 pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
 pub use held_together::HeldTogether;
+pub use linked_names::with_names_through_links;
 pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};

@@ -49,6 +49,11 @@ impl Role {
         if kept == Role::History.as_text() || kept == Role::EarlierHistory.as_text() { Role::EarlierHistory } else { Role::EarlierWork }
     }
 
+    /// Tell whether an earlier push left it to read.
+    pub fn is_earlier(self) -> bool {
+        matches!(self, Role::EarlierWork | Role::EarlierHistory)
+    }
+
     /// Give the role a version is kept with for a later check: history or new work.
     pub fn kept(self) -> Role {
         if matches!(self, Role::History | Role::EarlierHistory) { Role::History } else { Role::NewWork }
@@ -119,6 +124,10 @@ pub type CommitWithParents = (String, Vec<String>);
 #[derive(Debug, Clone)]
 pub struct PushScope {
     pub entries: Vec<Introduced>,
+    /// The commits of the new work.
+    pub work: Vec<CommitWithParents>,
+    /// The trees pushed by themselves, under no commit.
+    pub trees: Vec<String>,
     pub history: Vec<CommitWithParents>,
     pub history_role: Role,
     pub merges: Vec<String>,
@@ -133,6 +142,8 @@ impl Default for PushScope {
     fn default() -> PushScope {
         PushScope {
             entries: Vec::new(),
+            work: Vec::new(),
+            trees: Vec::new(),
             history: Vec::new(),
             history_role: Role::History,
             merges: Vec::new(),

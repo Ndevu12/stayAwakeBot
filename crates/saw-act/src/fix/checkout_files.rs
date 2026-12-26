@@ -25,7 +25,7 @@ pub(super) const SUBMODULE: &str = "160000";
 const LONGEST_LINK_BYTES: u64 = 1 << 12;
 const MOST_LINK_BYTES: u64 = 1 << 24;
 /// What the mode of every regular file starts with.
-const REGULAR_FILE: &str = "100";
+pub(super) const REGULAR_FILE: &str = "100";
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
 fn stays_in_a_checkout(path: &SurrogateText) -> bool {
@@ -80,7 +80,7 @@ pub(super) fn folders_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path,
         return None;
     }
     [write_all_at_once, write_one_by_one].into_iter().find_map(|write| {
-        let mut placing = Placing::new(scratch);
+        let mut placing = Placing::new(scratch, repo);
         let ready = wanted.is_none() || placing.make_folders_of(stored_files(stored).map(|(path, ..)| path)).is_some();
         match ready.then(|| write(git, repo, &mut placing, wanted.unwrap_or(stored))).flatten() {
             Some(()) if !placing.held_apart().any(|path| stores_a_folder_above_as_a_file(stored, path)) => placing.done(),

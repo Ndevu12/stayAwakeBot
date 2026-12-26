@@ -18,7 +18,7 @@ use crate::arguments::Parsed;
 const DID_NOT_RUN: u8 = 4;
 
 /// Run a `saw scan` command line, writing what it prints to the stream given: the exit status.
-pub fn scanned_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
+pub fn scanned_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool, verdict_heard: &dyn Fn(&str, usize)) -> u8 {
     let environment = Environment::from_process();
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -42,6 +42,7 @@ pub fn scanned_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal
         transport: &transport,
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
         sign_in: &sign_in,
+        verdict_heard,
     };
     run(parsed, &needs, out, &mut io::stderr())
 }
