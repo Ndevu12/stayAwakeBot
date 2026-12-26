@@ -47,7 +47,7 @@ pub use brought_together::CommitInRole;
 pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
 pub use held_together::HeldTogether;
-pub use linked_names::with_names_through_links;
+pub use linked_names::{names_tools_read_in, with_names_through_links};
 pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};

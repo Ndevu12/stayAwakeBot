@@ -34,6 +34,7 @@ use super::keep_current::bring_up_to_date;
 use super::kept_elsewhere::{ArrivalToJudge, KeptElsewhere, git_folder_named};
 use super::kept_outcome::{already_judged, keep_outcome};
 use super::run_push::{push_checked, lines_git_gave};
+use super::repositories_around::{judged_by_their_names_around, lies_in_a_repository, worse_of};
 use super::scan_policy::hook_policy;
 use super::telling::Telling;
 use saw_domains::outbound::EVENT;
@@ -118,7 +119,9 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     let earlier_reading_counts = head_holds_the_arrival && written.is_some() && !is_the_first_checkout(&queries, event);
     let written = written.unwrap_or_default();
     let nothing_written = earlier_reading_counts && written.is_empty();
-    if nothing_written && key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
+    let in_a_repository = lies_in_a_repository(&root);
+    let on_record_as_clean = nothing_written && key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key));
+    if on_record_as_clean && !in_a_repository {
         return Ok(0);
     }
     let now = seconds_now();
@@ -134,6 +137,9 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
     let status = 'judged: {
+    if on_record_as_clean {
+        break 'judged 0;
+    }
     let named = NamedRepository::new(&root, &session.home());
     let report = named.report(needs.colour);
     let run = session.local_run(policy, false);
@@ -172,6 +178,12 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         }
     }
     0
+    };
+    let status = if in_a_repository && !(status == 2 && session.deadline_passed()) {
+        let arrival = ArrivalToJudge { session: &session, policy: &hook_policy, deadline, parsed, event, given, needs };
+        worse_of(status, judged_by_their_names_around(arrival, &root, err)?)
+    } else {
+        status
     };
     keep_outcome(&session, &root, operation.as_deref(), status);
     Ok(status)

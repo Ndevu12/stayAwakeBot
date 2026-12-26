@@ -45,6 +45,7 @@ pub(super) struct KeptElsewhere {
 }
 
 /// What a hook judges an arrival with.
+#[derive(Clone, Copy)]
 pub(super) struct ArrivalToJudge<'a> {
     pub(super) session: &'a ScanSession,
     pub(super) policy: &'a HookPolicy,

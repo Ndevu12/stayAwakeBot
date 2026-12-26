@@ -9,7 +9,7 @@ use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::Call;
-use crate::calls::{CONFIG_IGNORE_CASE, LS_FILES, LS_TREE_NAMES_AT, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::calls::{CONFIG_IGNORE_CASE, LS_FILES, LS_TREE_NAMES_AT, REV_PARSE_OBJECT_FORMAT, REV_PARSE_SUPERPROJECT, REV_PARSE_TOP_LEVEL};
 use crate::repository_queries::RepositoryQueries;
 
 pub use versions::{committed_versions, versions_at_head};
@@ -18,6 +18,11 @@ pub use versions::{committed_versions, versions_at_head};
 /// or None.
 pub fn top_level(queries: &RepositoryQueries<'_>) -> Option<Vec<u8>> {
     queries.output(REV_PARSE_TOP_LEVEL.call(), Vec::new(), Vec::new())
+}
+
+/// Ask the top folder of the repository this one is a submodule of, nothing when it is none, None when git could not say.
+pub fn superproject(queries: &RepositoryQueries<'_>) -> Option<Vec<u8>> {
+    queries.output(REV_PARSE_SUPERPROJECT.call(), Vec::new(), Vec::new())
 }
 
 /// List the paths the index names, each byte that is not UTF-8 kept in a lone surrogate, None when git could not say.
