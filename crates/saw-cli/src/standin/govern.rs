@@ -7,9 +7,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use saw_platform::own_search_path::path_entries_left_out;
 use saw_platform::programs::process_id;
 use saw_present::standin_messages::{could_not_be_checked, held, left_unchanged, next_step, not_written, update_cannot_be_checked, why_not_brought_in};
 use saw_utils::data_value::Value;
+
+use crate::in_process::say_path_left_out;
 
 use super::decisions::{attended, run_or_leave};
 use super::let_in::let_in_or_leave;
@@ -84,6 +87,7 @@ fn govern_with(saw: &dyn Saw, tool: &str, args: &[String], holding: &Path, holdi
     if answer.get("passthrough").is_some_and(|value| matches!(value, Value::Bool(true))) {
         return Checked::RunsAsTyped;
     }
+    say_path_left_out(&path_entries_left_out());
     if answer.get("refused").is_some_and(|value| matches!(value, Value::Map(_))) {
         relay_output(&answer);
     }

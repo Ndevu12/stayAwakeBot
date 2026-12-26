@@ -34,6 +34,9 @@ reader, not the mechanism or the weakness it closed.
   with a name that looks the same, it could take out the other file and leave the infected one. When a merge infected the
   file, you get the clean version back.
 - In `saw scan --json`, the `related_paths` of a merge keep each name whole, as `path` does.
+- saw runs no program it finds on PATH in the folder it runs in or a folder in it, unless that folder holds the
+  system's own programs, and under `saw govern` none in the folder a git command runs in or acts on. It ran one there.
+  saw names a PATH entry that is no absolute folder.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make

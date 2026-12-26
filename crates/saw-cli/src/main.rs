@@ -15,7 +15,7 @@ use saw_cli::commands::hook::run_event::{self, HookRun};
 use saw_cli::commands::hook::show_status::{self, HookReportRun};
 use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
 use saw_cli::commands::scan;
-use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_refused};
+use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_path_left_out, say_refused};
 use saw_cli::mcp;
 use saw_cli::run_record::recorded;
 use saw_engine::policy::advisory_update::OsvExports;
@@ -29,6 +29,7 @@ use saw_platform::programs::ExitCode;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::search_paths::SearchRules;
 use saw_platform::os_text::os_text;
+use saw_platform::own_search_path::path_entries_left_out;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -37,6 +38,7 @@ const REFUSED: u8 = 2;
 const DID_NOT_RUN: u8 = 4;
 
 fn main() -> ExitCode {
+    say_path_left_out(&path_entries_left_out());
     let mut argv: Vec<SurrogateText> = std::env::args_os().skip(1).map(|word| os_text(&word)).collect();
     if argv.first().is_some_and(|word| word.view().is("sec")) {
         argv.remove(0);
