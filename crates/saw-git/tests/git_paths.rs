@@ -138,3 +138,21 @@ fn only_a_followed_line_takes_bytes_that_are_not_utf8() {
     let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
     assert!(matches!(refused, Err(GitError::Refused(_))));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_with_a_link_to_the_stand_in_comes_last_on_the_path_of_saws_own_git() {
+    let isolated = saw_platform::sandbox::Isolated::new("git-paths-standin").unwrap();
+    let folder = |name: &str| isolated.folder(name).unwrap();
+    let (saws, own, real, installed) = (folder("saws"), folder("own"), folder("real"), folder("installed"));
+    let standin = installed.join("saw-git-standin");
+    for (program, text) in [(&standin, "\x7fELF"), (&own.join("git"), "#!/bin/sh\nexec git \"$@\"\n"), (&real.join("git"), "\x7fELF")] {
+        std::fs::write(program, text).unwrap();
+    }
+    std::os::unix::fs::symlink(&standin, saws.join("git")).unwrap();
+    let path = |order: [&std::path::PathBuf; 3]| std::env::join_paths(order).unwrap();
+    let inherited = BTreeMap::from([("PATH".into(), path([&saws, &own, &real]))]);
+    let request = Request::new(None, REV_PARSE_REVISION.with(&["HEAD"]));
+    let prepared = prepare(&request, Some(&real.join("git")), &folders(), &inherited).unwrap();
+    assert_eq!(prepared.env.get(std::ffi::OsStr::new("PATH")), Some(&path([&real, &own, &saws])));
+}

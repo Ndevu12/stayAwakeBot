@@ -67,9 +67,9 @@ use std::time::Duration;
 pub use calls::Call;
 use calls::{Arguments, Settings};
 pub use contexts::Context;
-use handed_over::{HANDED_OVER_TO, handing_over_to};
+use handed_over::{HANDED_OVER_TO, handing_over_from_saw};
 pub use notice::Notice;
-pub use program::{REAL_GIT_SETTING, is_standin, real_git, real_program};
+pub use program::{REAL_GIT_SETTING, is_a_script, is_standin, real_git, real_program};
 pub use stall_record::stalls_recorded;
 use unchecked_path::leave_out_checking_folders;
 
@@ -315,10 +315,10 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(object_folders) = request.object_folders {
         object_folders.add_to(&mut env);
     }
-    if let Some(scripts) = handing_over_to(git, &env) {
+    if let Some(scripts) = handing_over_from_saw(git, &env) {
         env.insert(HANDED_OVER_TO.into(), scripts);
-        leave_out_checking_folders(&mut env);
     }
+    leave_out_checking_folders(&mut env);
     Ok(Invocation {
         program: git.to_path_buf(),
         args,

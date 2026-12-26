@@ -9,7 +9,7 @@ use saw_platform::os_text::{os_string_of_text, os_text};
 use saw_platform::search_paths::{os_variable, search_folders, HOST_DEFAULT_PATH, PATH};
 use saw_platform::system_programs::is_runnable;
 
-use crate::handed_over::runs_below;
+use crate::handed_over::{CameBack, came_back};
 
 pub const STANDIN_MARK: &[u8] = b"saw-govern-standin";
 const STANDIN_PROGRAMS: &[&str] = &["saw-git-standin", "saw-git-standin.exe"];
@@ -60,11 +60,20 @@ pub(crate) fn names(program: &str, _inherited: &BTreeMap<OsString, OsString>) ->
     vec![program.into()]
 }
 
+/// Tell whether a file has the name saw installs its stand-in under.
+fn is_named_as_the_standin(target: &Path) -> bool {
+    target.file_name().is_some_and(|name| STANDIN_PROGRAMS.contains(&name.to_string_lossy().to_lowercase().as_str()))
+}
+
+/// Tell whether the first program of this name in a folder leads to the stand-in saw installs.
+pub(crate) fn leads_to_the_standin(folder: &Path, program: &str, inherited: &BTreeMap<OsString, OsString>) -> bool {
+    names(program, inherited).iter().find_map(|name| std::fs::canonicalize(folder.join(name)).ok()).is_some_and(|target| is_named_as_the_standin(&target))
+}
+
 /// Tell whether a program is a git stand-in, under any name and copied or linked, or cannot be read.
 pub fn is_standin(program: &Path) -> bool {
     let Ok(target) = std::fs::canonicalize(program) else { return true };
-    let name = target.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if STANDIN_PROGRAMS.contains(&name.as_str()) {
+    if is_named_as_the_standin(&target) {
         return true;
     }
     if !std::fs::metadata(&target).is_ok_and(|found| found.is_file()) {
@@ -88,7 +97,7 @@ fn is_a_built_program(head: &[u8]) -> bool {
 }
 
 /// Tell whether a file is a script another program reads.
-pub(crate) fn is_a_script(program: &Path) -> bool {
+pub fn is_a_script(program: &Path) -> bool {
     head(program).is_ok_and(|head| !is_a_built_program(&head))
 }
 
@@ -99,16 +108,25 @@ pub fn real_git(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
 }
 
 /// Find a program saw runs by name, such as `git` or `gh`: the first on the inherited PATH that is
-/// neither a git stand-in nor a script this process runs below, or none.
+/// neither a git stand-in nor a program that came back to one, else one that only came back often, or none.
 pub fn real_program(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let names = names(program, inherited);
-    search_folders(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), cfg!(windows))
+    let mut came_back_often = None;
+    let found = search_folders(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), cfg!(windows))
         .into_iter()
         .flat_map(|folder| names.iter().map(move |name| folder.join(name)))
         .find(|candidate| {
             std::fs::metadata(candidate).is_ok_and(|found| found.is_file())
                 && is_runnable(candidate)
                 && !is_standin(candidate)
-                && !runs_below(candidate, inherited)
-        })
+                && match came_back(candidate, inherited) {
+                    CameBack::No => true,
+                    CameBack::Often => {
+                        came_back_often.get_or_insert_with(|| candidate.clone());
+                        false
+                    }
+                    CameBack::Certainly => false,
+                }
+        });
+    found.or(came_back_often)
 }

@@ -21,6 +21,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
+- Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
+  own is refused. git ran it.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.
@@ -38,6 +40,8 @@ reader, not the mechanism or the weakness it closed.
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
+- Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
+  program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
 
 ## [1.1.0] - 2026-12-26
 

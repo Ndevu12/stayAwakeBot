@@ -4,6 +4,8 @@
 #![cfg(unix)]
 
 use std::collections::HashMap;
+use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use saw_domains::govern::classify::{classify, Classified};
@@ -56,4 +58,21 @@ fn a_gh_checkout_brings_files_and_a_gh_view_does_not() {
     let view = asked(&isolated, isolated.root(), "gh", &["pr", "view", "7"]);
     assert!(!view.brings_files && !view.checked && view.run_with.is_none());
     assert_eq!(view.folder, Some(isolated.root().display().to_string()));
+}
+
+#[test]
+fn settings_that_include_a_file_each_process_finds_in_its_own_place_are_refused() {
+    let isolated = Isolated::new("classify-per-process").unwrap();
+    for (name, included) in [("direct", "/proc/self/cwd/settings"), ("linked", "here/settings")] {
+        let git_dir = isolated.folder(&format!("{name}/.git")).unwrap();
+        for folder in ["objects", "refs/heads"] {
+            fs::create_dir_all(git_dir.join(folder)).unwrap();
+        }
+        fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(git_dir.join("config"), format!("[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = {included}\n")).unwrap();
+        symlink("/proc/self/cwd", git_dir.join("here")).unwrap();
+        let answer = asked(&isolated, &git_dir.parent().unwrap(), "git", &["status"]);
+        assert!(answer.checked && answer.run_with.is_none(), "{name}: {answer:?}");
+        assert!(answer.reason.is_some_and(|reason| reason.contains("include.path names a file each process finds in a place of its own")), "{name}");
+    }
 }
