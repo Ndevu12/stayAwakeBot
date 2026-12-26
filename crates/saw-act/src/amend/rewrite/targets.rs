@@ -87,7 +87,7 @@ pub fn scan_to_plan(run: &RewriteRun<'_>, objects: &GitRepo<'_>, scan: &FolderSc
     };
     let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone(), evidence).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
     let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
-    only_in_folder.retain(|(path, _)| !is_a_committed_payload(run.repo, path, linked.file_behind(path), differs.as_ref(), &judge));
+    only_in_folder.retain(|(path, _)| !linked.files_or_itself(path).into_iter().any(|file| is_a_committed_payload(run.repo, path, file, differs.as_ref(), &judge)));
     let left: Vec<PathBuf> = confirmed.iter().filter(|path| only_in_folder.iter().any(|(only, _)| only == *path)).filter_map(path_of_text).collect();
     if !left.is_empty() {
         let there = run.committed.scan_checkout(run.repo, &head, left).filter(|there| !there.error_besides_unchecked_merges());
@@ -106,7 +106,7 @@ fn file_findings(scan: &FolderScan) -> BTreeSet<(SurrogateText, String)> {
 pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, mut scan: FolderScan, only_in_folder: &BTreeSet<(SurrogateText, String)>, plan: &mut Plan<'a>) -> Option<AmendOutcome> {
     let display = at.run.display;
     let found = scan.findings.len();
-    scan.findings.retain(|finding| !only_in_folder.contains(&(finding.path.clone(), finding.signature_id.clone())) || !is_clean_in_the_last_commit(at, at.linked.file_behind(&finding.path)));
+    scan.findings.retain(|finding| !only_in_folder.contains(&(finding.path.clone(), finding.signature_id.clone())) || !at.linked.files_or_itself(&finding.path).into_iter().all(|file| is_clean_in_the_last_commit(at, file)));
     plan.infected_uncommitted = scan.findings.len() < found;
     let sweeps = sweep_merges(at.objects, &scan.findings);
     if let Some((kind, detail)) = sweeps.failed.first() {
@@ -277,7 +277,7 @@ fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) 
 
 /// Tell whether the operator's allowlist accepts at another path what the scan found in a file.
 fn is_accepted_at(at: &At<'_, '_, '_>, scan: &FolderScan, file: &SurrogateText, copy: &SurrogateText) -> bool {
-    let found_in_it = scan.findings.iter().filter(|finding| confirmed_for_removal(finding) && at.linked.file_behind(&finding.path) == file);
+    let found_in_it = scan.findings.iter().filter(|finding| confirmed_for_removal(finding) && at.linked.files_or_itself(&finding.path).contains(&file));
     found_in_it.into_iter().any(|finding| at.run.placing.judge.is_accepted_at_its_file(finding, copy))
 }
 
