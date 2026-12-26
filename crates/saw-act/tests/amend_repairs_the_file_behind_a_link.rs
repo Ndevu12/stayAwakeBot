@@ -281,7 +281,7 @@ struct RemovesEach {
 impl Resolver for RemovesEach {
     fn resolve(&mut self, question: &Question) -> Answer {
         let Question::Finding(item) = question else { return Answer::Delivery(DeliveryAnswer::default()) };
-        self.asked.push(item.path.clone());
+        self.asked.push(item.path.with_surrogates_replaced());
         Answer::Finding(Resolution { action: REMOVE.into(), ..Resolution::default() })
     }
 }
