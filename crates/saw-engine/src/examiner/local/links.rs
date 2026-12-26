@@ -33,10 +33,12 @@ impl LocalTarget<'_> {
     fn runs_from(&self) -> Vec<PathBuf> {
         let Some(access) = self.git else { return Vec::new() };
         let followed = |path: &Path| self.where_it_leads(path);
-        let Some(_) = &self.stands_in else { return exec_paths(access.git, access.pass, self.folder.root(), &followed) };
+        let Some(stands_in) = &self.stands_in else { return exec_paths(access.git, access.pass, self.folder.root(), &followed) };
         let repository = followed(self.git_folder());
         let named = self.what_git_runs().into_iter().flat_map(|surface| &surface.run_from).map(|folder| followed(folder)).filter(|folder| !repository.starts_with(folder));
-        exec_paths(access.git, access.pass, self.git_folder(), &followed).into_iter().chain(named).collect()
+        let of_git = exec_paths(access.git, access.pass, self.git_folder(), &followed);
+        let checked_out: Vec<PathBuf> = of_git.iter().filter_map(|path| stands_in.hooks_folder_in_the_checkout(path)).map(|path| followed(&path)).collect();
+        of_git.into_iter().chain(checked_out).chain(named).collect()
     }
 
     fn walked_links(&self) -> Vec<LinkMet> {

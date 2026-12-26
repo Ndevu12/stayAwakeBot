@@ -16,7 +16,7 @@ pub(super) fn lead_links<'n>(stands_in: &StandsIn, names: impl Iterator<Item = &
         let place = stands_in.copy().join(&link);
         let Ok(stored) = fs::read_link(&place) else { continue };
         let read_at = stands_in.on_disk(&place);
-        if read_at != real_path(&place) {
+        if read_at != real_path(&place) || read_at.exists() != place.exists() {
             let target = if stands_in.followed(&place).1 == Way::Loops { place.clone() } else { read_at };
             led.push((link, stored, place, target));
         }

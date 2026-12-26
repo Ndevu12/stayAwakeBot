@@ -1,4 +1,4 @@
-//! Tests that a scan of a bare repository gives what a scan of a checkout of its commit gives.
+//! Tests that a scan of a bare repository finds what a scan of a checkout of its commit finds, and what its own folder holds.
 
 #![cfg(unix)]
 
@@ -29,7 +29,7 @@ fn paths_with(result: &Value, signature: &str) -> Vec<String> {
 
 #[test]
 fn a_payload_behind_a_link_is_found_in_a_bare_repository() {
-    let made: [(&str, &dyn Fn(&Path)); 5] = [
+    let made: [(&str, &dyn Fn(&Path)); 6] = [
         ("file", &|repo| linked(repo, "../tools/t.json", ".vscode/tasks.json")),
         ("folder", &|repo| linked(repo, "tools/e", ".vscode")),
         ("second-link", &|repo| {
@@ -38,6 +38,7 @@ fn a_payload_behind_a_link_is_found_in_a_bare_repository() {
         }),
         ("agent", &|repo| linked(repo, "../tools/agent.json", ".claude/settings.json")),
         ("git-folder", &|repo| linked(repo, "../.git/hooks/pre-commit", "tools/hook")),
+        ("through-the-git-folder", &|repo| linked(repo, "../.git/hooks/../../tools/t.json", ".vscode/tasks.json")),
     ];
     for (name, link) in made {
         let sandbox = Isolated::new(&format!("bare-link-{name}")).unwrap();
@@ -54,6 +55,66 @@ fn a_payload_behind_a_link_is_found_in_a_bare_repository() {
         assert_eq!((checkout["verdict"].as_str(), stored["verdict"].as_str()), (Some("infected"), Some("infected")), "{name}: {stored}");
         assert_eq!(found(&stored), found(&checkout), "{name}");
         assert_eq!(held(), before, "{name}: {stored}");
+    }
+}
+
+#[test]
+fn a_link_in_the_bare_folder_itself_is_judged_beside_the_ones_of_the_commit() {
+    let sandbox = Isolated::new("bare-own-link").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, "tools/t.json", &payload_tasks());
+    linked(&repo, "../tools/t.json", ".vscode/tasks.json");
+    committed(&sandbox, &repo);
+    let bare = bare_clone(&sandbox, &repo);
+    let keys = sandbox.root().join("home/.ssh/authorized_keys");
+    linked(&bare, keys.to_str().unwrap(), "hooks/k");
+    let result = result_of(&sandbox, &bare, &[]);
+    assert_eq!(paths_with(&result, "symlink-write-redirect"), ["hooks/k"], "{result}");
+    assert_eq!(paths_with(&result, "vscode-task-runs-font"), [".vscode/tasks.json"], "{result}");
+}
+
+#[test]
+fn an_encoding_the_bare_folder_names_hides_no_file() {
+    let sandbox = Isolated::new("bare-encoding").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, ".claude/settings.json", &payload_agent_settings());
+    linked(&repo, "../tools/none", "docs/a");
+    committed(&sandbox, &repo);
+    let bare = bare_clone(&sandbox, &repo);
+    fs::create_dir_all(bare.join("info")).unwrap();
+    fs::write(bare.join("info/attributes"), "* working-tree-encoding=UTF-16\n").unwrap();
+    let result = result_of(&sandbox, &bare, &[]);
+    assert_eq!(paths_with(&result, "claude-hook-runs-payload"), [".claude/settings.json"], "{result}");
+}
+
+#[test]
+fn a_folder_of_the_project_named_like_one_of_git_is_no_place_git_runs() {
+    let sandbox = Isolated::new("bare-named-hooks").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, "hooks/useThing.js", "1\n");
+    written(&repo, "config/a.json", "{}\n");
+    linked(&repo, "../hooks", "src/hooks");
+    linked(&repo, "config", "settings");
+    committed(&sandbox, &repo);
+    let bare = bare_clone(&sandbox, &repo);
+    for options in [&[][..], &["--branches"]] {
+        let result = result_of(&sandbox, &bare, options);
+        assert_eq!(result["verdict"], "clean", "{options:?}: {result}");
+    }
+}
+
+#[test]
+fn a_link_into_the_hooks_folder_a_bare_repository_names_is_found() {
+    let sandbox = Isolated::new("bare-named-folder").unwrap();
+    let repo = repository(&sandbox);
+    written(&repo, ".githooks/pre-commit", "true\n");
+    linked(&repo, "../.githooks/pre-commit", "docs/a");
+    committed(&sandbox, &repo);
+    let bare = bare_clone(&sandbox, &repo);
+    git(&sandbox, &bare, &["config", "core.hooksPath", ".githooks"]);
+    for options in [&[][..], &["--branches"]] {
+        let result = result_of(&sandbox, &bare, options);
+        assert_eq!(paths_with(&result, "symlink-write-redirect"), ["docs/a"], "{options:?}: {result}");
     }
 }
 

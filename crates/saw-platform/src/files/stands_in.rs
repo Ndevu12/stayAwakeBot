@@ -15,6 +15,12 @@ const MOST_LINKS: usize = 64;
 /// A place in the copy that is never there.
 const NOWHERE: &str = ".git/nowhere";
 
+/// The name of the git folder of a checkout.
+const GIT_FOLDER: &str = ".git";
+
+/// The names under which a git folder has its own hooks and settings.
+const OF_A_GIT_FOLDER: [&str; 2] = ["hooks", "config"];
+
 /// A folder and a copy of other files that is read in its place, the way the folder would be with those files checked out there.
 /// What is in the folder stays, but for the files its checkout tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +32,7 @@ pub struct StandsIn {
     tracked: Arc<Tracked>,
     submodules: Vec<PathBuf>,
     stored_links: BTreeMap<PathBuf, PathBuf>,
+    git_folder: Option<PathBuf>,
 }
 
 /// The files a folder's checkout tracks and the folders they are in, each by its path in the folder.
@@ -65,7 +72,21 @@ impl StandsIn {
     /// Read a copy in the place of a folder whose checkout tracks these files.
     pub fn new(folder: &Path, copy: &Path, tracked: Arc<Tracked>) -> StandsIn {
         let folder = real_path(folder);
-        StandsIn { folder_id: identity(&folder, Follow::Links).ok(), folder, copy: real_path(copy), as_made: copy.to_path_buf(), tracked, submodules: Vec::new(), stored_links: BTreeMap::new() }
+        StandsIn { folder_id: identity(&folder, Follow::Links).ok(), folder, copy: real_path(copy), as_made: copy.to_path_buf(), tracked, submodules: Vec::new(), stored_links: BTreeMap::new(), git_folder: None }
+    }
+
+    /// Read a copy as a checkout of a bare repository, at a place beside the repository that nothing else has.
+    pub fn a_checkout_of(bare_repository: &Path, copy: &Path) -> StandsIn {
+        let git_folder = real_path(bare_repository);
+        let beside = |name: String| git_folder.with_file_name(name);
+        let place = (0..).map(|number| beside(format!("checkout-{number}"))).find(|place| !is_there(place)).unwrap_or_else(|| git_folder.clone());
+        StandsIn { git_folder: Some(git_folder), ..StandsIn::new(&place, copy, Arc::default()) }
+    }
+
+    /// Give the place in a checkout of a hooks folder that the settings of a bare repository name by a path of their own.
+    pub fn hooks_folder_in_the_checkout(&self, hooks: &Path) -> Option<PathBuf> {
+        let inside = hooks.strip_prefix(self.git_folder.as_ref()?).ok()?;
+        (!OF_A_GIT_FOLDER.iter().any(|own| inside.starts_with(own))).then(|| self.folder.join(inside))
     }
 
     /// Name the places where the files of the copy have submodules.
@@ -133,7 +154,7 @@ impl StandsIn {
         let (mut links, mut way) = (0, Way::Open);
         while let Some(part) = left.pop() {
             if part == ".." {
-                if !self.read_at(&at).is_dir() {
+                if !self.read_at(&at).is_dir() && !self.leads_to_a_submodule(&at) {
                     way = Way::Broken;
                 }
                 at.pop();
@@ -144,7 +165,7 @@ impl StandsIn {
             if let Some(target) = stored.or_else(|| fs::read_link(self.read_at(&at)).ok()) {
                 links += 1;
                 if links > MOST_LINKS {
-                    return (at, Way::Loops);
+                    return (self.in_the_git_folder(&at).unwrap_or(at), Way::Loops);
                 }
                 at.pop();
                 at = walk_down(&target, &mut left).unwrap_or(at);
@@ -153,7 +174,18 @@ impl StandsIn {
                 at = self.folder.clone();
             }
         }
-        (at, way)
+        (self.in_the_git_folder(&at).unwrap_or(at), way)
+    }
+
+    /// Give the place in a bare repository of a path in the git folder of its checkout.
+    fn in_the_git_folder(&self, path: &Path) -> Option<PathBuf> {
+        let inside = path.strip_prefix(self.folder.join(GIT_FOLDER)).ok()?;
+        self.git_folder.as_ref().map(|git_folder| git_folder.components().chain(inside.components()).collect())
+    }
+
+    /// Tell whether a checkout has a folder at a path for a submodule there or below it.
+    fn leads_to_a_submodule(&self, path: &Path) -> bool {
+        path.strip_prefix(&self.folder).is_ok_and(|inside| self.submodules.iter().any(|submodule| submodule.starts_with(inside)))
     }
 
     /// Name a path in the copy as in the folder.
@@ -164,6 +196,9 @@ impl StandsIn {
 
     /// Give the place to read what lies at a path with no link or `..` in it.
     fn read_at(&self, path: &Path) -> PathBuf {
+        if let Some(place) = self.in_the_git_folder(path) {
+            return place;
+        }
         match path.strip_prefix(&self.folder) {
             Ok(inside) if inside.as_os_str().is_empty() => self.copy.clone(),
             Ok(inside) if !self.stays(inside) => self.copy.join(inside),

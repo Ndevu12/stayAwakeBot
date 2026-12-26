@@ -92,7 +92,7 @@ fn mark_the_ones_in_git_alone(evidence: &mut Evidence, held: &HeldInGit<'_>) {
 }
 
 /// Leave out each finding that is not confirmed where another reading confirms the same one.
-fn without_less_sure_ones(mut evidence: Evidence, other: &Evidence) -> Evidence {
+pub(super) fn without_less_sure_ones(mut evidence: Evidence, other: &Evidence) -> Evidence {
     for (name, found) in &mut evidence.by_matcher {
         let surer = |one: &Finding| other.by_matcher.get(name).is_some_and(|others| others.iter().any(|other| other.confidence == Confidence::Confirmed && other.signature_id == one.signature_id && other.path == one.path));
         found.retain(|finding| finding.confidence == Confidence::Confirmed || !surer(finding));

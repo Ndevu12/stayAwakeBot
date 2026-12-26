@@ -156,13 +156,13 @@ impl<'a> LocalTarget<'a> {
     pub fn reading_history_of(self, repository: PathBuf, revision: String, settings_of: SettingsOf) -> LocalTarget<'a> {
         let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
         let stands_in = match &settings_of {
-            SettingsOf::ACheckout(stands_in) | SettingsOf::ABareRepository(stands_in) => Some(stands_in.clone()),
+            SettingsOf::ACheckout(stands_in) => Some(stands_in.clone()),
             SettingsOf::TheRepository | SettingsOf::TheCopy => None,
         };
         let disk = LocalDisk::new(self.home.clone());
-        let disk = match &settings_of {
-            SettingsOf::ACheckout(stands_in) => disk.with_a_copy_in_place(stands_in.clone()),
-            _ => disk,
+        let disk = match &stands_in {
+            Some(stands_in) => disk.with_a_copy_in_place(stands_in.clone()),
+            None => disk,
         };
         LocalTarget { history, history_at: Some(RepositoryAt { repository, revision, settings_of }), stands_in, disk, ..self }
     }

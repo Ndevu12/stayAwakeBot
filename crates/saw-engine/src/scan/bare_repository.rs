@@ -1,37 +1,45 @@
-//! Scans a repository with no working tree the way a checkout of its current commit is scanned.
+//! Finds in a bare repository what the links of its current commit open in a checkout.
 
+use saw_detect::signatures::Signatures;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 use saw_git::history::reads::{ObjectReads, SYMLINK_MODE};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::commit_copy::CommitCopy;
-use super::{LocalScan, Reading};
-use crate::examiner::local::GitAccess;
-use crate::judge::Judgement;
+use super::copied_paths::CopiedPaths;
+use super::one_place_two_names::without_less_sure_ones;
+use super::unknown_bareness::with_the_files_on_disk;
+use super::{ASKS_GIT_ABOUT_THE_TREE, LocalScan, Reading};
+use crate::examiner::examine::examine;
+use crate::judge::Evidence;
 use crate::planner::PlannedTarget;
 
 const LINKS_NOT_FOLLOWED: &str = "the links of this repository, whose files could not be checked out";
 
 impl LocalScan<'_> {
-    /// Scan a bare repository through a copy of its current commit. Its files are read one by one where git cannot write the copy.
-    pub(super) fn scan_bare_repository(&self, planned: &PlannedTarget, display: &SurrogateText, access: GitAccess<'_>) -> Judgement {
-        let one_by_one = || self.scan_reading(planned, planned, display, Reading::StoredTree);
+    /// Add what a copy of the current commit gives to what a bare repository gave, when the commit holds a link.
+    pub(super) fn with_the_links_of_a_bare_repository(&self, mut stored: Evidence, planned: &PlannedTarget, display: &SurrogateText, chosen: &Signatures) -> Evidence {
+        let Some(access) = self.git.filter(|_| !stored.out_of_time) else { return stored };
         let repo = GitRepo::new(&planned.root, access.git, access.pass);
-        if repo.holds_a_commit() != Some(true) {
-            return one_by_one();
+        if !repo.entries_at("HEAD", None).is_some_and(|held| held.iter().any(|(_, entry)| entry.mode == SYMLINK_MODE)) {
+            return stored;
         }
         let Some(copy) = CommitCopy::written_over(None, access.git, access.scratch, &planned.root, &commit_named(&repo, "HEAD")) else {
-            let holds_a_link = repo.entries_at("HEAD", None).is_some_and(|held| held.iter().any(|(_, entry)| entry.mode == SYMLINK_MODE));
-            let mut judged = one_by_one();
-            judged.add_unread(holds_a_link.then(|| LINKS_NOT_FOLLOWED.to_string()));
-            return judged;
+            stored.read_errors.push(LINKS_NOT_FOLLOWED.to_string());
+            return stored;
         };
-        let judged = match copy.in_place_of_a_bare_repository(planned) {
-            Some(in_place) => self.scan_reading(planned, &in_place, display, Reading::OnDisk),
-            None => one_by_one(),
-        };
+        let linked = copy.in_place_of(planned).map(|in_place| {
+            let of_files = chosen.only(|name| name != ASKS_GIT_ABOUT_THE_TREE && self.runs_on(name, &in_place));
+            let mut linked = examine(&self.target_of(&in_place, display, Reading::OnDisk), self.matchers, &of_files);
+            linked.name_the_repository(&CopiedPaths::new(&in_place.root, &planned.root));
+            linked.read_errors.retain(|why| !stored.read_errors.contains(why));
+            linked
+        });
         copy.release(access.scratch);
-        judged
+        match linked {
+            Some(linked) => with_the_files_on_disk(without_less_sure_ones(stored, &linked), linked),
+            None => stored,
+        }
     }
 }

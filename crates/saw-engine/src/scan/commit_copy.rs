@@ -8,6 +8,7 @@ use std::sync::Arc;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
+use saw_git::inside_a_repository::is_bare_repository;
 use saw_git::working_tree::checkouts::tracked_files;
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
@@ -90,7 +91,8 @@ impl<'a> CommitCopy<'a> {
             scratch.release_path(&folder);
             return None;
         }
-        let stands_in = StandsIn::new(repo, &folder, Arc::new(tracked)).with_submodules(stored.submodules.clone());
+        let is_bare = !repo.join(".git").exists() && is_bare_repository(git, None, repo) == Some(true);
+        let stands_in = if is_bare { StandsIn::a_checkout_of(repo, &folder) } else { StandsIn::new(repo, &folder, Arc::new(tracked)) }.with_submodules(stored.submodules.clone());
         let held_apart = held_apart(&folder, &stored.files);
         Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, versions: versions(&stored.files) })
     }
@@ -162,12 +164,6 @@ impl<'a> CommitCopy<'a> {
         let file = below(&self.stands_in.on_disk(place.parent()?).join(place.file_name()?))?;
         let is_there = self.folder.join(&file).symlink_metadata().is_ok() || self.held_apart.iter().any(|apart| apart.path == exact_name(&file));
         is_there.then(|| PlannedTarget { within: None, include_only: Some(vec![file]), kind: TargetKind::OneFile, ..whole })
-    }
-
-    /// Plan the copy in the place of a bare repository, which keeps the git settings and hooks its own folder holds.
-    pub(super) fn in_place_of_a_bare_repository(&self, planned: &PlannedTarget) -> Option<PlannedTarget> {
-        let stands_for = RepositoryRevision { settings_of: SettingsOf::ABareRepository(self.stands_in.clone()), ..self.as_a_checkout() };
-        Some(PlannedTarget { stands_for: Some(stands_for), ..self.in_place_of(planned)? })
     }
 
     fn as_a_checkout(&self) -> RepositoryRevision {

@@ -68,7 +68,6 @@ use crate::examiner::stored_tree::StoredTree;
 use crate::judge::{Judgement, judge};
 use crate::planner::{LocalPlanner, PlannedTarget};
 use crate::policy::ScanOptions;
-use copied_paths::CopiedPaths;
 use git_not_run::StallMark;
 use unknown_bareness::with_the_files_on_disk;
 
@@ -108,15 +107,8 @@ enum Reading {
 impl LocalScan<'_> {
     /// Scan one target. Takes the target and the name it is shown by. Returns the judgement.
     pub fn scan(&self, planned: &PlannedTarget, display: &SurrogateText) -> Judgement {
-        match (self.git, self.reading_of(planned)) {
-            (Some(access), Reading::StoredTree) => self.scan_bare_repository(planned, display, access),
-            (_, reading) => self.scan_reading(planned, planned, display, reading),
-        }
-    }
-
-    /// Scan the target asked for by reading the one planned in its place, the same one or a copy of its files.
-    fn scan_reading(&self, asked: &PlannedTarget, planned: &PlannedTarget, display: &SurrogateText, reading: Reading) -> Judgement {
         let stalls = StallMark::of(self.git.and_then(|access| access.pass));
+        let reading = self.reading_of(planned);
         let target = self.target_of(planned, display, reading);
         let on_disk = (reading == Reading::StoredTreeAndDisk).then(|| self.target_of(planned, display, Reading::OnDisk));
         let readings: Vec<&LocalTarget<'_>> = std::iter::once(&target).chain(on_disk.as_ref()).collect();
@@ -127,11 +119,11 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
-        let mut evidence = self.with_shared_places(evidence, &target, planned, display, &chosen);
-        if planned.root != asked.root {
-            evidence.name_the_repository(&CopiedPaths::new(&planned.root, &asked.root));
+        if reading == Reading::StoredTree {
+            evidence = self.with_the_links_of_a_bare_repository(evidence, planned, display, &chosen);
         }
-        evidence.narrowed_to = asked.narrowed_to();
+        let mut evidence = self.with_shared_places(evidence, &target, planned, display, &chosen);
+        evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
@@ -163,14 +155,14 @@ impl LocalScan<'_> {
                 return judged;
             }
         }
-        let left_out_of_branches = if self.options.branches { self.judge_branches(asked, display, &chosen, &mut judged) } else { BTreeSet::new() };
+        let left_out_of_branches = if self.options.branches { self.judge_branches(planned, display, &chosen, &mut judged) } else { BTreeSet::new() };
         if nothing_to_read && judged.findings().is_empty() {
             judged.nothing_was_read();
-        } else if let Some(why) = unsure_reason(asked, self.signatures) {
+        } else if let Some(why) = unsure_reason(planned, self.signatures) {
             judged.unsure(why);
         }
         let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).chain(left_out_of_branches).collect();
-        judged.add_notes(notes_for(asked, &left_out));
+        judged.add_notes(notes_for(planned, &left_out));
         judged.add_unread(not_read_from_git(target.held_in_git()));
         judged.add_notes(read_from_git(target.held_in_git()));
         judged.left_out_by_name(left_out);
