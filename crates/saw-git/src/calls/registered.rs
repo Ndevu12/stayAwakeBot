@@ -132,6 +132,8 @@ registered! {
     REV_PARSE_IN_WORK_TREE = untrusted("rev-parse", &[Fixed("--is-inside-work-tree")]);
     /// Ask the working tree's top folder.
     REV_PARSE_TOP_LEVEL = untrusted("rev-parse", &[Fixed("--show-toplevel")]);
+    /// Ask the top folder of the repository this one is a submodule of.
+    REV_PARSE_SUPERPROJECT = untrusted("rev-parse", &[Fixed("--show-superproject-working-tree")]);
     /// Ask the repository's object format.
     REV_PARSE_OBJECT_FORMAT = untrusted("rev-parse", &[Fixed("--show-object-format")]);
     /// Ask git which tracked files differ from HEAD, with the index left alone and the operator's settings read.

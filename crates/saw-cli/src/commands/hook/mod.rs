@@ -8,6 +8,7 @@ mod kept_outcome;
 pub mod install_report;
 mod repair;
 pub mod repair_report;
+mod repositories_around;
 mod run;
 pub mod run_event;
 mod run_push;

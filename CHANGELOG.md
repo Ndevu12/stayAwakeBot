@@ -24,6 +24,9 @@ reader, not the mechanism or the weakness it closed.
   GitHub with the commands that sign you in.
 - Under `saw govern`, a script of your own named `git` or `gh` that runs git or gh by name ends and
   reaches the real one. It ran again and again.
+- The hook reports an infected file in a submodule when a tool opens it from the repository around it, through a link
+  such as a linked `.vscode` folder or in a submodule that is the `.vscode` folder itself. A clone with
+  `--recurse-submodules` stayed silent about it.
 - When a `.vscode` or `.claude` folder is a link to another folder of the repository, a scan of the repository, the hook
   after a pull and `saw fix` treat its files like those in the folder itself. An infected file behind the link is
   reported, and `saw fix` repairs the file where it is and keeps the link.

@@ -149,7 +149,12 @@ impl PlannedTarget {
 
     /// Plan some of the files a git folder kept apart from its working tree tracks, where that tree holds them.
     pub fn tracked_files(root: PathBuf, git_dir: PathBuf, files: Vec<PathBuf>) -> PlannedTarget {
-        PlannedTarget { include_only: Some(files), rooted_at_a_repository: true, git_dir: Some(git_dir), ..PlannedTarget::whole(root, TargetKind::Directory) }
+        PlannedTarget { git_dir: Some(git_dir), ..PlannedTarget::named_files(root, files) }
+    }
+
+    /// Plan some of the files in the folder of a repository, each by the name given.
+    pub fn named_files(root: PathBuf, files: Vec<PathBuf>) -> PlannedTarget {
+        PlannedTarget { include_only: Some(files), rooted_at_a_repository: true, ..PlannedTarget::whole(root, TargetKind::Directory) }
     }
 
     /// Tell whether the target is some of the files a repository tracks, each named.
