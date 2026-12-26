@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::calls::REV_PARSE_GIT_PATH;
+use crate::calls::{CONFIG_HOOKS_PATHS, REV_PARSE_GIT_PATH};
 use crate::{Git, Pass, Request};
 use saw_platform::files::path_of_bytes_lossy;
 
@@ -26,6 +26,14 @@ pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path, resolved: &dyn Fn
         }
     }
     found
+}
+
+/// Ask a repository for the path its settings name for the hooks, None when they name none.
+pub fn hooks_path_named(git: &Git, pass: Option<&Pass>, repo: &Path) -> Option<PathBuf> {
+    let request = Request::new(Some(repo), CONFIG_HOOKS_PATHS.call());
+    let answer = pass.map_or_else(|| git.run(&request), |pass| git.run_in(pass, &request));
+    let done = answer.ok().filter(|done| done.succeeded())?;
+    path_of(done.stdout.trim_ascii_end().rsplit(|byte| *byte == b'\n').next()?)
 }
 
 /// Ask a repository where git runs its hooks from, or none when git cannot say.
