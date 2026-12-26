@@ -118,6 +118,35 @@ fn a_harmless_file_stays_in_every_commit_when_an_ignored_folder_on_the_disk_lead
 }
 
 #[test]
+fn a_harmless_file_stays_in_every_commit_when_the_disk_opens_it_by_a_name_that_leads_to_malware_in_the_commit() {
+    for harmless in ["b", "z"] {
+        for change in ["renamed", "staged", "ignored"] {
+            let repository = repository(&format!("amend-linked-twins-{harmless}-{change}"));
+            let deep = format!("{harmless}/deep");
+            link(&repository, &deep, "dist");
+            if repository.path.join("DIST").symlink_metadata().is_ok() {
+                return;
+            }
+            let own = format!("{harmless}/m/t.json");
+            commit_linked(&repository, "../DIST/../m/t.json", ".vscode/tasks.json", &[(&format!("{deep}/keep"), "1\n"), ("m/t.json", &task_file()), (&own, CLEAN_TASKS)]);
+            repository.commit("later", &[("a.js", "1\n")]);
+            if change == "ignored" {
+                std::fs::write(repository.path.join(".git/info/exclude"), "DIST\n").unwrap();
+                std::fs::write(repository.path.join("a.js"), "2\n").unwrap();
+            } else {
+                std::fs::remove_file(repository.path.join("dist")).unwrap();
+            }
+            link(&repository, &deep, "DIST");
+            if change == "staged" {
+                repository.git(&["add", "-A"]);
+            }
+            repository.rewritten();
+            assert_eq!((is_there(&repository, "m/t.json"), is_there(&repository, &own)), (vec![false; 3], vec![false, true, true]), "{harmless} {change}");
+        }
+    }
+}
+
+#[test]
 fn own_tasks_behind_a_linked_folder_stay_where_no_malware_replaced_them() {
     let repository = repository("amend-linked-own-tasks");
     commit_linked(&repository, "tools/e", ".vscode", &[(BEHIND, CLEAN_TASKS)]);

@@ -63,11 +63,12 @@ pub fn scan_to_plan(run: &RewriteRun<'_>, objects: &GitRepo<'_>, scan: &FolderSc
     if confirmed.is_empty() || head.is_empty() {
         return Ok(Scanned { scan, only_in_folder, ..Scanned::default() });
     }
-    let leads_to = |name: &SurrogateText, file: &SurrogateText, id: &str| {
-        let is_confirmed = |content: Vec<u8>| run.placing.judge.confirms_behind_a_link(&content, &name.with_surrogates_replaced(), file).is_some_and(|said| !could_not_judge(Some(&said)));
-        opens_on_the_disk(run.repo, name, file) || objects.blob_bytes(id).is_some_and(is_confirmed)
+    let is_infected = |name: &SurrogateText, file: &SurrogateText, id: &str| {
+        let said = objects.blob_bytes(id).and_then(|content| run.placing.judge.confirms_behind_a_link(&content, &name.with_surrogates_replaced(), file));
+        said.is_some() && !could_not_judge(said.as_deref())
     };
-    let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone(), leads_to).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
+    let opens = |name: &SurrogateText, file: &SurrogateText| opens_on_the_disk(run.repo, name, file);
+    let linked = LinkedFiles::followed_in(objects, &head, confirmed.clone(), is_infected, opens).ok_or_else(|| refused(Cause::HistoryUnreadable, "the links of the last commit"))?;
     let judge = ByEveryName { judge: run.placing.judge, linked: &linked };
     only_in_folder.retain(|(path, _)| !is_a_committed_payload(run.repo, path, linked.file_behind(path), differs.as_ref(), &judge));
     let left: Vec<PathBuf> = confirmed.iter().filter(|path| only_in_folder.iter().any(|(only, _)| only == *path)).filter_map(path_of_text).collect();
