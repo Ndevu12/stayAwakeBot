@@ -67,19 +67,15 @@ impl LinkedFiles {
         self
     }
 
-    /// Give the stored file a name leads to, the name itself when no link does.
-    pub fn file_behind<'n>(&'n self, name: &'n SurrogateText) -> &'n SurrogateText {
-        self.files_behind(name).next().unwrap_or(name)
+    /// List every stored file a name leads to, the name itself when no link does.
+    pub fn files_or_itself<'n>(&'n self, name: &'n SurrogateText) -> Vec<&'n SurrogateText> {
+        let files: Vec<&SurrogateText> = self.files_behind(name).collect();
+        if files.is_empty() { vec![name] } else { files }
     }
 
     /// List the stored files a name led to in the commits read.
     pub fn files_behind<'n>(&'n self, name: &'n SurrogateText) -> impl Iterator<Item = &'n SurrogateText> {
         self.names.iter().filter(move |(_, names)| names.contains(name)).map(|(file, _)| file)
-    }
-
-    /// Tell whether the operator's allowlist accepts a finding under a link's name at the stored file.
-    pub fn leads_to_a_kept_file(&self, finding: &Finding, judge: &dyn ContentJudge) -> bool {
-        judge.is_accepted_at_its_file(finding, self.file_behind(&finding.path))
     }
 
     /// List the names links give a stored file.

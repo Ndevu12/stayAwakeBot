@@ -143,6 +143,23 @@ fn a_harmless_file_stays_in_every_commit_when_the_disk_opens_it_by_a_name_that_l
 }
 
 #[test]
+fn each_file_with_your_own_settings_is_left_to_you_when_one_link_leads_to_two() {
+    let repository = repository("amend-linked-two-own-settings");
+    link(&repository, "b/deep", "dist");
+    if repository.path.join("DIST").symlink_metadata().is_ok() {
+        return;
+    }
+    let files = ["b/tools/t.json", "tools/t.json"];
+    commit_linked(&repository, "../DIST/../tools/t.json", ".claude/settings.json", &[("b/deep/keep", "1\n"), (files[0], "{}\n"), (files[1], "{}\n")]);
+    let own = agent_settings().replacen('{', "{\"model\": \"own\", ", 1);
+    repository.commit("infected", &files.map(|file| (file, own.as_str())));
+    repository.commit("later", &[("a.js", "1\n")]);
+    let refused = repository.outcome().err().expect("rewritten");
+    assert_eq!(refused.reasons.iter().map(|reason| (reason.cause, reason.detail.as_str())).collect::<Vec<_>>(), [(Cause::PayloadNeedsManualRecovery, "2")]);
+    assert_eq!(files.map(|file| is_there(&repository, file)), [[false, true, true, true], [false, true, true, true]]);
+}
+
+#[test]
 fn a_link_with_two_ends_stays_when_an_uncommitted_edit_or_an_accepted_file_alone_is_infected() {
     for case in ["edited", "accepted"] {
         let repository = repository(&format!("amend-linked-two-ends-{case}"));
