@@ -21,7 +21,7 @@ fn texts(value: &Value, name: &str) -> Vec<String> {
 fn item(value: &Value) -> UncertainItem {
     let restore = value["restore_candidate"].as_array().map(|pair| (pair[0].as_str().unwrap_or_default().to_string(), pair[1].as_str().unwrap_or_default().to_string()));
     UncertainItem {
-        path: text(value, "path"),
+        path: text(value, "path").into(),
         category: text(value, "category"),
         signature_id: text(value, "signature_id"),
         description: text(value, "description"),

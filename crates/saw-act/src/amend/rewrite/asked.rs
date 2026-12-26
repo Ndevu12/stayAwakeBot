@@ -18,7 +18,7 @@ use crate::remediation::delivery::{add_first_carriers, merge_that_alone_brought,
 /// Put each file the plan leaves to the operator, scheduling what the answers take out, or refuse.
 pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<AmendOutcome> {
     let display = at.run.display;
-    let too_large = |plan: &Plan<'_>, item: &UncertainItem| Some(plan.refuse(display, Cause::HistoryTooLargeToEnumerate, &item.path));
+    let too_large = |plan: &Plan<'_>, item: &UncertainItem| Some(plan.refuse(display, Cause::HistoryTooLargeToEnumerate, &item.path.with_surrogates_replaced()));
     if at.resolver.is_some() {
         let mut held: BTreeSet<SurrogateText> = plan.clean.keys().cloned().collect();
         held.extend(plan.removals.blobs.keys().cloned());
@@ -26,7 +26,7 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
         let (deliveries, brought) = (plan.deliveries.clone(), plan.brought.clone());
         let origin = |path: &SurrogateText| origin_of(path, &deliveries, &brought);
         for item in uncertain_items(at.objects, &plan.scan_findings.clone(), &held, &origin, &mut plan.unread) {
-            if answered(at, plan, &item).is_some_and(|answer| answer.action == REMOVE) && operator_removal(at, plan, &SurrogateText::from(item.path.as_str()), "HEAD") == Some(Scheduled::TooLarge) {
+            if answered(at, plan, &item).is_some_and(|answer| answer.action == REMOVE) && operator_removal(at, plan, &item.path, "HEAD") == Some(Scheduled::TooLarge) {
                 return too_large(plan, &item);
             }
         }
@@ -36,7 +36,7 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
     let mut unhandled = still_unhandled(at, plan, &taken, false);
     if at.resolver.is_some() && !unhandled.is_empty() {
         for item in unhandled_items(at.plan_repo, &plan.scan_findings.clone(), &unhandled.iter().cloned().collect(), Some(at.survives), &mut plan.unread) {
-            let path = SurrogateText::from(item.path.as_str());
+            let path = item.path.clone();
             if let Some(answer) = answered(at, plan, &item)
                 && answer_unhandled(at, plan, &path, answer) == Some(Scheduled::TooLarge)
             {
@@ -106,7 +106,7 @@ fn still_unhandled(at: &At<'_, '_, '_>, plan: &Plan<'_>, taken: &BTreeSet<Surrog
 
 /// Put one file to the operator, noting it asked, and give the answer about it.
 fn answered(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, item: &UncertainItem) -> Option<Resolution> {
-    plan.asked.insert(SurrogateText::from(item.path.as_str()));
+    plan.asked.insert(item.path.clone());
     match at.resolver?.borrow_mut().resolve(&Question::Finding(item.clone())) {
         Answer::Finding(resolution) => Some(resolution),
         _ => None,
@@ -177,8 +177,8 @@ fn uncharacterized_merges(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<Am
         let listed: Vec<SurrogateText> = plan.uncharacterized_paths.iter().find(|(commit, _)| *commit == sha).map(|(_, paths)| paths.clone()).unwrap_or_default();
         let Some(present) = present_in(at, plan, &sha, &listed).filter(|present| !present.is_empty()) else { continue };
         for item in path_items(at.objects, &present, &sha, &short(&sha), &mut plan.unread, &sha) {
-            if answered(at, plan, &item).is_some_and(|answer| answer.action == REMOVE) && operator_removal(at, plan, &SurrogateText::from(item.path.as_str()), &sha) == Some(Scheduled::TooLarge) {
-                return Some(plan.refuse(at.run.display, Cause::HistoryTooLargeToEnumerate, &item.path));
+            if answered(at, plan, &item).is_some_and(|answer| answer.action == REMOVE) && operator_removal(at, plan, &item.path, &sha) == Some(Scheduled::TooLarge) {
+                return Some(plan.refuse(at.run.display, Cause::HistoryTooLargeToEnumerate, &item.path.with_surrogates_replaced()));
             }
         }
         if present.iter().all(|path| plan.removals.blobs.contains_key(path)) {
@@ -206,14 +206,14 @@ fn blocked_merges(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<AmendOutco
                 if !answered(at, plan, &item).is_some_and(|answer| answer.action == REMOVE) {
                     continue;
                 }
-                let path = SurrogateText::from(item.path.as_str());
+                let path = item.path.clone();
                 let done = register_merge_file_removal(at.plan_repo, &sha, &path, at.survives, &mut plan.purges, &mut plan.merge_taken);
                 let (scheduled, own) = match done {
                     Ok((scheduled, own)) => (Some(scheduled), own),
                     Err(stop) => (noted(plan, Err(stop)), false),
                 };
                 if scheduled == Some(Scheduled::TooLarge) {
-                    return Some(plan.refuse(run.display, Cause::HistoryTooLargeToEnumerate, &item.path));
+                    return Some(plan.refuse(run.display, Cause::HistoryTooLargeToEnumerate, &item.path.with_surrogates_replaced()));
                 }
                 if own {
                     plan.taken_from.entry(sha.clone()).or_default().insert(path);

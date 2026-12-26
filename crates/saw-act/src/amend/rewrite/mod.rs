@@ -129,7 +129,7 @@ fn history_outcome(run: &RewriteRun<'_>, scan: &FolderScan, resolver: Option<Ask
     let view = OwnView::new(run.git, None, run.repo);
     let plan_repo = PlanRepo::new(run.git, run.repo, &objects, &view);
     let oracle = Oracle::new(&objects, run.placing.judge);
-    let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, &path.with_surrogates_replaced());
+    let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, path);
     let reading = Reading { git: run.git, repo: run.repo, objects: &objects, display: run.display, scan: run.versions };
     let at = plan_state::At { run, objects: &objects, view: &view, plan_repo: &plan_repo, survives: &survives, reading: &reading, resolver };
     let mut plan = Plan::default();

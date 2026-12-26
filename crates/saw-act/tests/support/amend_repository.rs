@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use saw_act::amend::history::{CommittedFiles, Placing, VersionScan, VersionsScanned};
 use saw_act::amend::rewrite::{Found, ReadyToDeliver, RewriteGithub, RewriteRun, Rewritten, rewrite_history};
+use saw_act::fix::arrival_questions::Asking;
 use saw_act::fix::{EngineReads, FixEngine, FolderScan};
 use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve};
 use saw_engine::scan::{HeldTogether, ScanSession};
@@ -165,6 +166,11 @@ impl Repository {
 
     /// Rewrite the history as `saw fix amend` does before it delivers, with nobody to ask.
     pub fn outcome(&self) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
+        self.outcome_asking(None)
+    }
+
+    /// Rewrite the history as `saw fix amend` does before it delivers, asking about what saw leaves to the operator.
+    pub fn outcome_asking(&self, asking: Option<Asking<'_>>) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
         let config = self.isolated.file("saw.yml", b"{}\n").unwrap();
         let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: self.isolated.root(), acts_on: "the folder", switches: Switches::default() };
         let policy = resolve(&request).policy.unwrap();
@@ -191,7 +197,7 @@ impl Repository {
             operator_context: None,
             keep_operator_changes: true,
         };
-        match rewrite_history(&rewrite, &scan, None, &mut Found::default()) {
+        match rewrite_history(&rewrite, &scan, asking, &mut Found::default()) {
             Rewritten::Ready(ready) => Ok(ready),
             Rewritten::Refused(refusal) => Err(refusal),
         }
