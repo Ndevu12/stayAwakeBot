@@ -10,6 +10,8 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_git::handed_over::kept_by_process;
+use saw_platform::env::Environment;
 use saw_platform::programs::placed_copy::{place_copy, remove_copy};
 use saw_platform::programs::placed_link::place_link;
 use saw_platform::sandbox::write::make_folder;
@@ -99,6 +101,7 @@ fn placed_at(shim: &Path, tool: &str) -> PathBuf {
 
 /// Take the stand-in back out of new terminals, then remove it.
 fn uninstall() -> i32 {
+    kept_by_process::remove_every(Environment::from_process().os_variables());
     if THROUGH_THE_USERS_PATH {
         let Some(shim) = shim_dir() else {
             eprintln!("{}", nowhere_to_install(HOME_VARIABLE));

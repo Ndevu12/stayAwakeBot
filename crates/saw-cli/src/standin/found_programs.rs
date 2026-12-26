@@ -5,12 +5,12 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use saw_git::handed_over::runs_below;
+use saw_git::handed_over::{CameBack, came_back, last_that_came_back};
 use saw_git::{REAL_GIT_SETTING, is_standin, real_program};
 use saw_platform::env::Environment;
 use saw_platform::files::{identity, FileId, Follow};
 use saw_platform::programs::on_path::file_names;
-use saw_present::standin_messages::{names_a_standin, not_a_full_path};
+use saw_present::standin_messages::{came_back_and_no_other, names_a_standin, not_a_full_path, real_program_not_found};
 
 #[cfg(windows)]
 use saw_platform::programs::on_path::DEFAULT_PATHEXT;
@@ -21,13 +21,24 @@ pub fn real_saw() -> Option<PathBuf> {
 }
 
 /// Find the real git or gh: the placer's full path to it, else the first on PATH that is neither a
-/// git stand-in under any name nor a script this process runs below.
+/// git stand-in under any name nor a program that came back to one.
 pub fn real_tool(tool: &str) -> Option<PathBuf> {
     let setting = if tool == "git" { REAL_GIT_SETTING } else { "SAW_REAL_GH" };
     let environment = Environment::from_process();
-    placed_program(setting, tool)
-        .filter(|placed| !naming_a_standin(setting, tool, placed) && !runs_below(placed, environment.os_variables()))
-        .or_else(|| real_program(tool, environment.os_variables()))
+    let placed = placed_program(setting, tool).filter(|placed| !naming_a_standin(setting, tool, placed));
+    let said = placed.as_ref().map_or(CameBack::No, |placed| came_back(placed, environment.os_variables()));
+    let on_path = || real_program(tool, environment.os_variables());
+    match said {
+        CameBack::No => placed.or_else(on_path),
+        CameBack::Often => on_path().or(placed),
+        CameBack::Certainly => on_path(),
+    }
+}
+
+/// Say why no real git or gh was found, naming the program that came back when one did.
+pub fn why_not_found(tool: &str) -> String {
+    let environment = Environment::from_process();
+    last_that_came_back(environment.os_variables()).map_or_else(|| real_program_not_found(tool), |program| came_back_and_no_other(tool, &program.to_string_lossy()))
 }
 
 /// Tell whether a placed program is a git stand-in, named once on stderr when it is.

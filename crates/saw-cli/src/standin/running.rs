@@ -7,7 +7,8 @@ use std::path::Path;
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_git::folder_guard::{lands_where_judged, Pin, RunWith};
-use saw_git::handed_over::{HANDED_OVER_TO, handing_over_to};
+use saw_git::handed_over::{HANDED_OVER_TO, handing_over_to, kept_by_process};
+use saw_git::is_a_script;
 use saw_platform::env::Environment;
 use saw_platform::programs::in_place::run_in_place_of_this_process;
 use saw_present::standin_messages::{could_not_be_checked, could_not_run, program_not_found};
@@ -85,11 +86,15 @@ pub fn passthrough_raw(argv: &[String]) -> i32 {
     }
 }
 
-/// Give the variables to set for the real program, with the scripts handed over to when it is one.
+/// Give the variables to set for the real program, with the programs handed over to.
 pub fn variables_for(real: &Path, environment: &[(String, String)]) -> Vec<(String, OsString)> {
-    let handed_over = handing_over_to(real, Environment::from_process().os_variables());
+    let process = Environment::from_process();
+    let handed_over = handing_over_to(real, process.os_variables());
+    if is_a_script(real) {
+        kept_by_process::keep(process.os_variables(), &handed_over);
+    }
     let given = environment.iter().map(|(name, value)| (name.clone(), OsString::from(value)));
-    given.chain(handed_over.map(|scripts| (HANDED_OVER_TO.to_string(), scripts))).collect()
+    given.chain([(HANDED_OVER_TO.to_string(), handed_over)]).collect()
 }
 
 fn start(real: &Path, args: &[OsString], environment: &[(String, String)]) -> i32 {
