@@ -25,8 +25,11 @@ const PROCESSES_ABOVE: usize = 8;
 /// The most bytes one file holds.
 const LARGEST: u64 = 1 << 20;
 
-/// Name the folder of the files, none without a home folder and where a link leads elsewhere.
+/// Name the folder of the files, none on Windows, without a home folder and where a link leads elsewhere.
 fn folder(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    if cfg!(windows) {
+        return None;
+    }
     let state = Some(Environment::from_os_variables(inherited.clone()).home()).filter(|home| home.is_absolute())?.join(STATE);
     let folder = state.join(FOLDER);
     is_safe_write_target(&folder, &state).then_some(folder)
@@ -39,7 +42,8 @@ fn file_name(pid: u32) -> Option<(String, u32)> {
 
 /// Keep the list for this process and the ones it starts, and remove the files of ended processes. Without a home folder nothing is kept.
 pub fn keep(inherited: &BTreeMap<OsString, OsString>, list: &OsStr) {
-    let (Some(folder), Some((name, _)), Some(text)) = (folder(inherited), file_name(process_id()), encoded(&os_text(list))) else { return };
+    let Some(folder) = folder(inherited) else { return };
+    let (Some((name, _)), Some(text)) = (file_name(process_id()), encoded(&os_text(list))) else { return };
     if make_folder(&folder, Some(0o700)).is_ok() {
         remove_ended(&folder);
         let _ = replace(&folder.join(name), &text, Mode::Set(0o600), AtALink::Refuse);
