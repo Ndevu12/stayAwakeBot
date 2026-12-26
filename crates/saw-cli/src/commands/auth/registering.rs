@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::io::Write;
 
 use saw_platform::network::github::app_manifest::DEFAULT_APP_NAME;
-use saw_platform::network::github::app_register::{register_via_browser, Registering, MAIN_TIME_LIMITS};
+use saw_platform::network::github::app_register::{register_via_browser, Registering};
 use saw_platform::network::github::app_settings::config_path;
 use saw_present::auth_output::register::{registered, registering, registration_stopped, NewApp};
 use saw_present::auth_output::Drawing;
@@ -27,7 +27,7 @@ pub fn register_new_app(parsed: &Parsed, needs: &AuthRun<'_>, drawing: Drawing, 
         env: needs.environment,
         fetch: needs.transport,
         open_browser: Some(if parsed.flag("no_browser") { &show_address } else { needs.open_browser }),
-        limits: MAIN_TIME_LIMITS,
+        limits: needs.register_time_limits,
     };
     let outcome = show_spinner_while("waiting for GitHub (complete the flow in your browser)…", err, live, || register_via_browser(&with, name));
     match outcome {

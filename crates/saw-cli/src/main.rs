@@ -154,7 +154,7 @@ fn run_auth(parsed: &Parsed) -> ExitCode {
     };
     let sign_in = || scan::github_sign_in(&environment, &transport, now);
     let open_browser = |url: &str| open_in_browser(url, &environment, MAIN_TIME_LIMITS.registration);
-    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in, open_browser: &open_browser };
+    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in, open_browser: &open_browser, register_time_limits: MAIN_TIME_LIMITS };
     ExitCode::from(auth::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
