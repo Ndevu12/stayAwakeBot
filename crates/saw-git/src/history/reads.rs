@@ -176,7 +176,7 @@ pub trait HistoryReads {
 
     /// Read the blob a revision holds at a path. Takes the revision and the path. Returns its id,
     /// or None.
-    fn blob_id_at(&self, revision: &str, path: &str) -> Option<String>;
+    fn blob_id_at(&self, revision: &str, path: &SurrogateText) -> Option<String>;
 
     /// Tell whether git ran to read a revision's tree, whatever it answered. Takes the revision.
     /// Returns the answer.

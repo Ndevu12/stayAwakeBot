@@ -236,10 +236,8 @@ impl HistoryReads for GitHistory<'_> {
         Ok(Box::new(Borrowed::borrow(&self.objects, self.scratch, self.copy_limits, self.copies)?))
     }
 
-    fn blob_id_at(&self, revision: &str, path: &str) -> Option<String> {
-        let (succeeded, text) = self.objects.text(REV_PARSE_REVISION.with(&[&format!("{revision}:{path}")]))?;
-        let oid = text.trim_matches(is_space);
-        (succeeded && !oid.is_empty()).then(|| oid.to_string())
+    fn blob_id_at(&self, revision: &str, path: &SurrogateText) -> Option<String> {
+        self.objects.entry_at(revision, path)?.map(|entry| entry.oid)
     }
 
     fn tree_asked(&self, revision: &str) -> bool {

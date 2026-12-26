@@ -202,8 +202,7 @@ fn written_by_its_commit(finding: &Finding) -> impl Iterator<Item = SurrogateTex
 
 /// Name every file a finding comes from.
 fn files_read(finding: &Finding) -> impl Iterator<Item = SurrogateText> + use<> {
-    let related: Vec<SurrogateText> = finding.related_paths.iter().map(SurrogateText::from).collect();
-    let read: Vec<SurrogateText> = std::iter::once(&finding.path).chain(&finding.payload_paths).chain(&finding.also_reads).cloned().chain(related).collect();
+    let read: Vec<SurrogateText> = std::iter::once(&finding.path).chain(&finding.payload_paths).chain(&finding.also_reads).chain(&finding.related_paths).cloned().collect();
     read.into_iter()
 }
 

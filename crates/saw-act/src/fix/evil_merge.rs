@@ -26,7 +26,7 @@ pub fn review_identity(finding: &Finding) -> (&'static str, SurrogateText) {
 }
 
 /// Tell whether the blob a merge recorded at a path is still the blob the base holds.
-pub fn liveness_at(history: &dyn HistoryReads, merge: &str, base: &str, path: &str) -> Liveness {
+pub fn liveness_at(history: &dyn HistoryReads, merge: &str, base: &str, path: &SurrogateText) -> Liveness {
     let Some(at_merge) = history.blob_id_at(merge, path) else { return Liveness::Unknown };
     match history.blob_id_at(base, path) {
         None if history.tree_asked(base) => Liveness::Gone,
@@ -52,16 +52,20 @@ pub fn merge_clean_texts(history: &dyn HistoryReads, findings: &[Finding]) -> BT
     for finding in findings {
         let Some(sha) = merge_sha(finding) else { continue };
         for related in &finding.related_paths {
-            let path = SurrogateText::from(related.as_str());
-            if clean.contains_key(&path) {
+            if clean.contains_key(related) {
                 continue;
             }
-            if let Some(text) = clean_merge_blob(history, &sha, &path) {
-                clean.insert(path, text);
+            if let Some(text) = clean_merge_blob(history, &sha, related) {
+                clean.insert(related.clone(), text);
             }
         }
     }
     clean
+}
+
+/// Write paths in one line of text.
+fn shown<'p>(paths: impl Iterator<Item = &'p SurrogateText>) -> String {
+    paths.map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ")
 }
 
 /// The manual-review entry for a confirmed finding still present after the fix, a forged merge told by whether what it brought is still in the base.
@@ -75,12 +79,12 @@ pub fn manual_for(finding: &Finding, location: &SurrogateText, history: &dyn His
             line: finding.line,
         };
     };
-    let related: Vec<String> = if finding.related_paths.is_empty() { finding.payload_paths.iter().map(SurrogateText::with_surrogates_replaced).collect() } else { finding.related_paths.clone() };
-    let files = if related.is_empty() { "see evidence".to_string() } else { related.join(", ") };
+    let related = if finding.related_paths.is_empty() { &finding.payload_paths } else { &finding.related_paths };
+    let files = if related.is_empty() { "see evidence".to_string() } else { shown(related.iter()) };
     let states: Vec<Liveness> = related.iter().map(|path| liveness_at(history, &sha, base, path)).collect();
-    let live: Vec<&str> = related.iter().zip(&states).filter(|(_, state)| **state == Liveness::Present).map(|(path, _)| path.as_str()).collect();
+    let live = shown(related.iter().zip(&states).filter(|(_, state)| **state == Liveness::Present).map(|(path, _)| path));
     let text = if !live.is_empty() {
-        format!("Worm payload smuggled via this merge COMMIT (files: {files}). {} still carries it in the working tree. `saw fix` does not change past commits; `saw fix amend` replaces this one.", live.join(", "))
+        format!("Worm payload smuggled via this merge COMMIT (files: {files}). {} still carries it in the working tree. `saw fix` does not change past commits; `saw fix amend` replaces this one.", live)
     } else if !related.is_empty() && states.iter().all(|state| *state == Liveness::Gone) {
         format!("Worm payload smuggled via this merge COMMIT (files: {files}); your working tree no longer carries it. `saw fix` does not change past commits, so this one stays — as does any clone, fork or tag of it. `saw fix amend` replaces it.")
     } else {
