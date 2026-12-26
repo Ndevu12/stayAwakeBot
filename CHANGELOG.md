@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
+  own is refused. git ran it.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.

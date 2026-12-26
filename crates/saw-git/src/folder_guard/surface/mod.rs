@@ -147,6 +147,18 @@ fn expanded_by_git(value: &OsStr) -> bool {
     EXPANDED_BY_GIT.iter().any(|prefix| value.as_encoded_bytes().starts_with(prefix.as_bytes()))
 }
 
+/// Tell whether a path is one each process sees as its own, or leads there through a link.
+#[cfg(unix)]
+fn reaches_a_per_process_path(path: &Path) -> bool {
+    crate::settled_paths::per_process_path_reached(path).is_some()
+}
+
+/// Tell whether a path is one each process sees as its own.
+#[cfg(not(unix))]
+fn reaches_a_per_process_path(path: &Path) -> bool {
+    crate::settled_paths::names_per_process_path(path)
+}
+
 fn is_include(key: &str) -> bool {
     let lowered = key.to_lowercase();
     lowered == "include.path" || (lowered.starts_with("includeif.") && lowered.ends_with(".path"))

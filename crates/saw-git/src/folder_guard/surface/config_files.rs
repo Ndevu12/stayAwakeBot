@@ -60,6 +60,10 @@ impl<'a> Surface<'a> {
             entries.push(Entry { key: key.clone(), value: value.clone(), source: path.to_path_buf() });
             let Some(value) = value.filter(|value| !value.is_empty() && is_include(&key)) else { continue };
             let target = self.resolve(&parent, &value);
+            if reaches_a_per_process_path(&target) {
+                self.unexamined.push(format!("{}: {key} names a file each process finds in a place of its own", path.display()));
+                continue;
+            }
             if expanded_by_git(&value) {
                 if let Some(unsure) = unsure.as_deref_mut() {
                     unsure.push(format!("{}: {key} names a path only git can resolve", path.display()));
