@@ -82,7 +82,7 @@ fn a_link_that_ends_in_the_folder_or_goes_through_a_file_opens_nothing() {
 }
 
 #[test]
-fn a_sensitive_file_behind_such_a_link_is_not_read() {
+fn the_content_of_a_sensitive_file_behind_such_a_link_stays_out_of_the_report() {
     let (sandbox, repo) = without_packages("missing-sensitive");
     written(&sandbox.root().join("home"), ".ssh/id_rsa", "a secret of the operator\n");
     let up = "../".repeat(repo.strip_prefix(sandbox.root()).unwrap().components().count());
