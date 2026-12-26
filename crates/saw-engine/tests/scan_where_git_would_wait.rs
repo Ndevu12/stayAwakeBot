@@ -25,6 +25,7 @@ use saw_git::owned_repository::make_owned_repository;
 use saw_git::{Pass, disown, own};
 use saw_model::judgement::Outcome;
 use saw_platform::deadline::Deadline;
+use saw_platform::files::answers_in_other_letters;
 use saw_platform::sandbox::Isolated;
 use support::planner_folders::{git_directory, git_for, options, pattern};
 
@@ -99,6 +100,12 @@ fn work_tree_repository(isolated: &Isolated) -> PathBuf {
     repo
 }
 
+/// Give the gap a repository git could not list leaves on a disk that takes two names for one, none on another disk.
+fn case_blind_gap(repo: &Path) -> Option<String> {
+    answers_in_other_letters(&repo.join(".git"))
+        .then(|| ".git: git could not list the files of this repository, and this disk can show one file in the place of another".to_string())
+}
+
 #[test]
 fn a_matcher_that_git_was_not_run_for_leaves_a_gap_in_main_s_words() {
     let isolated = Isolated::new("would-wait-links").unwrap();
@@ -111,8 +118,8 @@ fn a_matcher_that_git_was_not_run_for_leaves_a_gap_in_main_s_words() {
     assert!(pass.stalled().iter().any(|line| line.starts_with("git rev-parse was not run")));
     assert_eq!(judged.outcome(), Outcome::NotVerified);
     let waits = |sub: &str| format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display());
-    let gaps = [waits("rev-list"), format!("symlink: {}", waits("rev-parse"))];
-    assert_eq!(judged.error(), Some(format!("2 path(s) unreadable: {}", gaps.join(", "))));
+    let gaps: Vec<String> = case_blind_gap(&repo).into_iter().chain([waits("rev-list"), format!("symlink: {}", waits("rev-parse"))]).collect();
+    assert_eq!(judged.error(), Some(format!("{} path(s) unreadable: {}", gaps.len(), gaps.join(", "))));
 }
 
 #[test]
@@ -139,6 +146,7 @@ fn git_not_run_outside_every_matcher_leaves_a_gap() {
     let (judged, _) = scanned(&isolated, &repo, &["content"]);
     assert_eq!(judged.outcome(), Outcome::NotVerified);
     let gap = format!("git rev-list was not run: every git command would wait on the configuration of {}", repo.display());
-    assert_eq!(judged.error(), Some(format!("1 path(s) unreadable: {gap}")));
+    let gaps: Vec<String> = case_blind_gap(&repo).into_iter().chain([gap]).collect();
+    assert_eq!(judged.error(), Some(format!("{} path(s) unreadable: {}", gaps.len(), gaps.join(", "))));
     assert!(judged.notes().iter().all(|note| !note.with_surrogates_replaced().starts_with("This covers the files checked out now,")));
 }

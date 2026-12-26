@@ -45,6 +45,7 @@ fn a_canonical_pointer_reaches_the_git_directory_by_a_relative_or_absolute_targe
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_target_that_is_not_utf8_is_followed_byte_for_byte() {
     let isolated = Isolated::new("waits-bytes").unwrap();
     let made = waiting_git_dir(&isolated, "store/g");

@@ -166,20 +166,27 @@ jobs:
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
 
-  # The last part takes every crate the others leave out, a new one included.
+  # Each part runs on Linux and on macOS. The last part takes every crate the others leave out, a
+  # new one included.
   tests:
-    name: tests (${{ matrix.part }})
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: the program
+          - name: tests (the program)
+            runner: ubuntu-latest
             packages: -p saw-cli
-          - part: git and detection
+          - name: tests (git and detection)
+            runner: ubuntu-latest
             packages: -p saw-git -p saw-detect
-          - part: every other crate
+          - name: tests (every other crate)
+            runner: ubuntu-latest
             packages: --workspace --exclude saw-cli --exclude saw-git --exclude saw-detect
+          - name: tests on macOS
+            runner: macos-latest
+            packages: --workspace
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -190,7 +197,7 @@ jobs:
       - name: Test these crates
         env:
           PACKAGES: ${{ matrix.packages }}
-        run: cargo test --locked $PACKAGES
+        run: cargo test --locked --no-fail-fast $PACKAGES
 
   builds:
     name: builds (${{ matrix.system }})

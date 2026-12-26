@@ -22,6 +22,7 @@ fn committed(git: &Git, repo: &Path, path: &[u8], message: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk refuses names that are not UTF-8")]
 fn a_line_of_a_file_whose_name_is_not_utf8_is_dated_by_its_own_commit() {
     let isolated = Isolated::new("went-in-line").unwrap();
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
