@@ -23,7 +23,7 @@ impl LinkedFiles {
     pub fn followed_in(objects: &GitRepo<'_>, commit: &str, names: BTreeSet<SurrogateText>) -> Option<LinkedFiles> {
         let asked: Vec<(String, SurrogateText)> = names.into_iter().map(|name| (commit.to_string(), name)).collect();
         let mut linked = LinkedFiles::default();
-        for ((_, name), led_to) in asked.iter().zip(objects.led_to(&asked)?) {
+        for ((_, name), led_to) in asked.iter().zip(objects.led_to_in_a_checkout(&asked)?) {
             if let LedTo::File(file, _) = led_to {
                 linked.add(&file, name);
             }
@@ -76,11 +76,12 @@ pub fn stored_files<'c>(objects: &GitRepo<'_>, commits: impl Iterator<Item = &'c
     let commits: Vec<&String> = if names.is_empty() { Vec::new() } else { commits.collect() };
     for some in commits.chunks(COMMITS_FOLLOWED_AT_ONCE) {
         let asked: Vec<(String, SurrogateText)> = some.iter().flat_map(|commit| names.iter().map(|name| ((*commit).clone(), (*name).clone()))).collect();
-        let led_to = objects.led_to(&asked)?;
-        let commits_asked = some.iter().flat_map(|commit| names.iter().map(move |_| *commit));
-        for (((_, name), commit), led_to) in asked.into_iter().zip(commits_asked).zip(led_to) {
-            if let LedTo::File(file, oid) = led_to {
-                stored.entry((name, oid)).or_default().entry(file).or_default().insert(commit);
+        for led_to in objects.with_and_without_missing_folders(|objects| objects.led_to(&asked))? {
+            let commits_asked = some.iter().flat_map(|commit| names.iter().map(move |_| *commit));
+            for (((_, name), commit), led_to) in asked.iter().zip(commits_asked).zip(led_to) {
+                if let LedTo::File(file, oid) = led_to {
+                    stored.entry((name.clone(), oid)).or_default().entry(file).or_default().insert(commit);
+                }
             }
         }
     }
