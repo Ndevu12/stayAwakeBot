@@ -237,7 +237,7 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn blob_id_at(&self, revision: &str, path: &SurrogateText) -> Option<String> {
-        self.objects.entry_at(revision, path)?.map(|entry| entry.oid)
+        self.objects.entries_at(revision, Some(std::slice::from_ref(path)))?.pop().map(|(_, entry)| entry.oid)
     }
 
     fn tree_asked(&self, revision: &str) -> bool {
