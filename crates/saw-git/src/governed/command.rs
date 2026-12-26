@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
-use crate::command_typing::typed_command::TypedCommand;
+use crate::command_typing::typed_command::{IDENTITY_VARIABLES, TypedCommand};
+use crate::commit_identity::CommitIdentity;
 
 /// Setting keys a replay leaves out of the settings the command gives, written lowercase.
 pub const RECURSION_KEYS: [&str; 2] = ["submodule.recurse", "fetch.recursesubmodules"];
@@ -51,6 +52,13 @@ impl ReplayedCommand {
     /// Give the variables that name the command's repository.
     pub fn location_variables(&self) -> BTreeMap<OsString, OsString> {
         self.typed.locations.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect()
+    }
+
+    /// Name the author and committer the command's environment gives, for each commit a replay
+    /// makes.
+    pub fn identity(&self) -> CommitIdentity {
+        let given = |name: &str| self.typed.identity.iter().rev().find(|(variable, _)| variable == name).map(|(_, value)| OsString::from(value));
+        IDENTITY_VARIABLES.iter().filter_map(|name| given(name).map(|value| (*name, value))).collect()
     }
 
     /// Give a location variable's value, None when the command does not set it.

@@ -18,6 +18,7 @@ fn sample(kind: Slot) -> &'static str {
         Slot::ObjectId => "0123456789abcdef0123456789abcdef01234567",
         Slot::Count => "5",
         Slot::Text => "needle",
+        Slot::StoredPath => "a.js",
         Slot::LineRange => "3,3:a.js",
         Slot::Pattern => "^credential",
         Slot::RefPattern => "refs/heads/",

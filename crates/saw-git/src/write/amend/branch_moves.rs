@@ -142,7 +142,7 @@ pub fn is_dirty(git: &Git, scratch: &Scratch, worktree: &Path) -> bool {
 }
 
 /// List what the checkout holds differently from its HEAD, None when git could not say.
-fn uncommitted(git: &Git, scratch: &Scratch, worktree: &Path) -> Option<Vec<Vec<u8>>> {
+pub fn uncommitted(git: &Git, scratch: &Scratch, worktree: &Path) -> Option<Vec<Vec<u8>>> {
     let place = scratch.new_dir("a repository to compare files in", None).ok()?;
     let found = uncommitted_paths(git, worktree, &place.join("repo.git"));
     scratch.release_path(&place);

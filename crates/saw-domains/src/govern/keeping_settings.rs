@@ -15,7 +15,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::value_writing::dumps_with_sorted_keys;
 
-use super::no_hooks::{git_environment, no_hooks_folder};
+use super::git_environment::git_environment;
 use super::kept_settings::{self, record_key, record_path, records_git, Tables, DECLINED, KEPT};
 
 const RECORD_VERSION: i64 = 1;
@@ -29,13 +29,13 @@ pub fn fingerprint_of(environment: &Environment, folder: &Path) -> Result<Option
 
 /// Tell whether the operator kept exactly these settings.
 pub fn is_kept(environment: &Environment, found: &Fingerprint) -> bool {
-    no_hooks_folder(environment).ok().is_some_and(|no_hooks| kept_settings::read(environment, &no_hooks, &found.repository).keeps(&found.digest()))
+    kept_settings::read(environment, &found.repository).keeps(&found.digest())
 }
 
 /// Record that the operator keeps these settings, no longer answered no to. Tell whether the record
 /// was written.
 pub fn keep(environment: &Environment, found: &Fingerprint) -> bool {
-    let Some(mut tables) = read_tables(environment) else { return false };
+    let mut tables = read_tables(environment);
     let key = record_key(&found.repository).code_points();
     tables.kept.insert(key.clone(), SurrogateText::Text(found.digest()));
     tables.declined.remove(&key);
@@ -44,14 +44,14 @@ pub fn keep(environment: &Environment, found: &Fingerprint) -> bool {
 
 /// Record that a person answered no to these settings. Tell whether the record was written.
 pub fn decline(environment: &Environment, found: &Fingerprint) -> bool {
-    let Some(mut tables) = read_tables(environment) else { return false };
+    let mut tables = read_tables(environment);
     tables.declined.insert(record_key(&found.repository).code_points(), SurrogateText::Text(found.digest()));
     write_tables(environment, &tables)
 }
 
 /// Stop keeping a repository's settings. Tell whether any were kept and the record was written.
 pub fn forget(environment: &Environment, repository: &Path) -> bool {
-    let Some(mut tables) = read_tables(environment) else { return false };
+    let mut tables = read_tables(environment);
     if tables.kept.remove(&record_key(repository).code_points()).is_none() {
         return false;
     }
@@ -76,20 +76,17 @@ pub fn keep_after_a_governed_change(environment: &Environment, folder: &Path, be
     if after.has_nothing_to_keep() { forget(environment, &before.repository) } else { keep(environment, &after) }
 }
 
-/// Read both tables of the record, empty without a record saw reads, none without saw's empty
-/// hooks folder.
-fn read_tables(environment: &Environment) -> Option<Tables> {
-    let no_hooks = no_hooks_folder(environment).ok()?;
-    let (stores, git) = (Stores::new(environment), records_git(environment, &no_hooks));
+/// Read both tables of the record, empty without a record saw reads.
+fn read_tables(environment: &Environment) -> Tables {
+    let (stores, git) = (Stores::new(environment), records_git(environment));
     let folder = stores.records_folder();
     let text = Records::new(&folder, &git).read_text(&record_path(&stores)).ok();
-    Some(text.as_deref().map(Tables::from_text).unwrap_or_default())
+    text.as_deref().map(Tables::from_text).unwrap_or_default()
 }
 
 /// Write both tables to the record, replacing it whole. Tell whether it was written.
 fn write_tables(environment: &Environment, tables: &Tables) -> bool {
-    let Some(no_hooks) = no_hooks_folder(environment).ok() else { return false };
-    let (stores, git) = (Stores::new(environment), records_git(environment, &no_hooks));
+    let (stores, git) = (Stores::new(environment), records_git(environment));
     let folder = stores.records_folder();
     let records = Records::new(&folder, &git);
     let name = |text: &str| Value::Text(text.to_string());

@@ -66,6 +66,10 @@ impl CommittedFiles for NoCommittedScan {
     fn scan_commit(&self, _repo: &Path, _commit: &str) -> Option<FolderScan> {
         None
     }
+
+    fn scan_checkout(&self, _repo: &Path, _commit: &str, _files: Vec<PathBuf>) -> Option<FolderScan> {
+        None
+    }
 }
 
 /// Answers each question from the request and notes what was asked.

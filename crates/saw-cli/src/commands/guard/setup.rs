@@ -19,7 +19,7 @@ pub fn command() -> Command {
             shared_options::stream(),
             shared_options::no_stream(),
             Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
+            shared_options::config(),
             Opt::flag(&["--pr", "--open-pr"], "pr", "open/update a rolling PR per repo instead of writing to the working tree"),
             Opt::flag(&["-r", "--remote"], "remote", "set up GitHub repos (clone → PR): ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
             Opt::repeated(&["--user"], "user", Some("USER"), "set up this GitHub user's repos (repeatable; implies --remote)"),

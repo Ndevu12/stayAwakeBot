@@ -21,6 +21,9 @@ answer, such as `saw 0.17.0`, so an answer from an older saw can be told apart.
 A later question about a folder that has not changed reuses that result. The first audit in a
 session stands until the agent asks for it again.
 
+After you upgrade saw on macOS or Linux, a session that is open goes on with the new program by itself,
+and its next answer names the new release.
+
 This does not change files. If the session cannot start, nothing is verified. Ask before you
 install, build, or run anything. When the verdict is infected, suspicious, residue, or not
 verified, stop and ask the person. When an audit says unsafe or incomplete, stop and ask the

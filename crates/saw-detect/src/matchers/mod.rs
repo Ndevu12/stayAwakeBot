@@ -245,6 +245,7 @@ pub fn remediation_of(verb: &str) -> Remediation {
         "recover" => Remediation::Recover,
         "remove-file" => Remediation::RemoveFile,
         "remove-foreign-vscode" => Remediation::RemoveForeignVscode,
+        "strip-vscode-settings" => Remediation::StripVscodeSettings,
         "strip-gitignore-markers" => Remediation::StripGitignoreMarkers,
         "remove-git-exec-payload" => Remediation::RemoveGitExecPayload,
         "report" => Remediation::Report,

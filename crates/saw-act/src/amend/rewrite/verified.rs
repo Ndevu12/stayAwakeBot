@@ -102,9 +102,11 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
     let mut again = HistoryPayloads { judged: judged_clean, ..HistoryPayloads::default() };
     let new_tips: Vec<String> = rewritten.iter().map(|(_, tip)| tip.clone()).collect();
     let payloads = &history.payloads;
+    let linked = at.linked.clone().and(&payloads.linked);
     let skip = |path: &SurrogateText, oid: &str| {
         let version = (path.clone(), oid.to_string());
-        !payloads.repaired.contains(&version) && !plan.kept.contains_key(path) && (history.left_to_another_step(at, plan, path, oid) || payloads.named.contains(&version))
+        let is_left_to_the_operator = || linked.files_behind(path).any(|file| plan.unhandled.contains(&file.with_surrogates_replaced()));
+        !payloads.repaired.contains(&version) && !plan.kept.contains_key(path) && (is_left_to_the_operator() || history.left_to_another_step(at, plan, path, oid) || payloads.named.contains(&version))
     };
     let still: BTreeSet<String> = confirmed_versions(at.reading, &new_tips, &rewrite_boundary(&rebuilt.checked.rebuild_plan), &skip, &mut again, REWRITTEN_VERSIONS, None).into_iter().map(|(_, entry)| format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit))).collect();
     if !still.is_empty() {

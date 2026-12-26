@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 use std::io;
 
+use saw_model::release::RELEASE;
 use saw_platform::env::Environment;
 use saw_platform::os_text::os_text;
 use saw_platform::programs::ExitCode;
@@ -19,6 +20,11 @@ use crate::commands::{self, scan};
 /// The exit code of a command line saw refuses.
 pub const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;
+
+/// Give what every program of saw answers to `--version`.
+pub fn version_line() -> String {
+    format!("saw (stayawakebot) {RELEASE}")
+}
 
 /// Answer a `saw govern prepare` or `apply` line without printing its document.
 pub fn govern_answer(words: &[OsString]) -> Answered {

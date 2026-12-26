@@ -8,6 +8,7 @@ pub mod copied_store;
 mod duplicated_copies;
 pub mod file_versions;
 pub mod folders;
+pub mod links_followed;
 pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;
@@ -15,6 +16,7 @@ pub mod shared_copies;
 mod store_census;
 mod trees;
 mod path_versions;
+mod places_outside;
 pub use path_versions::PathVersions;
 pub use commits::{merge_commits, written_versions};
 

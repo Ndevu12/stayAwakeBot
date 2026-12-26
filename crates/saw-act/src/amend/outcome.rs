@@ -1,5 +1,6 @@
 //! One repository's `saw fix amend`, as structure: the checks before its history is read, the rewrite, its delivery, and the operator's checkout cleaned as `saw fix` cleans it.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use saw_git::history::GitHistory;
@@ -24,9 +25,11 @@ use super::branch_delivery::PushFrom;
 use super::gates::{GithubReach, first_failed_gate};
 use super::history::{CommittedFiles, Placing, VersionScan};
 use super::rewrite::{Found, RewriteGithub, RewriteRun, Rewritten, deliver, rewrite_history};
+use super::still_committed::still_committed;
 use crate::fix::{Checkout, FixParts, checkout_clauses, checkout_of, clean_operator_checkout};
 use crate::remediation::installed::lockfile_stays;
-use crate::remediation::live::CheckoutChoices;
+use crate::remediation::linked_folders::LinkedFolders;
+use crate::remediation::live::{CheckoutChoices, InfectedBehindLinks};
 
 /// What an amend reads beyond a fix's parts: the signatures, how stored versions and committed files are scanned, and where the operator's own git config lives.
 pub struct AmendReads<'a> {
@@ -59,12 +62,19 @@ pub fn amend_repository(parts: &FixParts<'_>, repo: &Path, display: &str, token:
         operator_checkout,
     };
     let mut found = Found::default();
-    let scan = || parts.reads.folder(repo, &repo.display().to_string());
+    let infected_behind_links = RefCell::new(InfectedBehindLinks::default());
+    let scan = || {
+        let mut scan = parts.reads.folder(repo, &repo.display().to_string());
+        infected_behind_links.replace(InfectedBehindLinks::among(repo, &scan.findings, parts.judge));
+        let (behind, stored) = (LinkedFolders::behind_findings(repo, &scan.findings), LinkedFolders::in_checkout(parts.git, repo, &scan.findings));
+        scan.findings.retain(|finding| !behind.leads_to_an_accepted_file(finding, parts.judge) || stored.leads_to_an_accepted_file(finding, parts.judge));
+        scan
+    };
     let outcome = amend_history(&target, &scan, if ask { parts.resolver } else { None }, &mut found);
     if !operator_checkout {
         return outcome;
     }
-    let (clauses, settled) = cleaned_checkout(parts, repo, found.confirmed);
+    let (clauses, settled) = cleaned_checkout(parts, repo, found.confirmed, infected_behind_links.take());
     outcome.with_checkout(clauses, settled)
 }
 
@@ -143,10 +153,14 @@ pub fn amend_history(target: &AmendRepository<'_>, scan: &dyn Fn() -> FolderScan
 }
 
 /// Clean the operator's checkout as `saw fix` does, giving the clauses that say what it did and whether it ended clean.
-fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool) -> (Vec<String>, bool) {
+fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool, infected_behind_links: InfectedBehindLinks) -> (Vec<String>, bool) {
     let remove_lockfiles = !lockfile_stays(parts.environment);
     let choices = CheckoutChoices { keep: parts.keep, lockfile_roots: &[], base_confirmed, remove_lockfiles, choose_dependencies: None };
-    let checkout = clean_operator_checkout(parts, repo, &choices);
+    let mut checkout = clean_operator_checkout(parts, repo, &choices);
+    let left = infected_behind_links.left(repo).into_iter().filter(|left| !checkout.removed.left_behind.contains(left)).collect::<Vec<_>>();
+    checkout.removed.left_behind.extend(left);
+    let still_committed = still_committed(parts.git, repo, checkout.linked.clone().and(&checkout.confirmed_behind_links), parts.judge);
     let (state, detail) = checkout_of(&checkout);
-    (checkout_clauses(state, &detail), matches!(state, Checkout::Clean | Checkout::Cleaned))
+    let settled = matches!(state, Checkout::Clean | Checkout::Cleaned) && still_committed.is_empty();
+    (checkout_clauses(state, &detail).into_iter().chain(still_committed).collect(), settled)
 }

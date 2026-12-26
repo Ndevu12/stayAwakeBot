@@ -30,6 +30,7 @@ mod spelling;
 #[cfg(any(unix, windows))]
 pub mod sighting;
 mod top_down;
+pub mod turns;
 mod walk;
 mod windows;
 mod write_target;

@@ -12,8 +12,6 @@ use saw_platform::programs::RunError;
 use crate::calls::{self, Call as Registered};
 use crate::{Folders, Git as Runner, GitError, Request};
 
-const NO_FOLDER_YET: &str = "/nonexistent/saw-no-hooks";
-
 /// Whether a read only reports settings, which git answers from the operator's own scopes too, or
 /// reads the repository, which it answers without them and with every program-running setting off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -82,7 +80,6 @@ impl Answer {
 pub struct Git {
     inherited: BTreeMap<OsString, OsString>,
     program: Option<PathBuf>,
-    no_hooks: RefCell<PathBuf>,
     answers: RefCell<HashMap<Call, Answer>>,
     stalled: RefCell<Option<String>>,
 }
@@ -91,17 +88,12 @@ impl Git {
     /// Build the runner for the environment git runs in.
     pub fn new(inherited: &HashMap<String, String>) -> Git {
         let inherited = inherited.iter().map(|(name, value)| (environment_key(name.as_ref()), OsString::from(value))).collect();
-        Git { inherited, program: None, no_hooks: RefCell::new(PathBuf::from(NO_FOLDER_YET)), answers: RefCell::default(), stalled: RefCell::default() }
+        Git { inherited, program: None, answers: RefCell::default(), stalled: RefCell::default() }
     }
 
     /// Run each read with this git in place of the first one on PATH.
     pub fn running(self, program: &Path) -> Git {
         Git { program: Some(program.to_path_buf()), ..self }
-    }
-
-    /// Give saw's empty hooks folder, which every read runs from or names as its hooks folder.
-    pub fn use_no_hooks_folder(&self, folder: &Path) {
-        *self.no_hooks.borrow_mut() = folder.to_path_buf();
     }
 
     /// Name the first read that did not finish in time, if any.
@@ -122,8 +114,7 @@ impl Git {
         if pending.is_empty() {
             return;
         }
-        let no_hooks = self.no_hooks.borrow().clone();
-        let mut runner = Runner::new(Folders { empty_hooks: no_hooks.clone(), neutral: no_hooks }, self.inherited.clone());
+        let mut runner = Runner::new(Folders::of_the_system(), self.inherited.clone());
         if let Some(program) = &self.program {
             runner.program = Some(program.clone());
         }
