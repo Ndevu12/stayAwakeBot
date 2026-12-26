@@ -53,6 +53,13 @@ impl LedTo {
 /// Where a path leads, or the path of the link on its way whose text the repository does not hold.
 pub type Followed = Result<LedTo, SurrogateText>;
 
+/// Where one way of a path leads, with the links it goes through, each by the place and the id it is stored under.
+#[derive(Debug, Clone)]
+pub struct WayTaken {
+    pub led_to: Followed,
+    pub links: Vec<(SurrogateText, String)>,
+}
+
 /// Where some links lead by their ids, None for one longer than a path can be, nothing for one the repository does not hold.
 pub type LinkTexts = HashMap<String, Option<Vec<u8>>>;
 
@@ -106,7 +113,7 @@ struct Walk {
     left: Vec<Name>,
     /// The version it takes of the name it stands at.
     version: Option<Held>,
-    links: usize,
+    links: Vec<(SurrogateText, String)>,
     end: Option<LedTo>,
 }
 
@@ -126,9 +133,9 @@ impl GitRepo<'_> {
         Some(led_to)
     }
 
-    /// Follow each path among the files of a listing, up to a link the repository does not hold, and give every end the versions
-    /// of a conflict lead it to. None when git could not answer or a path has too many ways to go.
-    pub fn led_to_in_a_listing(&self, listed: &Entries, paths: &[SurrogateText]) -> Option<Vec<Vec<Followed>>> {
+    /// Follow each path among the files of a listing, up to a link the repository does not hold, and give every way the versions
+    /// of a conflict let it take. None when git could not answer or a path has too many ways to go.
+    pub fn led_to_in_a_listing(&self, listed: &Entries, paths: &[SurrogateText]) -> Option<Vec<Vec<WayTaken>>> {
         if paths.is_empty() {
             return Some(Vec::new());
         }
@@ -144,11 +151,11 @@ impl GitRepo<'_> {
         let roots = self.held_at(&holders, &[SurrogateText::from("")])?;
         let root_of: HashMap<&String, String> = holders.iter().zip(roots).filter_map(|(holder, held)| Some((holder, held.into_iter().next()??))).collect();
         let walks = asked.iter().map(|(holder, path)| Some(Walk::from_root(root_of.get(holder), &encoded(path)?))).collect::<Option<_>>()?;
-        self.walked(walks, outside, &|wanted, held| self.read_names(wanted, held))?.into_iter().map(|ends| ends.into_iter().next()).collect()
+        self.walked(walks, outside, &|wanted, held| self.read_names(wanted, held))?.into_iter().map(|ways| ways.into_iter().next().map(|way| way.led_to)).collect()
     }
 
     /// Walk each path to its end, or to each end the versions of a conflict lead to, its folders looked up by `read_names`.
-    fn walked(&self, walks: Vec<Walk>, outside: &PlacesOutside<'_>, read_names: ReadNames<'_>) -> Option<Vec<Vec<Followed>>> {
+    fn walked(&self, walks: Vec<Walk>, outside: &PlacesOutside<'_>, read_names: ReadNames<'_>) -> Option<Vec<Vec<WayTaken>>> {
         let (mut answered, mut not_held) = (Answered::default(), BTreeSet::new());
         let (mut ends, mut ways) = (vec![Vec::new(); walks.len()], vec![1; walks.len()]);
         let mut on_their_way: Vec<(usize, Walk)> = walks.into_iter().enumerate().collect();
@@ -156,8 +163,8 @@ impl GitRepo<'_> {
             let (mut entries, mut texts, mut waiting) = (NamesWanted::new(), BTreeSet::new(), Vec::new());
             while let Some((path, mut walk)) = on_their_way.pop() {
                 match walk.advance(&answered, outside, &self.missing_folders) {
-                    None => ends[path].push(Ok(walk.end.unwrap_or(LedTo::Nothing))),
-                    Some(Needs::Text(link, name)) if not_held.contains(&link) => ends[path].push(Err(place_below(&walk.place(), &decoded(&name)))),
+                    None => ends[path].push(WayTaken { led_to: Ok(walk.end.unwrap_or(LedTo::Nothing)), links: walk.links }),
+                    Some(Needs::Text(link, name)) if not_held.contains(&link) => ends[path].push(WayTaken { led_to: Err(place_below(&walk.place(), &decoded(&name))), links: walk.links }),
                     Some(Needs::Version(versions)) => {
                         ways[path] += versions.len() - 1;
                         if ways[path] > MOST_WAYS_FOLLOWED {
@@ -286,7 +293,7 @@ fn held_entry((mode, name, id): StoredEntry<'_>) -> Held {
 
 impl Walk {
     fn from_root(root: Option<&String>, path: &[u8]) -> Walk {
-        let mut walk = Walk { root: root.cloned().unwrap_or_default(), above: Vec::new(), outside: None, left: Vec::new(), version: None, links: 0, end: root.is_none().then_some(LedTo::Nothing) };
+        let mut walk = Walk { root: root.cloned().unwrap_or_default(), above: Vec::new(), outside: None, left: Vec::new(), version: None, links: Vec::new(), end: root.is_none().then_some(LedTo::Nothing) };
         walk.goes_on_with(path, false);
         walk
     }
@@ -330,6 +337,7 @@ impl Walk {
                                 self.version = Some(Held { mode, id: id.clone(), name: name.clone() });
                                 return Some(Needs::Text(id, name));
                             };
+                            self.links.push((place_below(&self.place(), &decoded(&name)), id));
                             self.follow(text.as_deref());
                             continue;
                         }
@@ -374,9 +382,8 @@ impl Walk {
     /// Go on where a link leads, given its text, None for one longer than a path can be.
     fn follow(&mut self, text: Option<&[u8]>) {
         self.left.pop();
-        self.links += 1;
         match text {
-            Some(target) if !target.is_empty() && self.links <= MOST_LINKS_FOLLOWED => {
+            Some(target) if !target.is_empty() && self.links.len() <= MOST_LINKS_FOLLOWED => {
                 self.outside = target.starts_with(b"/").then(Vec::new);
                 self.goes_on_with(target, true);
             }

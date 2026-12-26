@@ -273,6 +273,80 @@ fn an_infected_file_that_the_other_side_of_a_merge_links_to_is_named() {
     }
 }
 
+/// Commit an infected file on a branch, and stage a link that gives it a tool's name.
+fn staged_link_to_a_committed_file(name: &str, link: &str, file: &str, target: &str) -> (Isolated, PathBuf) {
+    let (sandbox, repo) = sandboxed(name);
+    written(&repo, "a.js", "1\n");
+    committed(&sandbox, &repo);
+    git(&sandbox, &repo, &["switch", "-qc", "feat"]);
+    written(&repo, file, &payload_tasks());
+    linked(&repo, "tools/t.json", "middle");
+    committed(&sandbox, &repo);
+    linked(&repo, target, link);
+    git(&sandbox, &repo, &["add", "-A"]);
+    (sandbox, repo)
+}
+
+#[test]
+fn a_staged_link_to_an_infected_file_of_the_last_commit_leaves_your_staged_changes() {
+    let through_a_committed_link = ("fix-new-link-second", NAME, FILE, "../middle");
+    for (name, link, file, target) in [("fix-new-link", NAME, FILE, "../tools/t.json"), ("fix-new-link-folder", ".vscode", "tools/e/tasks.json", "tools/e"), through_a_committed_link] {
+        for change in ["link gone", "file clean", "both gone"] {
+            let (sandbox, repo) = staged_link_to_a_committed_file(&format!("{name}-{}", change.replace(' ', "-")), link, file, target);
+            fs::remove_file(repo.join(link)).unwrap();
+            match change {
+                "file clean" => written(&repo, file, "{}\n"),
+                "both gone" => fs::remove_file(repo.join(file)).unwrap(),
+                _ => {}
+            }
+            let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+            assert!(said.contains("took 1 confirmed file(s) out of your staged changes"), "{name} {change}: {said}");
+            assert_eq!(git(&sandbox, &repo, &["ls-files", link, file]), file, "{name} {change}: {said}");
+            assert_eq!(git(&sandbox, &repo, &["diff", "--cached", "--name-only"]), "", "{name} {change}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_committed_link_whose_second_link_is_staged_loses_the_second_one_alone() {
+    let (sandbox, repo) = sandboxed("fix-new-link-behind-a-committed-one");
+    written(&repo, "tools/clean.json", "{}\n");
+    linked(&repo, "tools/clean.json", "middle");
+    linked(&repo, "../middle", NAME);
+    committed(&sandbox, &repo);
+    git(&sandbox, &repo, &["switch", "-qc", "feat"]);
+    written(&repo, FILE, &payload_tasks());
+    committed(&sandbox, &repo);
+    fs::remove_file(repo.join("middle")).unwrap();
+    linked(&repo, "tools/t.json", "middle");
+    git(&sandbox, &repo, &["add", "middle"]);
+    fs::remove_file(repo.join("middle")).unwrap();
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(said.contains("took 1 confirmed file(s) out of your staged changes"), "{said}");
+    assert_eq!(git(&sandbox, &repo, &["diff", "--cached", "--name-only"]), "", "{said}");
+    assert_eq!(git(&sandbox, &repo, &["cat-file", "blob", ":middle"]), "tools/clean.json", "{said}");
+}
+
+#[test]
+fn a_staged_link_to_a_harmless_or_accepted_file_of_the_last_commit_stays() {
+    for file in ["harmless", "accepted"] {
+        let (sandbox, repo) = staged_link_to_a_committed_file(&format!("fix-new-link-{file}"), NAME, FILE, "../tools/t.json");
+        if file == "harmless" {
+            git(&sandbox, &repo, &["reset", "-q"]);
+            written(&repo, FILE, "{}\n");
+            git(&sandbox, &repo, &["commit", "-qam", "harmless"]);
+            git(&sandbox, &repo, &["add", "-A"]);
+        }
+        fs::remove_file(repo.join(NAME)).unwrap();
+        let before = git(&sandbox, &repo, &["status", "--porcelain"]);
+        let config = accepted(&repo);
+        let args = if file == "accepted" { &["fix", "--config", &config, "."][..] } else { &["fix", "."] };
+        let said = saw(&sandbox, &repo, args, None).said();
+        assert!(said.contains("your checkout is clean") && !said.contains("staged changes"), "{file}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["status", "--porcelain"]), before, "{file}: {said}");
+    }
+}
+
 #[test]
 fn a_staged_link_to_a_harmless_or_accepted_file_changes_nothing() {
     for file in ["harmless", "accepted"] {

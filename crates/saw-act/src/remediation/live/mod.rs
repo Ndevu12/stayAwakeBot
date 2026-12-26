@@ -7,6 +7,7 @@ mod index_state;
 mod inputs;
 mod result;
 mod scope;
+mod staged_links;
 mod stored_content;
 
 pub use behind_links::InfectedBehindLinks;

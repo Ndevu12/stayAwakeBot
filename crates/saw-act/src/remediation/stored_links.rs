@@ -6,7 +6,7 @@ use std::path::Path;
 use saw_detect::tool_names::READ_BY_TOOLS;
 use saw_git::Git;
 use saw_git::history::GitRepo;
-use saw_git::history::links_followed::{Followed, LedTo};
+use saw_git::history::links_followed::{Followed, LedTo, WayTaken};
 use saw_git::history::reads::SYMLINK_MODE;
 use saw_git::working_tree::listed_entries::{Entries, has_head, head_entries, index_entries, is_repository};
 use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
@@ -23,15 +23,20 @@ pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders
     Some(files_led_to(asked.into_iter().map(|(_, name)| name).zip(led_to)))
 }
 
-/// Find each file the index gives a tool's name through links, whichever versions of a conflict are kept. None when git could not answer.
-pub fn opened_in_the_index(git: &Git, repo: &Path) -> Option<LinkedFolders> {
+/// Follow each tool's name through the links of the index, whichever versions of a conflict are kept. None when git could not answer.
+pub fn ways_in_the_index(git: &Git, repo: &Path) -> Option<Vec<(SurrogateText, WayTaken)>> {
     if is_repository(git, repo) == Some(false) {
-        return Some(LinkedFolders::default());
+        return Some(Vec::new());
     }
     let staged = index_entries(git, repo)?;
     let names: Vec<SurrogateText> = names_through_links(&staged).into_iter().collect();
-    let led_to = GitRepo::new(repo, git, None).led_to_in_a_listing(&staged, &names)?;
-    Some(files_led_to(names.into_iter().zip(led_to).flat_map(|(name, ends)| ends.into_iter().map(move |led_to| (name.clone(), led_to)))))
+    let ways = GitRepo::new(repo, git, None).led_to_in_a_listing(&staged, &names)?;
+    Some(names.into_iter().zip(ways).flat_map(|(name, ways)| ways.into_iter().map(move |way| (name.clone(), way))).collect())
+}
+
+/// Give each file with the names the ways lead to it from.
+pub fn files_opened(ways: &[(SurrogateText, WayTaken)]) -> LinkedFolders {
+    files_led_to(ways.iter().map(|(name, way)| (name.clone(), way.led_to.clone())))
 }
 
 /// Pair each file with the name that led to it, a name that is the file itself left out.
