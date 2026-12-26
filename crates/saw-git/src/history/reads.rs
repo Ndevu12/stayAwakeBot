@@ -154,8 +154,8 @@ pub trait HistoryReads {
     /// Return the reads of the repository's objects.
     fn objects(&self) -> &dyn ObjectReads;
 
-    /// Tell whether the history can be read: the folder is inside a git working tree, or the
-    /// repository holds the revision the history is read at.
+    /// Tell whether the history can be read: the folder is inside a git working tree or a bare
+    /// repository, or the repository holds the revision the history is read at.
     fn is_git_repo(&self) -> bool;
 
     /// Name the revision the history stands at: HEAD, or the revision a copy holds.

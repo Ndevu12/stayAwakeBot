@@ -8,6 +8,7 @@ use std::sync::Arc;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
+use saw_git::inside_a_repository::is_bare_repository;
 use saw_git::working_tree::checkouts::tracked_files;
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
@@ -90,7 +91,8 @@ impl<'a> CommitCopy<'a> {
             scratch.release_path(&folder);
             return None;
         }
-        let stands_in = StandsIn::new(repo, &folder, Arc::new(tracked)).with_submodules(stored.submodules.clone());
+        let is_bare = !repo.join(".git").exists() && is_bare_repository(git, None, repo) == Some(true);
+        let stands_in = if is_bare { StandsIn::a_checkout_of(repo, &folder) } else { StandsIn::new(repo, &folder, Arc::new(tracked)) }.with_submodules(stored.submodules.clone());
         let held_apart = held_apart(&folder, &stored.files);
         Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, versions: versions(&stored.files) })
     }

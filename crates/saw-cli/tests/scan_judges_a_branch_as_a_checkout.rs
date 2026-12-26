@@ -197,6 +197,7 @@ fn a_link_leads_where_it_leads_with_the_branch_checked_out() {
         ("through the folder's own name", Path::new("../../repo/manifest.json"), "web/package.json"),
         ("an absolute path into the repository", &name.join("manifest.json"), "web/package.json"),
         ("into the hooks folder", Path::new("../.hooks/pre-commit"), "docs/a"),
+        ("through the git folder", Path::new("../.git/../manifest.json"), "web/package.json"),
     ] {
         let repo = repository(&sandbox);
         commit(&sandbox, &repo, &[("manifest.json", &install_script()), (".hooks/pre-commit", "true\n")]);
