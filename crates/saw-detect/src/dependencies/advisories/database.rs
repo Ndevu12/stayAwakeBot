@@ -3,11 +3,12 @@
 
 use std::cell::RefCell;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use saw_platform::files::turns::turn_to_change;
 use saw_platform::sandbox::scratch::TaskFolder;
 use saw_platform::sandbox::write::{AtALink, Mode, StagedFile, WriteError, make_folder, remove_abandoned, staged_with};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -38,6 +39,11 @@ pub struct StagedEcosystem {
 
 /// How old a staged file is before a later update takes it for one that ended.
 pub(super) const ABANDONED_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Name the file whose holder changes or reads the database.
+pub(super) fn turn_file(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("turn.lock")
+}
 
 /// List the ecosystems the database can hold, by package type. Returns them in main's order.
 pub fn supported_ecosystems() -> Vec<&'static str> {
@@ -109,9 +115,10 @@ pub fn stage_ecosystem(ecosystem: &str, cache_dir: &Path, source: &dyn ExportSou
     Ok(StagedEcosystem { update: EcosystemUpdate { ecosystem: ecosystem.to_string(), entry }, records: staged })
 }
 
-/// Put staged records in place, then the manifest over them, and name the ecosystems put in place.
+/// Put staged records in place, then the manifest over them, and name the ecosystems put in place. Another update waits meanwhile.
 pub fn put_in_place(staged: Vec<StagedEcosystem>, cache_dir: &Path, now: &Now) -> (Vec<EcosystemUpdate>, Result<Manifest, Raised>) {
     let mut updated = Vec::new();
+    let _turn = turn_to_change(&turn_file(cache_dir));
     let (manifest, manifest_file) = match staged_manifest(cache_dir, staged.iter().map(|each| &each.update), now) {
         Ok(staged) => staged,
         Err(raised) => return (updated, Err(raised)),

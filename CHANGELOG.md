@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- `saw db update` runs at the same moment wait for each other. An ecosystem that one of them had saved could be missing
+  from the advisory database afterwards, and a scan during an update could say the database failed its check.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
