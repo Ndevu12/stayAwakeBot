@@ -88,8 +88,9 @@ fn tasks_behind_a_linked_file_leave_every_commit_and_the_link_stays() {
 
 #[test]
 fn tasks_behind_a_link_over_a_folder_no_commit_holds_leave_every_commit() {
-    for (label, over) in [("missing", "node_modules"), ("in-other-letters", "DIST")] {
+    for (label, over, one_case) in [("missing", "node_modules", "false"), ("in-other-letters", "DIST", "false"), ("set-to-one-case", "DIST", "true")] {
         let repository = repository(&format!("amend-linked-over-{label}"));
+        repository.git(&["config", "core.ignorecase", one_case]);
         link(&repository, "lib/deep", "dist");
         if repository.path.join(over).symlink_metadata().is_ok() {
             continue;
@@ -100,6 +101,20 @@ fn tasks_behind_a_link_over_a_folder_no_commit_holds_leave_every_commit() {
         assert_eq!(is_there(&repository, "tools/t.json"), [false; 2], "{label}");
         assert_eq!((is_there(&repository, "lib/tools/t.json"), is_there(&repository, ".vscode/tasks.json")), (vec![false, true], vec![false, true]), "{label}");
     }
+}
+
+#[test]
+fn a_harmless_file_stays_in_every_commit_when_an_ignored_folder_on_the_disk_leads_its_link_elsewhere() {
+    let repository = repository("amend-linked-ignored-folder");
+    let files = [(".gitignore", "node_modules\nout/\n"), ("tools/t.json", CLEAN_TASKS)];
+    commit_linked(&repository, "../node_modules/../tools/t.json", ".vscode/tasks.json", &files);
+    for (file, text) in [("out/nm/x", "1\n".to_string()), ("out/tools/t.json", task_file())] {
+        std::fs::create_dir_all(repository.path.join(file).parent().unwrap()).unwrap();
+        std::fs::write(repository.path.join(file), text).unwrap();
+    }
+    link(&repository, "out/nm", "node_modules");
+    _ = repository.outcome();
+    assert_eq!(texts(&repository, "tools/t.json"), [None, Some(CLEAN_TASKS.trim_end().into())]);
 }
 
 #[test]

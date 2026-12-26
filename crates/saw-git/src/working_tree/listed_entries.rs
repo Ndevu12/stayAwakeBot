@@ -46,13 +46,8 @@ pub fn git_dir(git: &Git, repo: &Path) -> String {
 
 /// Build the key two spellings of one path meet under: composed, case-folded when the repository ignores case.
 pub fn path_key(git: &Git, repo: &Path) -> impl Fn(&SurrogateText) -> SurrogateText + use<> {
-    let folds = ignores_letter_case(git, repo);
+    let folds = output(git, repo, CONFIG_IGNORE_CASE.call(), None).is_some_and(|out| String::from_utf8_lossy(&out).trim() == "true");
     move |path: &SurrogateText| path.as_str().map_or_else(|| path.clone(), |text| SurrogateText::from(composed_path(text, folds)))
-}
-
-/// Tell whether git takes names that differ only in letter case for one file in a checkout of the repository.
-pub fn ignores_letter_case(git: &Git, repo: &Path) -> bool {
-    output(git, repo, CONFIG_IGNORE_CASE.call(), None).is_some_and(|out| String::from_utf8_lossy(&out).trim() == "true")
 }
 
 /// Read a stored blob's bytes, None when git could not.
