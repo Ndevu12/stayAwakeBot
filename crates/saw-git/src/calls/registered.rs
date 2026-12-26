@@ -491,8 +491,6 @@ registered! {
     DIFF_TREE_FILES_IN_A_COPY = saw_owned("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// List every ref of a copy with its object and the ref it names when symbolic.
     FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY = saw_owned("for-each-ref", &[ID_NAME_AND_TARGET]);
-    /// Make a commit of a tree in a copy.
-    COMMIT_TREE_FILES_IN_A_COPY = saw_owned("commit-tree", &[Fixed("-m"), Fixed("files"), Fixed("--"), Value(ObjectId)]);
     /// List the operator's merge and rebase settings a replay reads.
     OPERATOR_REPLAY_SETTINGS = operator_config("config", &[Fixed("--null"), Fixed("--get-regexp"), Fixed(SETTINGS_A_REPLAY_READS)]);
     /// Replay the operator's checkout in a copy.

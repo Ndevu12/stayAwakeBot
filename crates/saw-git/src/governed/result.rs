@@ -2,23 +2,18 @@
 //! the operation state and the stash's log.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use super::listings::{IndexEntry, index_entries, refs_listed};
 use super::reproduce::{BRANCH_NOT_TEXT, Holding, tree_of_files};
 use super::upstreams::{Upstream, upstreams_of_new_branches};
 use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, output_of, small_text, small_utf8_text, state_bytes};
-use crate::calls::{COMMIT_TREE_FILES_IN_A_COPY, DIFF_TREE_FILES_IN_A_COPY, FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY, LS_FILES_ENTRIES_IN_A_COPY};
+use crate::calls::{DIFF_TREE_FILES_IN_A_COPY, FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY, LS_FILES_ENTRIES_IN_A_COPY};
 use crate::{Git, Request};
 use saw_platform::files::presence::anything_at;
 
 const GITLINK: &[u8] = b"160000";
 const SAID_CHARACTERS: usize = 600;
 const STASH_LOG: [&str; 3] = ["logs", "refs", "stash"];
-const SAW_IDENTITY: [(&str, &str); 6] = [
-    ("GIT_AUTHOR_NAME", "saw"), ("GIT_AUTHOR_EMAIL", "saw@localhost"), ("GIT_AUTHOR_DATE", "0 +0000"),
-    ("GIT_COMMITTER_NAME", "saw"), ("GIT_COMMITTER_EMAIL", "saw@localhost"), ("GIT_COMMITTER_DATE", "0 +0000"),
-];
 
 /// One working-tree path whose bytes change: its path, and its new mode and blob, both empty for a
 /// removed file.
@@ -54,7 +49,7 @@ pub struct Replayed {
     /// The end of what git said, its errors first.
     pub said: String,
     pub files: Vec<FileChange>,
-    /// The commit that holds the written files.
+    /// The tree of the written files.
     pub files_after: String,
     pub index: Vec<IndexChange>,
     pub refs: Vec<RefChange>,
@@ -108,9 +103,8 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
         let (before, after) = (holding.index.get(path).cloned().unwrap_or_default(), after_entries.get(path).cloned().unwrap_or_default());
         (before != after).then(|| IndexChange { path: path.clone(), before, after })
     }).collect();
-    let after_tree = tree_of_files(git, work, &holding.files_index, &bare.join("after.index")).unwrap_or_else(|| holding.files_before.clone());
-    let files_after = commit(git, bare, &after_tree);
-    let listed = output_of(git, &Request::new(Some(bare), DIFF_TREE_FILES_IN_A_COPY.with(&[&holding.files_before, &after_tree]))).unwrap_or_default();
+    let files_after = tree_of_files(git, work, &holding.files_index, &bare.join("after.index")).unwrap_or_else(|| holding.files_before.clone());
+    let listed = output_of(git, &Request::new(Some(bare), DIFF_TREE_FILES_IN_A_COPY.with(&[&holding.files_before, &files_after]))).unwrap_or_default();
     let files = files_changed(&listed);
     let (refs_after, _) = refs_listed(&output_of(git, &Request::new(Some(bare), FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY.call())).unwrap_or_default());
     let refs = changed_refs(&holding.refs, &refs_after);
@@ -164,13 +158,6 @@ fn changed_refs(before: &BTreeMap<Vec<u8>, String>, after: &BTreeMap<Vec<u8>, St
         let (new, old) = (after.get(name).cloned().unwrap_or_default(), before.get(name).cloned().unwrap_or_default());
         (new != old).then(|| RefChange { name: name.clone(), new, old })
     }).collect()
-}
-
-/// Make the one commit that holds a tree, the tree itself when git could not.
-fn commit(git: &Git, bare: &Path, tree: &str) -> String {
-    let mut request = Request::new(Some(bare), COMMIT_TREE_FILES_IN_A_COPY.with(&[tree]));
-    request.identity = SAW_IDENTITY.iter().map(|(name, value)| (*name, (*value).into())).collect();
-    output_of(git, &request).map(|made| String::from_utf8_lossy(&made).trim().to_string()).unwrap_or_else(|| tree.to_string())
 }
 
 fn last_characters(text: &str) -> String {
