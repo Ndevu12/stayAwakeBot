@@ -17,6 +17,7 @@ pub fn run_in_place_of_this_process(program: &Path, args: &[OsString], set: &[(S
 #[cfg(unix)]
 fn replaced_by(command: &mut Command) -> io::Error {
     use std::os::unix::process::CommandExt;
+    let _starting = super::one_at_a_time::starting();
     command.exec()
 }
 
