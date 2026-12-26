@@ -63,7 +63,7 @@ fn the_payload_behind_a_linked_folder_is_removed_and_the_link_stays() {
     linked(&repo, "tools/e", ".vscode");
     committed(&sandbox, &repo);
     let said = fixed(&sandbox, &repo);
-    assert!(said.contains("prepared 1 change(s)") && said.contains("removed 1 confirmed file(s) from your checkout"), "{said}");
+    assert!(said.contains("prepared 1 change(s)") && said.contains("no confirmed finding left — removed 1 file(s)"), "{said}");
     assert!(said.contains("changed behind a link: tools/e/tasks.json (opened as .vscode/tasks.json)"), "{said}");
     assert!(!repo.join("tools/e/tasks.json").exists() && repo.join(".vscode").is_symlink());
     assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\ttools/e/tasks.json");
@@ -79,7 +79,7 @@ fn an_ordinary_payload_and_one_behind_two_links_are_removed_together() {
     linked(&repo, "../tools/e", "web/.vscode");
     committed(&sandbox, &repo);
     let said = fixed(&sandbox, &repo);
-    assert!(said.contains("prepared 2 change(s)") && said.contains("removed 2 confirmed file(s) from your checkout"), "{said}");
+    assert!(said.contains("prepared 2 change(s)") && said.contains("no confirmed finding left — removed 2 file(s)"), "{said}");
     assert!(said.contains("tools/e/tasks.json (opened as .vscode/tasks.json and web/.vscode/tasks.json)"), "{said}");
     assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\tapp/.vscode/tasks.json\nD\ttools/e/tasks.json");
     assert_eq!((scanned(&sandbox, &repo).0.as_str(), scanned_branch(&sandbox, &repo).as_str()), ("clean", "clean"));

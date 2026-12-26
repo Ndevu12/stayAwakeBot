@@ -21,7 +21,7 @@ fn uncommitted(saved: &Preserved) -> Option<Json> {
 fn left_for_review(verdict: &FixVerdict) -> Vec<String> {
     let mut items: Vec<String> = base_not_fetched_line(&verdict.base_fix).into_iter().collect();
     if matches!(verdict.checkout, Checkout::Unread | Checkout::NotClean) {
-        items.push(checkout_sentence(verdict.checkout, &verdict.checkout_detail, false, true));
+        items.push(checkout_sentence(verdict.checkout, &verdict.checkout_detail, true));
     }
     items.extend(verdict.checkout_detail.left_behind.iter().cloned());
     items.extend(verdict.checkout_detail.notes.iter().filter(|note| note.contains("could not")).cloned());

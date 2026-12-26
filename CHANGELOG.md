@@ -72,6 +72,8 @@ reader, not the mechanism or the weakness it closed.
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
+- `saw fix` tells you when your commits still hold the payload of a file it left in your checkout, and which command takes it
+  out. `saw fix --json` said `"history_holds_payload": false`.
 - Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
 - The help of `saw scan`, `saw fix`, `saw discard` and `saw guard` names the config they use when you give none: the one
