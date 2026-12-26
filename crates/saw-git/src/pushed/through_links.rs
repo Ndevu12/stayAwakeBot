@@ -6,12 +6,12 @@ use std::path::Path;
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::listing::{FILE_MODE, LINK_MODE, Listed, commits_between, diff_entries, introduced_by, peeled, whole_tree};
+use super::listing::{FILE_MODE, LINK_MODE, Listed, diff_entries, introduced_by, whole_tree};
+use super::whole_history::visit_changes;
 use super::{CommitWithParents, Introduced, Role};
 use crate::history::GitRepo;
 use crate::history::folders::{folded, place_below};
 use crate::history::links_followed::{LedTo, LinkTexts};
-use crate::history_tips::history_tips;
 use crate::own_view::OwnView;
 use crate::{Git, Pass};
 
@@ -26,8 +26,6 @@ pub struct ToolFolders {
     pub reads_anywhere: fn(&str) -> bool,
 }
 
-/// How many commits of the whole history are listed at once.
-const COMMITS_AT_ONCE: usize = 2_000;
 /// How many names of commits are followed at once.
 const FOLLOWED_AT_ONCE: usize = 20_000;
 
@@ -78,25 +76,11 @@ pub(super) fn through_links<'l>(view: &OwnView, commits: &[CommitWithParents], c
 /// parent. None when git could not answer.
 pub fn names_through_links(git: &Git, pass: Option<&Pass>, repo: &Path, tools: ToolFolders) -> Option<Vec<Introduced>> {
     let view = OwnView::new(git, pass, repo);
-    let tips: Vec<String> = history_tips(&view).0.into_iter().map(|(_, tip)| tip).collect();
-    let (mut commits, mut trees) = (BTreeSet::new(), BTreeSet::new());
-    for (id, kind) in peeled(&view, &tips)?.into_values() {
-        match kind.as_str() {
-            "commit" => _ = commits.insert(id),
-            "tree" => _ = trees.insert(id),
-            _ => {}
-        }
-    }
     let mut named = Vec::new();
-    for tree in trees {
-        let held: Vec<Listed> = whole_tree(&view, &tree, None)?.into_iter().map(|entry| Listed { commit: tree.clone(), ..entry }).collect();
-        named.extend(through_links(&view, &[(tree, Vec::new())], held.iter(), tools)?.whole()?);
-    }
-    if !commits.is_empty() {
-        for commits in commits_between(&view, &commits.into_iter().collect::<Vec<_>>(), &[], None)?.chunks(COMMITS_AT_ONCE) {
-            named.extend(through_links(&view, commits, diff_entries(&introduced_by(&view, commits)?).iter(), tools)?.whole()?);
-        }
-    }
+    visit_changes(&view, &mut |commits, changes| {
+        named.extend(through_links(&view, commits, changes.iter(), tools)?.whole()?);
+        Some(())
+    })?;
     let version = |entry: Listed| Introduced { path: entry.path, oid: entry.oid, link: false, commit: entry.commit, role: Role::History, executable: false };
     Some(named.into_iter().map(version).collect())
 }

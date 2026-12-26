@@ -1,7 +1,7 @@
 //! The stored versions of a repository's paths, read one version of each path per round, each round
 //! judged once and kept for every reader: the history read and the commits that wrote a payload.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
@@ -15,6 +15,7 @@ use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::Source;
 use saw_platform::files::path_text;
 
+use super::beside_another::BesideAnother;
 use crate::examiner::matcher_runs::{MatcherFindings, run_matchers};
 use crate::examiner::stored_versions::StoredVersions;
 use crate::judge::{Evidence, judge};
@@ -46,6 +47,7 @@ pub(in crate::scan) struct StoredRounds {
     ask_to_clone: bool,
     rounds_with_merges: usize,
     judged: RefCell<HashMap<usize, Rc<JudgedRound>>>,
+    pub(super) beside_another: OnceCell<Rc<BesideAnother>>,
 }
 
 impl StoredRounds {
@@ -67,7 +69,7 @@ impl StoredRounds {
     }
 
     fn listed(versions: Vec<(String, Vec<String>)>, links: BTreeMap<String, Vec<String>>, enumerated: bool, ask_to_clone: bool, rounds_with_merges: usize) -> StoredRounds {
-        StoredRounds { versions, links, through_links: Vec::new(), enumerated, ask_to_clone, rounds_with_merges, judged: RefCell::default() }
+        StoredRounds { versions, links, through_links: Vec::new(), enumerated, ask_to_clone, rounds_with_merges, judged: RefCell::default(), beside_another: OnceCell::new() }
     }
 
     pub(in crate::scan) fn versions(&self) -> &[(String, Vec<String>)] {
@@ -130,7 +132,9 @@ impl LocalScan<'_> {
         if index >= stored.rounds_with_merges {
             round = round.without_merges();
         }
-        let judged = Rc::new(self.judge_round(&round, &self.signatures.without_tests()));
+        let mut judged = self.judge_round(&round, &self.signatures.without_tests());
+        self.clear_what_only_a_round_put_together(root, stored, index, &mut judged);
+        let judged = Rc::new(judged);
         stored.judged.borrow_mut().insert(index, Rc::clone(&judged));
         judged
     }
