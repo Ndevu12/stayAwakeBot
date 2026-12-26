@@ -20,7 +20,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - `saw fix amend` repairs your history also when the name of a file is not valid UTF-8. It stopped before when an older
-  version of the infected file was clean, and it left the file in the history when you chose to remove it.
+  version of the infected file was clean, and it left the file in the history when you chose to remove it. Beside a file
+  with a name that looks the same, it could take out the other file and leave the infected one.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its

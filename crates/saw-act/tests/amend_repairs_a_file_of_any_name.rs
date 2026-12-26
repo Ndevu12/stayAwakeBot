@@ -71,3 +71,33 @@ fn a_file_the_operator_takes_out_leaves_history() {
         assert!(!holds(&repository, &hidden_task()), "{folder:?}: {:?}", ready.leading_reasons);
     }
 }
+
+#[test]
+fn a_payload_beside_a_file_shown_by_the_same_name_leaves_history_and_the_other_file_stays() {
+    let repository = Repository::new("amend-shown-alike");
+    repository.commit("start", &[("index.js", "module.exports = 1;\n")]);
+    let harmless = "{\"version\": \"2.0.0\", \"tasks\": [], \"note\": \"mine\"}\n";
+    commit_tasks(&repository, b"caf\xe8", harmless);
+    commit_tasks(&repository, b"caf\xe9", &task_file());
+    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe8"))).unwrap();
+    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe9"))).unwrap();
+    repository.commit("both gone", &[]);
+    let ready = repository.rewritten();
+    assert!(!holds(&repository, &task_file()), "{:?}", ready.leading_reasons);
+    assert!(holds(&repository, harmless), "{:?}", ready.leading_reasons);
+}
+
+#[test]
+fn a_payload_deleted_before_a_file_shown_by_the_same_name_was_infected_leaves_history() {
+    let repository = Repository::new("amend-shown-alike-later");
+    let (first, second) = (task_file(), format!("{}\n", task_file()));
+    commit_tasks(&repository, b"caf\xe8", EMPTY_TASKS);
+    commit_tasks(&repository, "caf\u{FFFD}".as_bytes(), "{\"version\": \"2.0.0\", \"tasks\": [], \"note\": \"mine\"}\n");
+    commit_tasks(&repository, b"caf\xe9", &first);
+    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe9"))).unwrap();
+    repository.commit("gone", &[]);
+    commit_tasks(&repository, b"caf\xe8", &second);
+    let ready = repository.rewritten();
+    assert!(!holds(&repository, &first) && !holds(&repository, &second), "{:?}", ready.leading_reasons);
+    assert!(holds(&repository, EMPTY_TASKS), "{:?}", ready.leading_reasons);
+}
