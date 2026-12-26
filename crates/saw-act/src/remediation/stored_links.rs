@@ -11,7 +11,10 @@ use saw_git::history::reads::SYMLINK_MODE;
 use saw_git::working_tree::listed_entries::{Entries, has_head, head_entries, index_entries, is_repository};
 use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
-use super::linked_folders::{LinkedFolders, folder_and_name, is_opened_in, stored_with};
+use super::linked_folders::{LinkedFolders, folder_and_name, is_name, is_opened_in, stored_with};
+
+/// A tool's name with one way the index lets it take.
+pub type NamedWay = (SurrogateText, WayTaken);
 
 /// Find each file the last commit gives a tool's name through links, None when git could not answer.
 pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders> {
@@ -24,7 +27,7 @@ pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders
 }
 
 /// Follow each tool's name through the links of the index, whichever versions of a conflict are kept. None when git could not answer.
-pub fn ways_in_the_index(git: &Git, repo: &Path) -> Option<Vec<(SurrogateText, WayTaken)>> {
+pub fn ways_in_the_index(git: &Git, repo: &Path) -> Option<Vec<NamedWay>> {
     if is_repository(git, repo) == Some(false) {
         return Some(Vec::new());
     }
@@ -36,7 +39,7 @@ pub fn ways_in_the_index(git: &Git, repo: &Path) -> Option<Vec<(SurrogateText, W
 }
 
 /// Give each file with the names the ways lead to it from.
-pub fn files_opened(ways: &[(SurrogateText, WayTaken)]) -> LinkedFolders {
+pub fn files_opened(ways: &[NamedWay]) -> LinkedFolders {
     files_led_to(ways.iter().map(|(name, way)| (name.clone(), way.led_to.clone())))
 }
 
@@ -55,10 +58,10 @@ fn names_through_links(stored: &Entries) -> BTreeSet<SurrogateText> {
     let mut file_names: Option<BTreeSet<SurrogateText>> = None;
     for link in stored_with(stored, SYMLINK_MODE) {
         let (folder, name) = folder_and_name(link);
-        if name.as_str().is_some_and(READ_BY_TOOLS.is_one) {
+        if is_name(name, READ_BY_TOOLS.is_one) {
             let file_names = file_names.get_or_insert_with(|| stored.keys().map(|path| folder_and_name(path).1.to_text()).collect());
             names.extend(file_names.iter().filter(|name| is_opened_in(link, name.view())).map(|name| joined([link.view(), name.view()], "/")));
-        } else if is_opened_in(&folder.to_text(), name) || name.as_str().is_some_and(READ_BY_TOOLS.reads_anywhere) {
+        } else if is_opened_in(&folder.to_text(), name) || is_name(name, READ_BY_TOOLS.reads_anywhere) {
             names.insert(link.clone());
         }
     }

@@ -17,7 +17,7 @@ use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
 use super::index_state::{carries_where_it_leads, committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
 use super::result::{CheckoutResult, LiveResult};
 use super::scope::{digests, kept_within, skipped_within, unread};
-use super::staged_links::{WithLinksToPayloads, links_to_committed_payloads};
+use super::staged_links::{AgainstTheLastCommit, WithLinksToPayloads};
 use super::behind_links::InfectedBehindLinks;
 use super::stored_content::StoredContent;
 use crate::remediation::installed::{Report, remove_installed};
@@ -26,7 +26,7 @@ use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
-use crate::remediation::stored_links::{files_opened, opened_in_the_last_commit, ways_in_the_index};
+use crate::remediation::stored_links::{NamedWay, files_opened, opened_in_the_last_commit, ways_in_the_index};
 
 const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
 const LINKS_UNREAD: &str = "the links your last commit or your staged changes hold could not be followed";
@@ -118,14 +118,14 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
     let linked = LinkedFolders::in_checkout(checkout.git, repo, &every_first);
     let opened_in_the_last_commit = opened_in_the_last_commit(checkout.git, repo);
-    let ways_in_the_index = ways_in_the_index(checkout.git, repo);
-    let is_every_link_followed = opened_in_the_last_commit.is_some() && ways_in_the_index.is_some();
-    let (opened_in_the_last_commit, ways_in_the_index) = (opened_in_the_last_commit.unwrap_or_default(), ways_in_the_index.unwrap_or_default());
-    let links_to_payloads = links_to_committed_payloads(&checkout, &ways_in_the_index, &opened_in_the_last_commit, live.judge);
-    let links_unread = if is_every_link_followed && links_to_payloads.is_some() { "" } else { LINKS_UNREAD };
-    let links_to_payloads = links_to_payloads.unwrap_or_default();
-    let opened_in_the_index = files_opened(&ways_in_the_index);
-    let no_longer_opened = opened_in_the_last_commit.no_longer_opened(repo);
+    let first_ways = ways_in_the_index(checkout.git, repo);
+    let is_every_link_followed = opened_in_the_last_commit.is_some() && first_ways.is_some();
+    let (opened_in_the_last_commit, first_ways) = (opened_in_the_last_commit.unwrap_or_default(), first_ways.unwrap_or_default());
+    let last_commit = AgainstTheLastCommit::read(checkout, &opened_in_the_last_commit, live.judge).filter(|_| is_every_link_followed);
+    let links_to_payloads = last_commit.as_ref().and_then(|last| last.links_to_take_out(&first_ways)).unwrap_or_default();
+    let still_opened = |ways: Option<Vec<NamedWay>>| last_commit.as_ref().zip(ways).and_then(|(last, ways)| last.still_opened(&ways)).unwrap_or_else(|| LINKS_UNREAD.to_string());
+    let opened_in_the_index = files_opened(&first_ways);
+    let no_longer_opened = opened_in_the_last_commit.clone().no_longer_opened(repo);
     let linked_or_committed = linked.clone().and(&no_longer_opened);
     let every_name = linked_or_committed.clone().and(&opened_in_the_index);
     let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked_or_committed };
@@ -144,7 +144,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
         let removed = LiveResult { left_behind: infected_behind_links.left(repo), ..LiveResult::default() };
-        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: links_unread.to_string(), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: still_opened(Some(first_ways)), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -269,7 +269,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         report,
         removed,
         kept,
-        failure: joined(&failure, links_unread),
+        failure: joined(&failure, &still_opened(ways_in_the_index(checkout.git, repo))),
         staged,
         not_taken_out,
         cleared: gone.into_iter().chain(history_only).collect(),

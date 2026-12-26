@@ -39,7 +39,7 @@ impl LinkedFolders {
     /// Find the linked tool folders, and the links to files some findings name, among stored entries whose files are below a root.
     pub fn among(root: &Path, stored: &Entries, findings: &[Finding]) -> LinkedFolders {
         let mut links_to: BTreeMap<SurrogateText, Vec<&SurrogateText>> = BTreeMap::new();
-        for link in stored_with(stored, SYMLINK_MODE).filter(|link| folder_and_name(link).1.as_str().is_some_and(is_a_tool_folder)) {
+        for link in stored_with(stored, SYMLINK_MODE).filter(|link| is_name(folder_and_name(link).1, is_a_tool_folder)) {
             if let Some(folder) = behind_one_link(root, link) {
                 links_to.entry(folder).or_default().push(link);
             }
@@ -185,7 +185,7 @@ impl ContentJudge for ByEveryName<'_> {
 
 /// Give a finding at the file behind its name with the repair its name calls for, None when it has none.
 fn at_file(finding: &Finding, file: &SurrogateText) -> Option<Finding> {
-    let is_named_alike = folder_and_name(file).1 == folder_and_name(&finding.path).1;
+    let is_named_alike = folder_and_name(file).1.to_text() == folder_and_name(&finding.path).1.to_text();
     let remediation = match finding.remediation {
         Remediation::RemoveForeignVscode if !is_named_alike => match repair_for(finding)?.action {
             ChangeAction::Remove => Remediation::RemoveFile,
@@ -209,7 +209,12 @@ pub(super) fn folder_and_name(path: &SurrogateText) -> (SurrogateStr<'_>, Surrog
 
 /// Tell whether a tool opens a file of this name in the folder a link stands for.
 pub(super) fn is_opened_in(link: &SurrogateText, name: SurrogateStr<'_>) -> bool {
-    folder_and_name(link).1.as_str().zip(name.as_str()).is_some_and(|(folder, name)| is_read_by_a_tool(folder, name))
+    is_name(folder_and_name(link).1, |folder| is_name(name, |name| is_read_by_a_tool(folder, name)))
+}
+
+/// Tell whether a name passes, also where another part of its path is not text.
+pub(super) fn is_name(name: SurrogateStr<'_>, passes: impl Fn(&str) -> bool) -> bool {
+    name.to_text().as_str().is_some_and(passes)
 }
 
 /// Name the file or folder below the root that a link leads to with no other link on the way.
