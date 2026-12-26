@@ -108,7 +108,7 @@ impl Context {
 }
 
 /// Build the options a context places before the caller's arguments, each in the operating system's
-/// own form. Takes the context and saw's empty hooks folder. Returns the options.
+/// own form. Takes the context and a hooks folder without hooks. Returns the options.
 pub fn config_prefix(context: Context, empty_hooks: &Path) -> Vec<OsString> {
     let mut hooks_setting = OsString::from("core.hooksPath=");
     hooks_setting.push(empty_hooks);

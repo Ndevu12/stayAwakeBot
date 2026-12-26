@@ -18,12 +18,13 @@ use std::path::{Path, PathBuf};
 use crate::command_typing::git_reads as git;
 use crate::command_typing::{command_line, typed_command};
 use crate::git_dir_pointers::may_be_a_git_directory;
+use crate::system_places::no_hooks_place;
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
 pub use local_transport::{reached_here, Reach, ReachedHere, RepositoryHere};
 pub use overrides::{turns_local_transport_off, with_local_transport_off};
-pub use paths::{belongs_to_this_user, no_hooks_folder};
+pub use paths::belongs_to_this_user;
 pub use pin::{Held, Judged, Judgement, Pin, Place};
 pub use starts_no_program::{starts_no_program, starts_no_program_in};
 pub(crate) use surface::git_dir_of;
@@ -91,9 +92,6 @@ pub fn fingerprint_of_folder(runner: &git::Git, folder: &Path, environ: &Environ
 /// Expand a git command line's aliases once, read with the command's own settings and repository, the line as typed when one cannot be read.
 pub fn expanded_line(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Vec<String> {
     let Ok(command) = typed_command::read(args, environ) else { return args.to_vec() };
-    if let Ok(hooks) = paths::no_hooks_folder(environ) {
-        runner.use_no_hooks_folder(&hooks);
-    }
     let reading = command_line::read(args, folder, &|at, name| alias_as_run(runner, at, name, &command));
     if reading.readable { reading.line } else { args.to_vec() }
 }
@@ -144,7 +142,6 @@ fn located(git: &git::Git, folder: &Path, args: &[String], environ: &Environment
     }
     let place: PathBuf = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
     let command = typed_command::read(args, environ).map_err(|why| format!("this command line cannot be read: {why}"))?;
-    git.use_no_hooks_folder(&paths::no_hooks_folder(environ)?);
     Ok(locate::found(git, &place, &command, environ)?.map(|found| (found, command)))
 }
 
@@ -163,8 +160,6 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
         Err(_) if matches!(located.subcommand.as_deref(), None | Some("version")) => return Ok(RunWith::default()),
         Err(why) => return Err(format!("this command line cannot be read: {why}")),
     };
-    let hooks = paths::no_hooks_folder(environ)?;
-    git.use_no_hooks_folder(&hooks);
     let mut first: Vec<git::Call> = locate::reads(&place, &command)[..1].to_vec();
     if let Some(likely) = surface::likely_git_dir(&place) {
         first.extend(surface::first_reads(&likely, environ));
@@ -188,7 +183,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
         None => Vec::new(),
     };
     commands.extend(controlled);
-    let (mut settings, mut environment) = overrides::decide(&commands, &operator, &hooks, environ)?;
+    let (mut settings, mut environment) = overrides::decide(&commands, &operator, &no_hooks_place(), environ)?;
     if reading.readable && reading.subcommand.as_deref() == Some("rev-parse") && reading.rest.iter().any(|arg| arg == "--git-path") {
         settings.retain(|(key, _)| key.to_lowercase() != HOOKS_KEY);
     }
