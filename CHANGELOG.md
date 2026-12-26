@@ -13,6 +13,13 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
+  followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
+  `saw fix` takes it out. Both called the repository clean until the folder was there.
+
+## [1.2.0] - 2026-12-26
+
 ### Added
 - `saw govern install`, `status` and `uninstall` work on Windows: new cmd, PowerShell, Windows Terminal and Git Bash
   windows check incoming updates to git and gh. Where a git installed for every account comes first in cmd and
@@ -68,9 +75,6 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` of a bare repository finds what a scan of a checkout finds: a payload that a link such as
   `.vscode/tasks.json` opens, and a merge that adds code of its own. It called such a repository clean. With
   `--branches`, a link to a folder of your project named `hooks` or `config` is no longer reported there.
-- A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
-  followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
-  `saw fix` takes it out. Both called the repository clean until the folder was there.
 - `saw scan --history` no longer calls an editor setting and a hidden task a payload when no commit held the two
   together.
 - When `.vscode/tasks.json` is itself a link to an infected file of your repository, `saw fix` repairs that file and keeps
@@ -2797,7 +2801,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...v1.0.0
