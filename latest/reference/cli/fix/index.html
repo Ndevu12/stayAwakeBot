@@ -2064,7 +2064,12 @@ removed. An installed tree is read once the others have confirmed an infection, 
 be read, the confirmed files are still removed one by one, but the installed trees are left and
 the checkout is not called clean.
 A link saw confirms is removed; the file it points at goes only when that file carries the payload
-itself.</p>
+itself.
+When a <code>.vscode</code> or <code>.claude</code> folder is a link to another folder of the repository, the file in that
+folder is repaired and the link stays; the report names the file by its own path. One that git does not
+track, that several links lead to, or that your allowlist names by its own path, is named and left to you.
+When only a link in your checkout leads to an infected file that your default branch stores too, saw names
+the file, and you remove it from that branch when nothing there needs it.</p>
 <p><strong>What is not this repository's, it does not take.</strong> Anything linked to a location outside the
 repository loses the link, and what it points at is left alone. Directories you listed under
 <code>keep_dirs</code> are never removed, and neither is anything inside them. Write each one relative to the
