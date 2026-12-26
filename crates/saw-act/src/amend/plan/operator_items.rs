@@ -9,17 +9,17 @@ use saw_model::fix_report::questions::UncertainItem;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{PlanRepo, Survives, clean_ancestor, short};
-use crate::amend::history::{naming_unread, stored_entry};
+use crate::amend::history::{LinkedFiles, naming_unread, stored_entry};
 use crate::remediation::delivery::Origin;
 
 /// One item per confirmed payload saw could not repair on its own that HEAD holds, offered for removal,
 /// restore of the nearest clean version when `survives` is given and finds one, or replacement.
-pub fn unhandled_items(repo: &PlanRepo<'_>, findings: &[Finding], unhandled: &BTreeSet<SurrogateText>, survives: Option<Survives<'_>>, unread: &mut Vec<String>) -> Vec<UncertainItem> {
+pub fn unhandled_items(repo: &PlanRepo<'_>, findings: &[Finding], linked: &LinkedFiles, unhandled: &BTreeSet<SurrogateText>, survives: Option<Survives<'_>>, unread: &mut Vec<String>) -> Vec<UncertainItem> {
     let objects = repo.objects;
     let mut out = Vec::new();
     let mut seen: BTreeSet<SurrogateText> = BTreeSet::new();
     for finding in findings {
-        let path = &finding.path;
+        let path = linked.file_behind(&finding.path);
         if !unhandled.contains(path) || seen.contains(path) {
             continue;
         }

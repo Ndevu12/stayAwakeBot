@@ -14,10 +14,12 @@ use sha2::{Digest, Sha256};
 
 use super::clean::clean;
 use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
-use super::index_state::{index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
-use super::result::CheckoutResult;
+use super::index_state::{committed_payloads_among, index_payloads, is_absent, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::result::{CheckoutResult, LiveResult};
 use super::scope::{digests, kept_within, skipped_within, unread};
+use super::behind_links::InfectedBehindLinks;
 use super::stored_content::StoredContent;
+use crate::remediation::committed_links::opened_in_the_last_commit;
 use crate::remediation::installed::{Report, remove_installed};
 use crate::remediation::kept_copies::copies_behind_a_link;
 use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
@@ -26,6 +28,7 @@ use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
 
 const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
+const LINKS_UNREAD: &str = "the links your last commit holds could not be followed";
 const HELD_BACK_FOR_A_CONFIRMED_HOOK: &str = "your uncommitted work and staged changes were left as they are, because a confirmed \
      git hook in this repository is still in place; remove it, then run `saw fix` again";
 
@@ -46,17 +49,26 @@ fn confirmed_once(reads: &[CheckoutRead], linked: &LinkedFolders, judge: &dyn Co
     order.into_iter().filter_map(|key| found.remove(&key)).collect()
 }
 
-/// The suspicious findings a scan gave, each with whether its file was on disk before the run removed anything.
-struct ToReview(Vec<(Finding, bool)>);
+/// Tell what is at a path: whether anything is, and whether a file or folder is, behind a link too.
+fn held_at(repo: &Path, path: &SurrogateText) -> (bool, bool) {
+    (lexists(repo, path), path_of_text(path).is_some_and(|relative| repo.join(relative).exists()))
+}
+
+/// The suspicious findings a scan gave, each with what was at its path before the run removed anything.
+struct ToReview(Vec<(Finding, (bool, bool))>);
 
 impl ToReview {
     fn before_a_run(repo: &Path, suspicious: &[Finding]) -> ToReview {
-        ToReview(suspicious.iter().map(|finding| (finding.clone(), lexists(repo, &finding.path))).collect())
+        ToReview(suspicious.iter().map(|finding| (finding.clone(), held_at(repo, &finding.path))).collect())
     }
 
     /// The ones left after the run: all but those whose file it took away.
     fn left(self, repo: &Path) -> Vec<Finding> {
-        self.0.into_iter().filter(|(finding, was_there)| !was_there || lexists(repo, &finding.path)).map(|(finding, _)| finding).collect()
+        let is_left = |finding: &Finding, before: (bool, bool)| {
+            let now = held_at(repo, &finding.path);
+            (now.0 || !before.0) && (now.1 || !before.1)
+        };
+        self.0.into_iter().filter(|(finding, before)| is_left(finding, *before)).map(|(finding, _)| finding).collect()
     }
 }
 
@@ -102,19 +114,26 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
     let copies_behind_a_link = copies_behind_a_link(repo);
-    let linked = LinkedFolders::in_checkout(checkout.git, repo);
-    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &linked };
-    let mut findings = confirmed_once(&reads, &linked, judge);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
+    let linked = LinkedFolders::in_checkout(checkout.git, repo, &every_first);
+    let opened_in_the_last_commit = opened_in_the_last_commit(checkout.git, repo);
+    let links_unread = if opened_in_the_last_commit.is_some() { "" } else { LINKS_UNREAD };
+    let no_longer_opened = opened_in_the_last_commit.unwrap_or_default().no_longer_opened(repo);
+    let every_name = linked.clone().and(&no_longer_opened);
+    let judge: &dyn ContentJudge = &ByEveryName { judge: live.judge, linked: &every_name };
+    let mut findings = confirmed_once(&reads, &linked, judge);
     let confirmed_behind_links = LinkedFolders::behind_findings(repo, &every_first);
+    let infected_behind_links = InfectedBehindLinks::among(repo, &every_first, judge).and_committed(repo, &no_longer_opened, live.judge);
     let settings = (live.take_settings)(&every_first);
     let stored = StoredContent::new(checkout.git, repo, judge);
     let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
+    committed_payloads = once(committed_payloads.into_iter().chain(committed_payloads_among(&checkout, &stored, no_longer_opened.files())));
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
-        return CheckoutResult { suspicious: to_review.left(repo), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked, confirmed_behind_links, ..CheckoutResult::default() };
+        let removed = LiveResult { left_behind: infected_behind_links.left(repo), ..LiveResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: links_unread.to_string(), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -154,8 +173,12 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let known: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     findings.extend(confirmed_once(&later, &linked, judge).into_iter().filter(|finding| !known.contains(&path_of(finding))));
     payload_digests.extend(digests(repo, &findings, limit));
-    let (mut removed, not_cleaned) = clean(repo, &findings, live.markers, judge);
-    let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path)).collect();
+    let (accepted, condemned): (Vec<Finding>, Vec<Finding>) = findings.iter().cloned().partition(|finding| confirmed_behind_links.leads_to_an_accepted_file(finding, judge));
+    let accepted_behind_links = confirmed_behind_links.clone().only(|_, name| accepted.iter().any(|finding| finding.path == *name));
+    let (mut removed, not_cleaned) = clean(repo, &condemned, live.markers, judge);
+    removed.refused.extend(once(accepted.iter().map(path_of)));
+    removed.left_behind = infected_behind_links.left(repo);
+    let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path) || accepted.iter().any(|finding| finding.path == *path)).collect();
     for reason in &not_cleaned {
         failure = joined(&failure, reason);
     }
@@ -231,7 +254,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         report,
         removed,
         kept,
-        failure,
+        failure: joined(&failure, links_unread),
         staged,
         cleared: gone.into_iter().chain(history_only).collect(),
         scan_error,
@@ -241,7 +264,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         copies_removed,
         copies_left,
         copies_behind_a_link,
-        linked,
+        linked: every_name,
         confirmed_behind_links,
+        accepted_behind_links,
     }
 }

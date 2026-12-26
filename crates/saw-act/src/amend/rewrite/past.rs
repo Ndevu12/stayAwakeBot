@@ -13,7 +13,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::arrivals::SettledArrivals;
 use super::plan_state::{At, CleanStep, Plan, short};
-use crate::amend::history::{HistoryPayloads, REWRITTEN_VERSIONS, Version, branches_carrying_any, confirmed_versions, note_decided, partly_read_reasons, past_versions, place_history_finding, read_other_refs, read_past_commits, rewrite_boundary};
+use crate::amend::history::{HistoryPayloads, REWRITTEN_VERSIONS, Version, branches_carrying_any, confirmed_versions, note_decided, partly_read_reasons, past_versions, place_history_findings, read_other_refs, read_past_commits, rewrite_boundary};
 use crate::amend::plan::{TextCheck, carrying_commits, holding_a_confirmed_version, only_the_confirmed, refs_still_reaching};
 use crate::remediation::delivery::confirmed_for_removal;
 
@@ -58,7 +58,7 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
     let mut payloads = HistoryPayloads::default();
     let (mut decided, mut undecided) = (BTreeSet::new(), BTreeSet::new());
     for finding in plan.scan_findings.iter().filter(|finding| confirmed_for_removal(finding) && !finding.advisory_only && !finding.path.with_surrogates_replaced().is_empty()) {
-        note_decided(at.objects, "HEAD", &finding.path, &mut decided, &mut undecided, &mut plan.unread);
+        note_decided(at.objects, "HEAD", at.linked.file_behind(&finding.path), &mut decided, &mut undecided, &mut plan.unread);
     }
     let mut owned: BTreeSet<SurrogateText> = plan.clean.keys().cloned().collect();
     owned.extend(plan.substitutes.by_path.keys().cloned());
@@ -89,16 +89,14 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
             payloads.unread.push(REWRITTEN_VERSIONS.to_string());
         } else if let Some(graph_now) = graph_now {
             let boundary = rewrite_boundary(&commits_to_rebuild(&graph_now, &infected_now));
-            for (finding, entry) in confirmed_versions(reading, &tips, &boundary, &skip, &mut payloads, REWRITTEN_VERSIONS, None) {
-                place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
-            }
+            let found = confirmed_versions(reading, &tips, &boundary, &skip, &mut payloads, REWRITTEN_VERSIONS, None);
+            place_history_findings(reading, placing, &found, &skip, &owned, &mut payloads);
             if read_older {
                 repaired_in_the_rewrite = Some(payloads.excise.keys().cloned().collect());
                 rewrite_region = payloads.region.keys().cloned().collect();
-                for (finding, entry) in past_versions(reading, &skip, &mut payloads) {
-                    older_found.push(format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit)));
-                    place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
-                }
+                let older = past_versions(reading, &skip, &mut payloads);
+                older_found.extend(older.iter().map(|(_, entry)| format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit))));
+                place_history_findings(reading, placing, &older, &skip, &owned, &mut payloads);
             }
             read_other_refs(reading, &skip, &planned, &mut payloads);
         }
@@ -200,5 +198,5 @@ pub fn nothing_to_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &Histor
     if payloads.cut_at > 0 {
         return Some(plan.refusal(display, Reason::with(Cause::PastCommitsReadInPart, &payloads.cut_at.to_string(), ""), "", partly));
     }
-    Some(plan.refusal(display, Reason::bare(Cause::NoConfirmedPayload), "", partly))
+    Some(plan.refusal(display, Reason::bare(if plan.infected_uncommitted { Cause::PayloadOnlyUncommitted } else { Cause::NoConfirmedPayload }), "", partly))
 }

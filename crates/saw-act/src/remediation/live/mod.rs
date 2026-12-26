@@ -1,5 +1,6 @@
 //! Clears what a scan confirms from the checkout the operator is standing in, and says what was left.
 
+mod behind_links;
 mod checkout;
 mod clean;
 mod index_state;
@@ -8,6 +9,7 @@ mod result;
 mod scope;
 mod stored_content;
 
+pub use behind_links::InfectedBehindLinks;
 pub use checkout::clean_checkout;
 pub use inputs::{CheckoutChoices, CheckoutRead, CheckoutScan, ChooseDependencies, LiveCheckout};
 pub use clean::clean;

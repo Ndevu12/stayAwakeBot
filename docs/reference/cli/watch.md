@@ -116,7 +116,9 @@ Elsewhere the command says it could not arrange it, rather than reporting a mach
 
 `saw watch status` says whether `saw watch` is in place. Whether it is running is asked of the
 system, not read from the file: one command stops the check without changing a byte. If it says
-`saw watch` has not run recently, run `saw watch stop`, then `saw watch`; do the
-same once after upgrading saw.
+`saw watch` has not run recently, run `saw watch stop`, then `saw watch`.
+
+After you upgrade saw on macOS or Linux, `saw watch` goes on with the new program by itself within two
+minutes. On Windows, run `saw watch stop`, then `saw watch`, once after an upgrade.
 
 It is set up from the copy of saw you run it with, so run it from an installed one. A copy inside a temporary directory is refused: the check would work until that directory is cleaned up. If the check ever stops, `saw audit` says so.

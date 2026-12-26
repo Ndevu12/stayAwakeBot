@@ -71,7 +71,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let roots: Vec<std::path::PathBuf> = folders.all().map(|folder| folder.dir.clone()).collect();
     let root_of = |path: &SurrogateText| folders.holding(path).dir.clone();
     let display = repo.display().to_string();
-    let linked = LinkedFolders::among(&folders.first().dir, wt.stored());
+    let linked = LinkedFolders::among(&folders.first().dir, wt.stored(), &scan.findings);
     let findings = linked.at_their_files(scan.findings.clone(), parts.judge);
     let judged_on_base = linked.clone().and(&LinkedFolders::behind_findings(&folders.first().dir, &scan.findings));
     let confirmed_base = findings.iter().any(removable);
@@ -113,7 +113,8 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             let applying = Applying { root: &folder.dir, rollback: Some(&folder.rollback), gitignore_markers: parts.markers, condemned: None };
             let manifests = manifest_changes(&folder.dir, &findings, &chosen);
             applied.extend(manifests.iter().map(|path| Applied::new("update", path, "removed a known-malicious dependency")));
-            let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
+            let condemned: Vec<Finding> = findings.into_iter().filter(|finding| !judged_on_base.leads_to_an_accepted_file(finding, parts.judge)).collect();
+            let done = applying.apply(&plan(&condemned), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
             applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
         }
         let chosen_out = seen.arrivals.take_out.clone();
@@ -125,7 +126,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         let suggested = recover(parts, &Recovering { repo, baseref, folders: &folders }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.planned(&wt.planned(), &display);
         if !rescan.error_besides_unchecked_merges() {
-            let auto: Vec<Finding> = linked.at_their_files(rescan.confirmed(), parts.judge).into_iter().filter(is_auto_fixable).collect();
+            let auto: Vec<Finding> = linked.at_their_files(rescan.confirmed(), parts.judge).into_iter().filter(|finding| is_auto_fixable(finding) && !judged_on_base.leads_to_an_accepted_file(finding, parts.judge)).collect();
             if !auto.is_empty() {
                 for (folder, auto) in folders.with_their(&auto, |finding| &finding.path) {
                     let residual = remove_residual(&folder.dir, &auto, &folder.rollback).unwrap_or_default();

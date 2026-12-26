@@ -45,7 +45,7 @@ pub fn command() -> Command {
             shared_options::stream(),
             shared_options::no_stream(),
             Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
+            shared_options::config(),
             Opt::flag(&["--pr", "--open-pr"], "pr", "also push the branch and open/update one rolling PR per repo"),
             Opt::flag(&["--json"], "json", "print what each repository's fix did as JSON"),
             shared_options::progress(),

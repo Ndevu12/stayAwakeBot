@@ -24,18 +24,20 @@ pub struct KeptText {
     pub blobs: BTreeSet<String>,
 }
 
-/// Keep the text of each file judged beside another one in the commits that hold the operator's own line.
+/// Keep the text of each file judged beside another one, under its own path or a name a link gives it, in the commits that hold the operator's own line.
 pub fn keep_the_operators_lines(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, history: &History<'_>) {
     let payloads = &history.payloads;
     let mut known = plan.every_planned_path();
+    let linked = at.linked.clone().and(&payloads.linked);
     known.extend(payloads.judged.iter().chain(&payloads.confirmed).chain(&history.decided).map(|(path, _)| path.clone()));
     for (path, carries) in plan.clean.iter().map(|(path, step)| (path.clone(), step.carries.clone())).collect::<Vec<_>>() {
-        let beside: Vec<SurrogateText> = at.reading.scan.read_beside(&path, &known).into_iter().collect();
-        if beside.is_empty() {
+        let names = std::iter::once(&path).chain(linked.names_of(&path));
+        let read: Vec<Named> = names.map(|name| Named { name: name.clone(), beside: at.reading.scan.read_beside(name, &known).into_iter().collect() }).filter(|named| !named.beside.is_empty()).collect();
+        if read.is_empty() {
             continue;
         }
         let holders = plan.clean_holders.get(&path).cloned().unwrap_or_default();
-        let settings = Settings { at, path: &path, beside: &beside, carries: &carries };
+        let settings = Settings { at, path: &path, names: &read, carries: &carries };
         let Some(mut whose) = naming_unread(&mut plan.unread, || settings.whose_line(&holders)) else { continue };
         if whose.kept.commits.is_empty() {
             continue;
@@ -47,11 +49,17 @@ pub fn keep_the_operators_lines(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, histor
     }
 }
 
-/// What one commit holds: the file and the folders, and the files beside it, through links too.
+/// A name a tool opens the file by, with the files read beside it there.
+struct Named {
+    name: SurrogateText,
+    beside: Vec<SurrogateText>,
+}
+
+/// What one commit holds: the file and the folders, and for each name the file it leads to with the files beside it, through links too.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Held {
     here: Vec<Option<String>>,
-    beside: Vec<Option<String>>,
+    by_name: Vec<Vec<Option<String>>>,
 }
 
 impl Held {
@@ -65,7 +73,7 @@ impl Held {
 struct Settings<'c, 'h, 'a, 'r, 't> {
     at: &'c At<'h, 'a, 'r>,
     path: &'c SurrogateText,
-    beside: &'c [SurrogateText],
+    names: &'c [Named],
     carries: &'c TextCheck<'t>,
 }
 
@@ -76,68 +84,78 @@ impl Settings<'_, '_, '_, '_, '_> {
         let tips: BTreeSet<String> = branches.into_iter().map(|(_, _, tip)| tip).chain(holders.iter().cloned()).collect();
         let graph = ordered_graph(self.at.run.git, self.at.run.repo, &tips.into_iter().collect::<Vec<_>>()).ok_or_else(|| Unread("the history of this repository".into()))?;
         let commits: Vec<String> = graph.iter().map(|(commit, _)| commit.clone()).collect();
-        let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain([self.path].into_iter().chain(self.beside).map(|path| folder_of(path.view()))).collect();
+        let opened = || self.names.iter().flat_map(|named| std::iter::once(&named.name).chain(&named.beside));
+        let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain(std::iter::once(self.path).chain(opened()).map(|path| folder_of(path.view()))).collect();
         let held = self.at.objects.held_at(&commits, &paths).ok_or_else(|| self.unread())?;
-        let beside = self.at.objects.files_led_to(&commits, self.beside).ok_or_else(|| self.unread())?;
-        let held: Vec<Held> = held.into_iter().zip(beside).map(|(here, beside)| Held { here, beside }).collect();
+        let led_to = self.at.objects.files_led_to(&commits, &opened().cloned().collect::<Vec<_>>()).ok_or_else(|| self.unread())?;
+        let by_name = |led_to: Vec<Option<String>>| {
+            let mut led_to = led_to.into_iter();
+            self.names.iter().map(|named| led_to.by_ref().take(1 + named.beside.len()).collect()).collect()
+        };
+        let held: Vec<Held> = held.into_iter().zip(led_to).map(|(here, led_to)| Held { here, by_name: by_name(led_to) }).collect();
         let versions: Vec<Option<&str>> = held.iter().map(Held::own).collect();
         Ok(self.lines(&commits, &held)?.map(|lines| whose_lines(&graph, &lines, &versions)).unwrap_or_default())
     }
 
     /// Read what each commit holds, None when the file is malware in none.
     fn lines(&self, commits: &[String], held: &[Held]) -> Result<Option<Vec<Line>>, Unread> {
-        let mut read: BTreeMap<&Held, (Line, Vec<Version>)> = BTreeMap::new();
+        let mut read: BTreeMap<&Held, Line> = BTreeMap::new();
         let mut malware_beside = None;
         for (commit, here) in commits.iter().zip(held) {
             if read.contains_key(here) {
                 continue;
             }
-            let (line, files) = self.line_in(commit, &here.beside)?;
-            if line == Line::Infected && malware_beside.is_none() && !files.is_empty() && self.confirmed_with(here.own(), &[]) == Some(false) {
-                malware_beside = Some(files.clone());
+            let (line, beside) = self.line_in(commit, here)?;
+            if line == Line::Infected && malware_beside.is_none() {
+                malware_beside = beside.filter(|(name, files)| !files.is_empty() && self.confirmed_with(name, here.own(), &[]) == Some(false));
             }
-            read.insert(here, (line, files));
+            read.insert(here, line);
         }
-        if !read.values().any(|(line, _)| *line == Line::Infected) {
+        if !read.values().any(|line| *line == Line::Infected) {
             return Ok(None);
         }
         let mut harmless: BTreeMap<Option<&str>, bool> = BTreeMap::new();
         let mut lines = Vec::with_capacity(held.len());
         for here in held {
-            let (line, own) = (read[here].0, here.own());
+            let (line, own) = (read[here], here.own());
             if matches!(line, Line::BesideClean | Line::Alone | Line::Unsure) && !harmless.contains_key(&own) {
-                harmless.insert(own, malware_beside.as_ref().is_some_and(|malware| self.confirmed_with(own, malware) == Some(false)));
+                harmless.insert(own, malware_beside.as_ref().is_some_and(|(name, malware)| self.confirmed_with(name, own, malware) == Some(false)));
             }
             lines.push(if line != Line::Infected && harmless.get(&own) == Some(&true) { Line::Harmless } else { line });
         }
         Ok(Some(lines))
     }
 
-    /// Read the file one commit holds, with the files beside it, given the file at each path beside it or the one a link there leads to.
-    fn line_in(&self, commit: &str, led_to: &[Option<String>]) -> Result<(Line, Vec<Version>), Unread> {
-        let paths: Vec<SurrogateText> = std::iter::once(self.path.clone()).chain(self.beside.iter().cloned()).collect();
+    /// Read the file one commit holds beside the files there under each name that leads to it. Gives the worst of them, with that name and files.
+    fn line_in<'n>(&'n self, commit: &str, held: &Held) -> Result<(Line, Option<(&'n SurrogateText, Vec<Version>)>), Unread> {
+        let paths: Vec<SurrogateText> = std::iter::once(self.path).chain(self.names.iter().flat_map(|named| &named.beside)).cloned().collect();
         let entries: BTreeMap<SurrogateText, Entry> = self.at.objects.entries_at(commit, Some(&paths)).ok_or_else(|| self.unread())?.into_iter().collect();
-        let Some(own) = entries.get(self.path).filter(|entry| entry.is_blob() && entry.mode != SYMLINK_MODE) else { return Ok((Line::Absent, Vec::new())) };
+        let Some(own) = entries.get(self.path).filter(|entry| entry.is_blob() && entry.mode != SYMLINK_MODE) else { return Ok((Line::Absent, None)) };
         if !(self.carries)(&self.at.objects.blob_text(&own.oid).ok_or_else(|| self.unread())?) {
-            return Ok((Line::Absent, Vec::new()));
+            return Ok((Line::Absent, None));
         }
-        let beside = || self.beside.iter().zip(led_to).filter(|(path, _)| entries.contains_key(*path));
-        let files: Vec<Version> = beside().filter_map(|(path, file)| Some((path.clone(), file.clone()?))).collect();
-        let is_beside_a_link = beside().any(|(path, _)| entries[path].mode == SYMLINK_MODE);
-        let line = match self.confirmed_with(Some(&own.oid), &files) {
-            Some(true) => Line::Infected,
-            None => Line::Unsure,
-            Some(false) if files.is_empty() || is_beside_a_link => Line::Alone,
-            Some(false) => Line::BesideClean,
-        };
-        Ok((line, files))
+        let mut worst = (Line::Alone, None);
+        for (Named { name, beside }, led_to) in self.names.iter().zip(&held.by_name).filter(|(_, led_to)| led_to[0].as_ref() == Some(&own.oid)) {
+            let files: Vec<Version> = beside.iter().zip(&led_to[1..]).filter_map(|(path, file)| Some((path.clone(), file.clone()?))).collect();
+            let is_beside_a_link = beside.iter().any(|path| entries.get(path).is_some_and(|entry| entry.mode == SYMLINK_MODE));
+            let line = match self.confirmed_with(name, Some(&own.oid), &files) {
+                Some(true) => return Ok((Line::Infected, Some((name, files)))),
+                None => Line::Unsure,
+                Some(false) if files.is_empty() || is_beside_a_link => Line::Alone,
+                Some(false) => Line::BesideClean,
+            };
+            if line == Line::Unsure || worst.0 == Line::Alone {
+                worst = (line, Some((name, files)));
+            }
+        }
+        Ok(worst)
     }
 
-    /// Tell whether saw confirms a version of the file beside some others, None when it did not read one of them whole.
-    fn confirmed_with(&self, oid: Option<&str>, files: &[Version]) -> Option<bool> {
+    /// Tell whether saw confirms a version of the file, read under a name beside some others, None when it did not read one of them whole.
+    fn confirmed_with(&self, name: &SurrogateText, oid: Option<&str>, files: &[Version]) -> Option<bool> {
         let oid = oid?;
         let version = |path: &SurrogateText, oid: &str| Introduced { path: path.clone(), oid: oid.to_string(), link: false, executable: false, commit: String::new(), role: Role::History };
-        let versions: Vec<Introduced> = std::iter::once(version(self.path, oid)).chain(files.iter().map(|(path, oid)| version(path, oid))).collect();
+        let versions: Vec<Introduced> = std::iter::once(version(name, oid)).chain(files.iter().map(|(path, oid)| version(path, oid))).collect();
         let scanned = self.at.reading.scan.scan(self.at.run.repo, self.at.run.display, &versions);
         if scanned.findings.iter().any(|(finding, place)| *place == Some(0) && finding.confidence == Confidence::Confirmed && !finding.advisory_only) {
             return Some(true);

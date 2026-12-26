@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use saw_detect::tool_names::READ_BY_TOOLS;
 use saw_git::history_tips::branches::listed_branch_refs;
 use saw_git::history_tips::history_tips;
 use saw_git::own_view::OwnView;
@@ -11,7 +12,7 @@ use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::beside_another::infected_beside_another;
-use super::placement::{Placing, place_history_finding};
+use super::placement::{Placing, place_history_findings};
 use super::stored::stored_entry;
 use super::versions_read::{PAST_VERSIONS, PAST_VERSIONS_READ, confirmed_versions, scan_versions};
 use super::{HistoryPayloads, Reading, Skip};
@@ -34,6 +35,7 @@ pub fn past_versions(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryPay
 pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip: Skip<'_>, owned_paths: &BTreeSet<SurrogateText>, planned: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let found = past_versions(reading, skip, out);
     read_other_refs(reading, skip, planned, out);
+    let mut to_place = Vec::with_capacity(found.len());
     for (finding, entry) in found {
         let held = match stored_entry(reading.objects, "HEAD", &entry.path) {
             Ok(held) => held,
@@ -47,8 +49,9 @@ pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip:
             out.named.insert((entry.path.clone(), entry.oid.clone()));
             continue;
         }
-        place_history_finding(reading, placing, &finding, &entry, owned_paths, out);
+        to_place.push((finding, entry));
     }
+    place_history_findings(reading, placing, &to_place, skip, owned_paths, out);
 }
 
 /// Read what only refs and checkouts other than branches reach, past the versions already read, with the paths another step already repairs.
@@ -67,7 +70,7 @@ pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, planned: &BTreeSet
     if others.is_empty() {
         return;
     }
-    let Some((commits, held)) = tip_versions(reading.git, None, reading.repo, &others, MOST_VERSIONS_LISTED) else {
+    let Some((commits, held)) = tip_versions(reading.git, None, reading.repo, &others, READ_BY_TOOLS, MOST_VERSIONS_LISTED) else {
         out.unread.push(PAST_VERSIONS.to_string());
         return;
     };
@@ -75,10 +78,10 @@ pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, planned: &BTreeSet
     let left_alone = |path: &SurrogateText, oid: &str| skip(path, oid) || judged.contains(&(path.clone(), oid.to_string()));
     let entries: Vec<Introduced> = held.entries.into_iter().filter(|entry| !left_alone(&entry.path, &entry.oid)).collect();
     let cut = !held.complete || entries.len() > PAST_VERSIONS_READ;
-    let mut elsewhere = HistoryPayloads { submodules: held.submodules, cut_at: if cut { PAST_VERSIONS_READ } else { 0 }, ..HistoryPayloads::default() };
+    let mut elsewhere = HistoryPayloads { submodules: held.submodules, cut_at: if cut { PAST_VERSIONS_READ } else { 0 }, judged_before: judged.clone(), ..HistoryPayloads::default() };
     let mut found =
-        if commits.is_empty() { Vec::new() } else { confirmed_versions(reading, &commits, &tips, &left_alone, &mut elsewhere, PAST_VERSIONS, Some(PAST_VERSIONS_READ)) };
-    found.extend(scan_versions(reading, &entries[..entries.len().min(PAST_VERSIONS_READ)], &[], &left_alone, &mut elsewhere));
+        if commits.is_empty() { Vec::new() } else { confirmed_versions(reading, &commits, &tips, skip, &mut elsewhere, PAST_VERSIONS, Some(PAST_VERSIONS_READ)) };
+    found.extend(scan_versions(reading, &entries[..entries.len().min(PAST_VERSIONS_READ)], &[], skip, &mut elsewhere));
     out.on_other_refs.extend(found.into_iter().map(|(_, entry)| entry.oid));
     let paths: BTreeSet<SurrogateText> = judged.iter().chain(&elsewhere.judged).map(|(path, _)| path).chain(planned).cloned().collect();
     let commits: Vec<String> = elsewhere.region.keys().cloned().collect();

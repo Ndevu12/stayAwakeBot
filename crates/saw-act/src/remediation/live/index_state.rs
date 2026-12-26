@@ -102,6 +102,13 @@ pub fn removed_committed_payloads(checkout: &Checkout<'_>, stored: &StoredConten
         .collect()
 }
 
+/// Which of some paths HEAD holds a payload at, or could not be read at.
+pub(super) fn committed_payloads_among<'p>(checkout: &Checkout<'_>, stored: &StoredContent<'_>, paths: impl Iterator<Item = &'p SurrogateText>) -> Vec<SurrogateText> {
+    let mut paths = paths.peekable();
+    let tree = if paths.peek().is_some() { head_entries(checkout.git, checkout.repo).unwrap_or_default() } else { Entries::new() };
+    paths.filter(|path| tree.get(*path).into_iter().flatten().any(|entry| stored.confirms(path, entry) != Some(false))).cloned().collect()
+}
+
 /// The tracked paths read through a linked folder that carry a payload there, and the links whose files could not be judged.
 pub fn payloads_behind_links(checkout: &Checkout<'_>, judge: &dyn ContentJudge) -> (Vec<SurrogateText>, Vec<SurrogateText>) {
     let repo = checkout.repo;

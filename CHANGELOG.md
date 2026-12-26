@@ -19,12 +19,26 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- `saw db update` runs at the same moment wait for each other. An ecosystem that one of them had saved could be missing
+  from the advisory database afterwards, and a scan during an update could say the database failed its check.
+- After you upgrade saw on macOS or Linux, `saw watch` and the saw your editor keeps open go on with the new program by
+  themselves. `saw audit` called them critical, and `saw watch` kept the old release until your next login.
+- `saw-mcp --version` names the release, as `saw --version` does.
+- An unchanged file whose name is not UTF-8 no longer counts as changed. When a branch saw had moved had to go back, such
+  a file could stop it.
+- Under `saw govern`, a merge, rebase, cherry-pick, revert, stash or pull names the author and committer exported in
+  the environment, as git does. It named the one in git's settings, and stopped when none was set there.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
+- Under `saw govern`, git works when `HOME` is not set and when your home folder is itself a git repository. saw could make
+  a folder named `~` in the folder you were in, and could refuse later commands there.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
   own is refused. git ran it.
 - `saw fix` names each submodule the default branch records with a payload, and the command that repairs it. It said
   the branch was clean, and a new clone was infected again.
+- An infected file your commits reach through a link, or through a linked folder such as `.vscode`, is
+  found by the check before a push, `saw scan --history` and `saw fix amend`, also when a later commit
+  deleted it. `saw fix amend` repairs the file itself and keeps the link.
 - `saw auth app register --no-browser` shows each address to open in a browser, where it showed
   none. `saw fix amend` says a repository has no GitHub remote, or that you are not signed in to
   GitHub with the commands that sign you in.
@@ -38,12 +52,29 @@ reader, not the mechanism or the weakness it closed.
   reported, and `saw fix` repairs the file where it is and keeps the link.
 - `saw scan .vscode` on such a link, on a file in it, or from inside it judges the files by the name an editor opens. An
   infected file there is reported.
+- `saw scan --history` no longer calls an editor setting and a hidden task a payload when no commit held the two
+  together.
+- When `.vscode/tasks.json` is itself a link to an infected file of your repository, `saw fix` repairs that file and keeps
+  the link. Where the file is not in your commits, saw removes the link, names the file that is still on your disk and
+  no longer calls the checkout clean. A link to a file your allowlist accepts stays.
+- `saw fix` finds and repairs a payload in `main` behind a link by a whole path, such as `.vscode` leading to
+  `/home/you/project/tools/vscode`. It called `main` clean when you ran it from a branch without the link.
+- `saw fix` names the files that are still in your checkout when it runs without a terminal, and in `--json`. It repairs
+  editor settings that `.vscode/settings.json` links to under another file name.
+- When you deleted or replaced a link such as `.vscode/tasks.json` and did not commit that, `saw fix` names the infected
+  file the link led to and says that your history still carries it. It called the checkout clean.
 - `saw govern status` names the git or gh your shell runs when it is another one than saw's, and says how to turn the
   check on. It said "on". A new shell puts saw's folder first again when another one came before it.
 - After `saw fix` removes a folder such as `dist` that holds a payload, it no longer says the payload is still in your
   checkout. A staged copy of it leaves the staged changes too.
 - Under `saw govern`, a script named `git` that empties its environment, one that starts `gh` before git, and a built
   program of your own named `git` that runs the next git all reach the real git too. They ran again and again.
+- The help of `saw scan`, `saw fix`, `saw discard` and `saw guard` names the config they use when you give none: the one
+  you installed saw's hooks with. It named `config/security.yml` instead.
+- Code that gives Node's `require` to the global object under its own name is left alone with spaces inside the brackets
+  too. saw called it a confirmed payload.
+- A `.gitignore` whose environment section ignores `.env` after two or more blank lines, or by `/.env`, `**/.env` or
+  `*.env`, no longer gets the note that it may not ignore your environment file.
 
 ## [1.1.0] - 2026-12-26
 

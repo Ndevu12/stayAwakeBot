@@ -112,7 +112,7 @@ signatures:
     category: code-loader
     severity: critical
     matcher: content
-    pattern: '(?<![\w$.])(?:global|globalThis)\s*(?:\[\s*(?!["''](?:require|module)["'']\s*\])[^;\n]{1,60}\]|\.(?!require\b|module\b)\w{1,24})\s*(?:\?\?=|\|\|=|=)\s*(?:require|module)\b(?![\s]*[.(\[])'
+    pattern: '(?<![\w$.])(?:global|globalThis)\s*(?:\[(?!\s*["''](?:require|module)["'']\s*\])\s*[^;\n]{1,60}\]|\.(?!require\b|module\b)\w{1,24})\s*(?:\?\?=|\|\|=|=)\s*(?:require|module)\b(?![\s]*[.(\[])'
     prefilter: "global"
     description: "CommonJS require/module handed to global scope — an ESM module has no legitimate reason to"
     shown_as: "code that slips a hidden payload into the program"
@@ -377,7 +377,7 @@ signatures:
     category: git-marker
     severity: medium
     matcher: content
-    pattern: '(?m)^#[^\r\n]*environ[^\r\n]*\r?\n(?:[ \t]*\r?\n){1,20}(?![ \t]*\.env)'
+    pattern: '(?m)^#[^\r\n]*environ[^\r\n]*\r?\n(?:[ \t]*\r?\n(?![ \t]*(?:\r?\n|\.env))|(?:[ \t]*\r?\n){2,}(?![ \t]*\r?\n))(?!(?:/|\*\*/|\*)?\.env\*?[ \t]*\r?$)'
     file_globs: [".gitignore"]
     description: "A .gitignore keeps an environment-variable section but no longer ignores .env (un-ignored secrets)"
     shown_as: "the .gitignore may no longer ignore your environment file"

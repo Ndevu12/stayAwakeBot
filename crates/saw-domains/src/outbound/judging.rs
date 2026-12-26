@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 
+use saw_detect::tool_names::READ_BY_TOOLS;
 use saw_engine::ledger::push_record::PushRecord;
 use saw_engine::scan::{LocalRun, PushedVersion, batches};
 use saw_git::Git;
@@ -36,7 +37,7 @@ pub(super) struct Reader<'r> {
 impl Reader<'_> {
     /// Read the push and what an earlier check left, writing what it establishes into the progress.
     pub fn read(&mut self, progress: &mut Progress, updates: &[PushUpdate], remote: Option<&str>) {
-        let Some(scope) = finished_before_deadline(|| introduced(self.git, None, self.git_dir, updates, remote, MOST_VERSIONS_LISTED)).flatten() else { return };
+        let Some(scope) = finished_before_deadline(|| introduced(self.git, None, self.git_dir, updates, remote, READ_BY_TOOLS, MOST_VERSIONS_LISTED)).flatten() else { return };
         let unnamed: Vec<Introduced> = scope.unnamed.iter().map(|oid| Introduced { path: oid.as_str().into(), oid: oid.clone(), link: false, commit: String::new(), role: Role::NewWork, executable: false }).collect();
         let by_role = |role: Role| scope.entries.iter().filter(move |entry| entry.role == role).cloned();
         let ordered: Vec<Introduced> = by_role(Role::NewWork).chain(unnamed.iter().cloned()).chain(by_role(Role::Served)).collect();
@@ -79,7 +80,7 @@ impl Reader<'_> {
                 return !progress.stop && !now;
             }
             let chunk: Vec<CommitWithParents> = waiting(progress, now).iter().take(HISTORY_CHUNK).take_while(|(_, _, kind)| *kind == role).map(|(commit, parents, _)| (commit.clone(), parents.clone())).collect();
-            let listed = finished_before_deadline(|| history_entries(self.git, None, self.git_dir, &chunk, role, MOST_VERSIONS_LISTED)).flatten();
+            let listed = finished_before_deadline(|| history_entries(self.git, None, self.git_dir, &chunk, role, READ_BY_TOOLS, MOST_VERSIONS_LISTED)).flatten();
             let scope = progress.scope.get_or_insert_with(PushScope::default);
             let Some(listed) = listed else {
                 scope.complete = scope.complete && !now;
@@ -92,6 +93,7 @@ impl Reader<'_> {
             let later = self.unseen(listed.entries);
             let scope = progress.scope.get_or_insert_with(PushScope::default);
             scope.submodules += listed.submodules;
+            scope.links_not_held.extend(listed.links_not_held);
             scope.complete = scope.complete && listed.complete;
             progress.from_history.extend(later.iter().map(key_of));
             progress.listed.extend(chunk.iter().map(|(commit, _)| commit.clone()));

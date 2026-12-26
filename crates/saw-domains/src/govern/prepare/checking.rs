@@ -13,6 +13,7 @@ use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::command_typing::Environment as Variables;
 use saw_git::governed::signing::commit_signing;
+use saw_git::system_places::no_hooks_place;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::deadline::Deadline;
@@ -23,7 +24,6 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::local_time::{Now, iso_text};
 
-use crate::govern::no_hooks::no_hooks_folder;
 
 use super::super::let_in_records::{LetIn, blobs_let_in, let_in_commit};
 use super::super::status::StatusRecords;
@@ -90,13 +90,12 @@ impl OpenScan<'_> {
 
 pub const CHECK_DID_NOT_FINISH: &str = "the check could not finish";
 
-/// Build the git a check runs in a sandbox, with saw's lasting empty hooks folder and a neutral
-/// folder in the sandbox's scratch, or why it cannot be built.
+/// Build the git a check runs in a sandbox, with a neutral folder in the sandbox's scratch, or why it cannot be built.
 pub fn checking_git(sandbox: &Sandbox) -> Result<Git, String> {
     let scratch = sandbox.scratch();
     let neutral = scratch.new_dir("git neutral", None).map_err(|_| CHECK_DID_NOT_FINISH.to_string())?.join("dir");
     std::fs::create_dir_all(&neutral).map_err(|_| CHECK_DID_NOT_FINISH.to_string())?;
-    let folders = Folders { empty_hooks: no_hooks_folder(sandbox.env())?, neutral };
+    let folders = Folders { empty_hooks: no_hooks_place(), neutral };
     Ok(Git::new(folders, sandbox.env().os_variables().clone()))
 }
 
