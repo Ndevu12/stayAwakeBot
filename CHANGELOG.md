@@ -21,6 +21,9 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw db update` runs at the same moment wait for each other. An ecosystem that one of them had saved could be missing
   from the advisory database afterwards, and a scan during an update could say the database failed its check.
+- After you upgrade saw on macOS or Linux, `saw watch` and the saw your editor keeps open go on with the new program by
+  themselves. `saw audit` called them critical, and `saw watch` kept the old release until your next login.
+- `saw-mcp --version` names the release, as `saw --version` does.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its
