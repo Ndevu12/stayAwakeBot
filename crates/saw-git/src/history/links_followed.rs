@@ -1,4 +1,4 @@
-//! Follows a path of a commit through the links on its way to the file or folder it leads to there, the way opening it would.
+//! Follows a path of a commit or of the index through the links on its way to the file or folder it leads to there, the way opening it would.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -8,10 +8,12 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::GitRepo;
 use super::blob_places::{HeldAt, fits_a_question};
 use super::places_outside::PlacesOutside;
+use super::listed_folders::ListedFolders;
 use super::folders::{StoredEntry, folded, place_below, stored_entries_of};
 use super::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE, TREE_MODE};
 use crate::calls::{CAT_FILE_BATCH, CAT_FILE_BATCH_CHECK};
 use crate::object_batch::{batch_header, batch_objects};
+use crate::working_tree::listed_entries::Entries;
 
 /// The most links one path is followed through, the number Linux follows.
 const MOST_LINKS_FOLLOWED: usize = 40;
@@ -52,17 +54,23 @@ pub type Followed = Result<LedTo, SurrogateText>;
 pub type LinkTexts = HashMap<String, Option<Vec<u8>>>;
 
 /// A name to follow, and whether a link gives it, where a disk that ignores letter case opens it in any.
-type Name = (Vec<u8>, bool);
+pub(super) type Name = (Vec<u8>, bool);
 
 /// A name in a stored folder, by the folder's id.
-type NameIn = (String, Name);
+pub(super) type NameIn = (String, Name);
+
+/// The names to look up in some folders, by the id of each.
+pub(super) type NamesWanted = BTreeMap<String, BTreeSet<Name>>;
+
+/// Looks names up in the folders they are asked of, None when it could not.
+type ReadNames<'r> = &'r dyn Fn(NamesWanted, &mut HashMap<NameIn, Option<Held>>) -> Option<()>;
 
 /// What a folder holds under a name: the name it is stored under, the mode and the id.
 #[derive(Clone)]
-struct Held {
-    name: Vec<u8>,
-    mode: String,
-    id: String,
+pub(super) struct Held {
+    pub(super) name: Vec<u8>,
+    pub(super) mode: String,
+    pub(super) id: String,
 }
 
 /// What git has answered while some paths are followed.
@@ -109,15 +117,31 @@ impl GitRepo<'_> {
         Some(led_to)
     }
 
+    /// Follow each path among the files of a listing, up to a link the repository does not hold. None when git could not answer.
+    pub fn led_to_in_a_listing(&self, listed: &Entries, paths: &[SurrogateText]) -> Option<Vec<Followed>> {
+        if paths.is_empty() {
+            return Some(Vec::new());
+        }
+        let folders = ListedFolders::of(listed)?;
+        let root = ListedFolders::root();
+        let walks = paths.iter().map(|path| Some(Walk::from_root(Some(&root), &encoded(path)?))).collect::<Option<_>>()?;
+        self.walked(walks, &PlacesOutside::new(self), &|wanted, held| folders.read_names(wanted, held))
+    }
+
     /// Follow some paths side by side, each question to git asked for all of them.
     fn followed_together(&self, asked: &[(String, SurrogateText)], outside: &PlacesOutside<'_>) -> Option<Vec<Followed>> {
         let holders: Vec<String> = asked.iter().map(|(holder, _)| holder.clone()).collect::<BTreeSet<_>>().into_iter().collect();
         let roots = self.held_at(&holders, &[SurrogateText::from("")])?;
         let root_of: HashMap<&String, String> = holders.iter().zip(roots).filter_map(|(holder, held)| Some((holder, held.into_iter().next()??))).collect();
-        let mut walks: Vec<Walk> = asked.iter().map(|(holder, path)| Some(Walk::from_root(root_of.get(holder), &encoded(path)?))).collect::<Option<_>>()?;
+        let walks = asked.iter().map(|(holder, path)| Some(Walk::from_root(root_of.get(holder), &encoded(path)?))).collect::<Option<_>>()?;
+        self.walked(walks, outside, &|wanted, held| self.read_names(wanted, held))
+    }
+
+    /// Walk each path to its end, its folders looked up by `read_names`.
+    fn walked(&self, mut walks: Vec<Walk>, outside: &PlacesOutside<'_>, read_names: ReadNames<'_>) -> Option<Vec<Followed>> {
         let (mut answered, mut not_held) = (Answered::default(), BTreeSet::new());
         loop {
-            let (mut entries, mut texts): (BTreeMap<String, BTreeSet<Name>>, BTreeSet<String>) = (BTreeMap::new(), BTreeSet::new());
+            let (mut entries, mut texts) = (NamesWanted::new(), BTreeSet::new());
             for walk in walks.iter_mut().filter(|walk| walk.cut_off_at.is_none()) {
                 match walk.advance(&answered, outside) {
                     None => {}
@@ -131,7 +155,7 @@ impl GitRepo<'_> {
             }
             answered.texts.extend(self.link_texts(texts.iter().cloned().collect())?);
             not_held.extend(texts.into_iter().filter(|link| !answered.texts.contains_key(link)));
-            self.read_names(entries, &mut answered.held)?;
+            read_names(entries, &mut answered.held)?;
         }
     }
 
@@ -161,7 +185,7 @@ impl GitRepo<'_> {
     }
 
     /// Pick the names that are folders in the stored folders they are asked of, each with its id, None when git could not answer.
-    fn folders_named(&self, wanted: &BTreeMap<String, BTreeSet<Name>>) -> Option<Vec<(NameIn, String)>> {
+    fn folders_named(&self, wanted: &NamesWanted) -> Option<Vec<(NameIn, String)>> {
         let asked: Vec<NameIn> = wanted.iter().flat_map(|(folder, names)| names.iter().map(move |name| (folder.clone(), name.clone()))).filter(|(_, (name, _))| fits_a_question(name)).collect();
         if asked.is_empty() {
             return Some(Vec::new());
@@ -173,7 +197,7 @@ impl GitRepo<'_> {
     }
 
     /// Look some names up in the stored folders they are asked of: a folder by its id alone, anything else read where it is stored.
-    fn read_names(&self, mut wanted: BTreeMap<String, BTreeSet<Name>>, held: &mut HashMap<NameIn, Option<Held>>) -> Option<()> {
+    fn read_names(&self, mut wanted: NamesWanted, held: &mut HashMap<NameIn, Option<Held>>) -> Option<()> {
         for (key, id) in self.folders_named(&wanted)? {
             wanted.get_mut(&key.0)?.remove(&key.1);
             let folder = Held { name: key.1.0.clone(), mode: TREE_MODE.to_string(), id };

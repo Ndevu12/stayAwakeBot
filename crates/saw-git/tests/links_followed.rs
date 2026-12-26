@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::history::GitRepo;
 use saw_git::history::links_followed::LedTo;
+use saw_git::working_tree::listed_entries::{Entries, entries_of};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -56,9 +57,27 @@ impl Repository {
         self.led_to_each(&[(commit, path)]).remove(0)
     }
 
+    /// Follow each path in the commit beside it, and check that an index with the files of that commit leads to the same place.
     fn led_to_each(&self, asked: &[(&str, &str)]) -> Vec<LedTo> {
         let asked: Vec<(String, SurrogateText)> = asked.iter().map(|(commit, path)| (commit.to_string(), SurrogateText::from(*path))).collect();
-        GitRepo::new(Path::new(&self.path), &self.git, None).led_to(&asked).unwrap()
+        let repository = GitRepo::new(Path::new(&self.path), &self.git, None);
+        let led_to = repository.led_to(&asked).unwrap();
+        for ((commit, path), led_to) in asked.iter().zip(&led_to) {
+            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).unwrap();
+            match (led_to, &in_an_index) {
+                (LedTo::Folder(place, _), LedTo::Folder(there, _)) => assert_eq!(place, there, "{path:?}"),
+                _ => assert_eq!(led_to, &in_an_index, "{path:?}"),
+            }
+        }
+        led_to
+    }
+
+    /// List the files of a commit the way an index of its own lists them.
+    fn listed(&self, commit: &str) -> Entries {
+        let mut env = self.git.inherited.clone();
+        env.insert("GIT_INDEX_FILE".into(), self.path.with_file_name("an-index").into());
+        support::fixture_git(&env, &self.path, &["read-tree", commit], &[]);
+        entries_of(support::fixture_git(&env, &self.path, &["ls-files", "-s", "-z"], &[]).as_bytes(), true)
     }
 
     fn file(&self, commit: &str, path: &str) -> LedTo {

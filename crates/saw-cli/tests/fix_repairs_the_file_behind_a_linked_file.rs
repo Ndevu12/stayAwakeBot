@@ -107,6 +107,98 @@ fn a_link_you_deleted_names_no_file_that_is_gone_clean_or_accepted() {
     }
 }
 
+/// Stage an infected file and a link that gives it a tool's name, in a repository whose commits hold neither.
+fn staged_behind_a_link(name: &str, link: &str, file: &str, target: &str) -> (Isolated, PathBuf) {
+    let (sandbox, repo) = sandboxed(name);
+    written(&repo, "a.js", "1\n");
+    committed(&sandbox, &repo);
+    written(&repo, file, &payload_tasks());
+    linked(&repo, target, link);
+    git(&sandbox, &repo, &["add", "-A"]);
+    (sandbox, repo)
+}
+
+#[test]
+fn a_staged_file_whose_staged_link_is_gone_leaves_your_staged_changes_and_is_named() {
+    let through_a_second_link = ("fix-staged-link-second", NAME, FILE, "../middle");
+    for (name, link, file, target) in [("fix-staged-link", NAME, FILE, "../tools/t.json"), ("fix-staged-link-folder", ".vscode", "tools/e/tasks.json", "tools/e"), through_a_second_link] {
+        for change in ["deleted", "replaced"] {
+            let (sandbox, repo) = staged_behind_a_link(&format!("{name}-{change}"), link, file, target);
+            linked(&repo, "tools/t.json", "middle");
+            git(&sandbox, &repo, &["add", "middle"]);
+            fs::remove_file(repo.join(link)).unwrap();
+            if change == "replaced" {
+                written(&repo, NAME, "{}\n");
+            }
+            let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+            assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{name} {change}: {said}");
+            assert!(said.contains(&format!("{} (was opened as {NAME})", repo.join(file).display())), "{name} {change}: {said}");
+            assert_eq!((git(&sandbox, &repo, &["ls-files", file]).as_str(), repo.join(file).exists()), ("", true), "{name} {change}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_staged_payload_leaves_your_staged_changes_when_the_file_behind_the_link_is_gone_or_clean_by_now() {
+    for change in ["gone", "clean"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-staged-file-{change}"), NAME, FILE, "../tools/t.json");
+        if change == "gone" {
+            fs::remove_file(repo.join(FILE)).unwrap();
+        } else {
+            written(&repo, FILE, "{}\n");
+        }
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && !said.contains("not clean"), "{change}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", FILE]).as_str(), repo.join(NAME).is_symlink()), ("", true), "{change}: {said}");
+    }
+}
+
+#[test]
+fn an_infected_file_that_the_other_side_of_a_merge_links_to_is_named() {
+    for link_is_there in [true, false] {
+        let (sandbox, repo) = sandboxed(&format!("fix-staged-link-merge-{link_is_there}"));
+        let links_to = |file: &str| {
+            _ = fs::remove_file(repo.join(NAME));
+            linked(&repo, file, NAME);
+            committed(&sandbox, &repo);
+        };
+        links_to("../tools/none.json");
+        git(&sandbox, &repo, &["switch", "-qc", "theirs"]);
+        written(&repo, FILE, &payload_tasks());
+        links_to("../tools/t.json");
+        git(&sandbox, &repo, &["switch", "-q", "main"]);
+        written(&repo, "tools/clean.json", "{}\n");
+        links_to("../tools/clean.json");
+        git(&sandbox, &repo, &["read-tree", "-m", "-u", "--aggressive", "main~1", "main", "theirs"]);
+        let versions = git(&sandbox, &repo, &["ls-files", "-u", NAME]);
+        if !link_is_there {
+            fs::remove_file(repo.join(NAME)).unwrap();
+        }
+        let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+        assert!(said.contains("took 1 confirmed file(s) out of your staged changes") && said.contains(NOT_CLEAN), "{link_is_there}: {said}");
+        assert_eq!((git(&sandbox, &repo, &["ls-files", FILE]).as_str(), versions.lines().count()), ("", 3), "{link_is_there}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["ls-files", "-u", NAME]), versions, "{link_is_there}: {said}");
+    }
+}
+
+#[test]
+fn a_staged_link_to_a_harmless_or_accepted_file_changes_nothing() {
+    for file in ["harmless", "accepted"] {
+        let (sandbox, repo) = staged_behind_a_link(&format!("fix-staged-link-{file}"), NAME, FILE, "../tools/t.json");
+        if file == "harmless" {
+            written(&repo, FILE, "{}\n");
+            git(&sandbox, &repo, &["add", "-A"]);
+        }
+        fs::remove_file(repo.join(NAME)).unwrap();
+        let before = git(&sandbox, &repo, &["status", "--porcelain"]);
+        let config = accepted(&repo);
+        let args = if file == "accepted" { &["fix", "--config", &config, "."][..] } else { &["fix", "."] };
+        let said = saw(&sandbox, &repo, args, None).said();
+        assert!(said.contains("your checkout is clean") && !said.contains("staged changes"), "{file}: {said}");
+        assert_eq!(git(&sandbox, &repo, &["status", "--porcelain"]), before, "{file}: {said}");
+    }
+}
+
 #[test]
 fn a_link_to_a_file_the_allowlist_accepts_stays() {
     let (sandbox, repo) = sandboxed("fix-linked-file-accepted");
