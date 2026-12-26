@@ -61,7 +61,7 @@ pub enum Way {
     Open,
     /// It can once a folder on the way is there.
     OnceAFolderIsThere,
-    /// It goes up from something that is there and is no folder.
+    /// It goes up from something that is there and is no folder, or names it as a folder.
     Broken,
     /// Its links lead back to themselves.
     Loops,
@@ -149,7 +149,7 @@ impl StandsIn {
         let mut left = Vec::new();
         let from_here = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let Some(mut at) = walk_down(&self.in_the_folder(&from_here), &mut left) else { return (real_path(path), Way::Open) };
-        let (mut links, mut way) = (0, Way::Open);
+        let (mut links, mut way, mut ends_in_a_folder) = (0, Way::Open, false);
         while let Some(part) = left.pop() {
             if part == ".." {
                 let above = self.read_at(&at);
@@ -171,12 +171,16 @@ impl StandsIn {
                 if links > MOST_LINKS {
                     return (at, Way::Loops);
                 }
+                ends_in_a_folder |= left.is_empty() && names_a_folder(&target);
                 at.pop();
                 at = walk_down(&target, &mut left).unwrap_or(at);
             }
             if self.is_the_folder(&at) {
                 at = self.folder.clone();
             }
+        }
+        if ends_in_a_folder && is_there(&self.read_at(&at)) && !self.read_at(&at).is_dir() {
+            way = Way::Broken;
         }
         (at, way)
     }
@@ -235,6 +239,11 @@ impl StandsIn {
 
 fn is_there(place: &Path) -> bool {
     place.symlink_metadata().is_ok()
+}
+
+/// Tell whether a path is written with a separator at its end.
+pub(super) fn names_a_folder(path: &Path) -> bool {
+    path.as_os_str().as_encoded_bytes().last().is_some_and(|last| std::path::is_separator(char::from(*last)))
 }
 
 /// Put the parts of a path on a stack, its first part on top, and give the drive and root it starts from, None for a relative one.

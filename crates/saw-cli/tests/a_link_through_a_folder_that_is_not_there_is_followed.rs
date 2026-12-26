@@ -74,6 +74,10 @@ fn a_link_that_ends_in_the_folder_or_goes_through_a_file_opens_nothing() {
     linked(&repo, "../node_modules/x/tasks.json", TASKS);
     linked(&repo, "../node_modules/.bin/x", "bin/x");
     linked(&repo, "../.gitignore/../tools/t.json", "app/.vscode/tasks.json");
+    linked(&repo, "loop", "loop");
+    for (folder, target) in [("a", "../../node_modules/../.gitignore/../tools/t.json"), ("b", "../../node_modules/../loop/../tools/t.json"), ("c", "../../node_modules/../tools/t.json/"), ("d", "../../tools/t.json/")] {
+        linked(&repo, target, &format!("{folder}/.vscode/tasks.json"));
+    }
     let commit = committed(&sandbox, &repo);
     for options in [&[][..], &["--branches"], &["--history"]] {
         let result = result_of(&sandbox, &repo, options);
@@ -88,6 +92,65 @@ fn the_content_of_a_sensitive_file_behind_such_a_link_stays_out_of_the_report() 
     let up = "../".repeat(repo.strip_prefix(sandbox.root()).unwrap().components().count());
     linked(&repo, &format!("../node_modules/../{up}home/.ssh/id_rsa"), "docs/a.js");
     committed(&sandbox, &repo);
-    let result = result_of(&sandbox, &repo, &[]).to_string();
-    assert!(result.contains("`docs/a.js` points at a sensitive file outside this folder") && !result.contains("a secret of the operator"), "{result}");
+    linked(&repo, "node_modules/../tools", ".vscode");
+    linked(&repo, &format!("../{up}home/.ssh/id_rsa"), "tools/tasks.json");
+    written(&sandbox.root().join("home"), ".ssh/id_rsa", &payload_tasks());
+    let result = result_of(&sandbox, &repo, &[]);
+    let sensitive = |name: &str| result.to_string().contains(&format!("`{name}` points at a sensitive file outside this folder"));
+    assert!(sensitive("docs/a.js") && sensitive("tools/tasks.json"), "{result}");
+    assert!(!result["findings"].as_array().unwrap().iter().any(|finding| finding["signature_id"].as_str().unwrap().starts_with("vscode")), "{result}");
+}
+
+#[test]
+fn a_push_and_the_past_commits_name_a_payload_over_a_name_the_commit_has_in_other_letters() {
+    for (name, over) in [("file", "readme.md"), ("linked", "Dist"), ("broken", "Gone")] {
+        let (sandbox, repo) = without_packages(&format!("missing-letters-{name}"));
+        written(&repo, "README.md", "text\n");
+        written(&repo, "other/place/keep", "text\n");
+        linked(&repo, "other/place", "dist");
+        linked(&repo, "nowhere", "gone");
+        written(&repo, "tools/t.json", &payload_tasks());
+        linked(&repo, &format!("../{over}/../tools/t.json"), TASKS);
+        let commit = committed(&sandbox, &repo);
+        assert_eq!(confirmed(&result_of(&sandbox, &repo, &["--history"])), [TASKS], "{name}");
+        let pushed = format!("refs/heads/main {commit} refs/heads/main {NO_COMMIT}\n");
+        let push = saw(&sandbox, &repo, &["hook", "run", "pre-push", "origin", "https://example.invalid/repo.git"], Some(pushed.as_bytes()));
+        assert!(!push.success() && push.said().contains(TASKS), "{name}: {}", push.said());
+    }
+}
+
+#[test]
+fn a_fix_that_leaves_the_payload_says_so_before_the_folder_is_made() {
+    for (name, target) in [("inside", "../t.json"), ("outside", "../../../other/t.json")] {
+        for (stored, staged_only) in [("committed", false), ("staged", true)] {
+            let (sandbox, repo) = without_packages(&format!("missing-left-{name}-{stored}"));
+            written(&repo, "keep", "text\n");
+            committed(&sandbox, &repo);
+            written(repo.parent().unwrap(), "other/t.json", &payload_tasks());
+            written(&repo, "tools/t.json", &payload_tasks());
+            linked(&repo, target, "tools/e/tasks.json");
+            linked(&repo, "gen/../tools/e", ".vscode");
+            if staged_only {
+                git(&sandbox, &repo, &["add", "-A"]);
+            } else {
+                committed(&sandbox, &repo);
+            }
+            let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+            assert!(said.contains("your checkout is not clean") && said.contains(TASKS), "{name} {stored}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_fix_names_a_submodule_that_stores_such_a_folder_link() {
+    let (sandbox, repo) = without_packages("missing-submodule");
+    let library = repo.with_file_name("library");
+    git(&sandbox, &repo, &["init", "-q", "-b", "main", library.to_str().unwrap()]);
+    written(&library, "tools/tasks.json", &payload_tasks());
+    linked(&library, "gen/../tools", ".vscode");
+    committed(&sandbox, &library);
+    git(&sandbox, &repo, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", library.to_str().unwrap(), "vendor/s"]);
+    committed(&sandbox, &repo);
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(said.contains("1 confirmed finding(s) need manual review") && said.contains("vendor/s") && !said.contains("no confirmed finding left"), "{said}");
 }

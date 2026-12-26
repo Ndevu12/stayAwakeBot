@@ -43,6 +43,8 @@ fn a_path_leads_where_it_leads_from_the_folder() {
             (PathBuf::from(".git/hooks/pre-push"), "i", folder.join(".git/hooks/pre-push"), folder.join(".git/hooks/pre-push"), Way::Open),
             (PathBuf::from("g"), "g", folder.join("g"), copy.join("g"), Way::Loops),
             (PathBuf::from("none/../../shared"), "h", above.join("work/shared"), above.join("work/shared"), Way::OnceAFolderIsThere),
+            (PathBuf::from("text/"), "k", folder.join("text"), copy.join(".git/nowhere"), Way::Broken),
+            (PathBuf::from("lib/"), "l", folder.join("lib"), copy.join("lib"), Way::Open),
             (PathBuf::from("text/../../shared"), "j", above.join("work/shared"), copy.join(".git/nowhere"), Way::Broken),
         ] {
             assert_eq!(leads(&target, from), (expected, on_disk, way), "{from} -> {} in {}", target.display(), given.display());

@@ -4,33 +4,57 @@ use std::cell::Cell;
 
 use super::GitRepo;
 
-/// Whether a path goes on over a folder its commit does not hold, and whether one came to such a folder.
+/// Which folders a path goes over without its commit holding them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GoneOver {
+    /// Each one the commit holds nothing for in any letter case.
+    Missing,
+    /// Each one the commit holds nothing for in the same letters.
+    MissingInTheseLetters,
+    None,
+}
+
+/// The folders that paths go over without their commit holding them, and whether a path came to one.
 pub(super) struct MissingFolders {
-    are_gone_over: bool,
-    were_met: Cell<bool>,
+    gone_over: GoneOver,
+    met: Cell<bool>,
+    met_in_other_letters: Cell<bool>,
 }
 
 impl MissingFolders {
     pub(super) fn gone_over() -> MissingFolders {
-        MissingFolders { are_gone_over: true, were_met: Cell::new(false) }
+        MissingFolders::going_over(GoneOver::Missing)
     }
 
-    /// Tell whether a path that came to such a folder goes on.
+    fn going_over(gone_over: GoneOver) -> MissingFolders {
+        MissingFolders { gone_over, met: Cell::new(false), met_in_other_letters: Cell::new(false) }
+    }
+
+    /// Tell whether a path goes on over a folder its commit holds nothing for.
     pub(super) fn let_pass(&self) -> bool {
-        self.were_met.set(true);
-        self.are_gone_over
+        self.met.set(true);
+        self.gone_over != GoneOver::None
+    }
+
+    /// Tell whether what a commit holds in other letters counts as nothing.
+    pub(super) fn count_other_letters_as_missing(&self) -> bool {
+        self.met_in_other_letters.set(true);
+        self.gone_over == GoneOver::MissingInTheseLetters
     }
 }
 
 impl GitRepo<'_> {
-    /// Ask a question with every folder there, and again with only those of the commits when a path went over another one. Gives each
-    /// answer, None when one is missing.
+    /// Ask a question with every folder there, and again with only those of the commits when a path went over another one, on a disk
+    /// of either letter case. Gives each answer, None when one is missing.
     pub fn with_and_without_missing_folders<T>(&self, question: impl Fn(&GitRepo<'_>) -> Option<T>) -> Option<Vec<T>> {
-        let every_folder = GitRepo::new(&self.repo, self.git, self.pass);
-        let mut answers = vec![question(&every_folder)?];
-        if every_folder.missing_folders.were_met.get() {
-            let missing_folders = MissingFolders { are_gone_over: false, were_met: Cell::new(false) };
-            answers.push(question(&GitRepo { missing_folders, ..every_folder })?);
+        let going_over = |gone_over| GitRepo { missing_folders: MissingFolders::going_over(gone_over), ..GitRepo::new(&self.repo, self.git, self.pass) };
+        let first = going_over(GoneOver::Missing);
+        let mut answers = vec![question(&first)?];
+        if first.missing_folders.met_in_other_letters.get() {
+            answers.push(question(&going_over(GoneOver::MissingInTheseLetters))?);
+        }
+        if first.missing_folders.met.get() {
+            answers.push(question(&going_over(GoneOver::None))?);
         }
         Some(answers)
     }

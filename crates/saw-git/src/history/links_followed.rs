@@ -322,6 +322,8 @@ impl Walk {
                         (None, Some(versions)) if versions.len() > 1 => return Some(Needs::Version(versions.clone())),
                         (version, held) => version.or_else(|| held?.first().cloned()),
                     };
+                    let is_nothing = |held: &Held| held.name != name.0 && self.goes_up_again() && missing_folders.count_other_letters_as_missing();
+                    let held = held.filter(|held| !is_nothing(held));
                     match held {
                         Some(Held { mode, id, name }) if mode == SYMLINK_MODE => {
                             let Some(text) = answered.texts.get(&id) else {

@@ -12,7 +12,7 @@ use saw_git::working_tree::left_out::marks;
 use saw_git::write::amend::{is_dirty, uncommitted};
 use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason};
 use saw_model::fix_report::cause::Cause;
-use saw_platform::files::{path_of_text, same_file};
+use saw_platform::files::{path_of_text, same_file, with_every_folder_there};
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -128,7 +128,7 @@ fn differing_from_head(run: &RewriteRun<'_>) -> Option<BTreeSet<SurrogateText>> 
 /// Tell whether a name in the folder opens the file it leads to in the last commit, unchanged and a payload by itself.
 fn is_a_committed_payload(repo: &Path, name: &SurrogateText, file: &SurrogateText, differs: Option<&BTreeSet<SurrogateText>>, judge: &dyn ContentJudge) -> bool {
     let place = |path: &SurrogateText| path_of_text(path).map(|path| repo.join(path));
-    let opens_it = name == file || place(name).zip(place(file)).is_some_and(|(name, file)| same_file(&name, &file));
+    let opens_it = name == file || place(name).zip(place(file)).is_some_and(|(name, file)| same_file(&with_every_folder_there(&name), &file));
     let is_unchanged = opens_it && differs.is_some_and(|differs| !differs.contains(file));
     let content = place(file).filter(|_| is_unchanged).and_then(|file| std::fs::read(file).ok());
     let verdict = content.and_then(|content| judge.confirms(&content, &file.with_surrogates_replaced(), false));

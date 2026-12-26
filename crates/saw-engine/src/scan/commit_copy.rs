@@ -13,7 +13,7 @@ use saw_git::repository_queries::{RepositoryQueries, git_folder_found};
 use saw_git::working_tree::checkouts::tracked_files;
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{StandsIn, Way, path_of_text, path_text, same_place, walk_by_path, with_every_folder_there};
+use saw_platform::files::{StandsIn, Way, path_of_text, path_text, same_place, walk_by_path, with_every_folder_there, with_its_folder_there};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -52,8 +52,7 @@ pub(super) struct HeldNow {
 impl HeldNow {
     /// Read what a place holds with every folder on its way there, None for a folder or a place that cannot be read.
     pub(super) fn at(place: &Path) -> Option<HeldNow> {
-        let in_its_folder = with_every_folder_there(place.parent()?).join(place.file_name()?);
-        Some(HeldNow { held: Held::at(&in_its_folder)?, opens: place.metadata().is_ok() })
+        Some(HeldNow { held: Held::at(&with_its_folder_there(place))?, opens: place.metadata().is_ok() })
     }
 }
 

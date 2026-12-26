@@ -11,7 +11,7 @@ use saw_detect::matchers::symlink::LinkOnDisk;
 use saw_git::history::GitRepo;
 use saw_git::history::object_hash::names_blob;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
-use saw_platform::files::{path_of_bytes, path_of_text, path_text};
+use saw_platform::files::{path_of_bytes, path_of_text, path_text, with_every_folder_there};
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -221,7 +221,7 @@ impl<'a> LocalTarget<'a> {
         LinkOnDisk {
             path: name.exact().clone(),
             target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
-            names_folder: self.stands_in.as_ref().map_or_else(|| named.clone(), |stands_in| stands_in.on_disk(&named)).is_dir(),
+            names_folder: self.stands_in.as_ref().map_or_else(|| with_every_folder_there(&named).into_owned(), |stands_in| stands_in.on_disk(&named)).is_dir(),
             resolved: path_text(&self.where_it_leads(&named)),
             leads_through: named.strip_prefix(self.folder.root()).map_or_else(|_| Vec::new(), |named| self.links_below_the_root(named)),
             name_left_out: false,

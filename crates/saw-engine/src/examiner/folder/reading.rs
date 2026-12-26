@@ -7,7 +7,7 @@ use std::path::Path;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
 use saw_detect::write_sinks::link_sink_label;
-use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular, with_every_folder_there};
+use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular, with_every_folder_there, with_its_folder_there};
 use saw_platform::sandbox::paths::real_path;
 
 use saw_detect::matchers::FilePath;
@@ -119,11 +119,9 @@ impl Folder {
     }
 
     fn leads_into_a_sensitive_file(&self, path: &Path) -> bool {
-        if !fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
-            return false;
-        }
-        let Ok(target) = fs::read_link(path) else { return false };
-        let resolved = real_path(path);
+        let place = with_its_folder_there(path);
+        let Ok(target) = fs::read_link(&place) else { return false };
+        let resolved = real_path(&place);
         if matches!(link_sink_label(&target, &resolved), Ok(None)) {
             return false;
         }
