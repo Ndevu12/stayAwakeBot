@@ -11,6 +11,7 @@ pub mod keeping_settings;
 pub mod kept_settings;
 pub mod let_in_records;
 pub mod let_in_writes;
+pub mod no_hooks;
 pub mod path_entries;
 pub mod prepare;
 pub mod recorded_names;

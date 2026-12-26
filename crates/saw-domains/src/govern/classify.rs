@@ -13,7 +13,7 @@ use saw_git::command_typing::typed_command::take_environment;
 use saw_git::command_typing::Environment;
 use saw_git::folder_guard::{guard, RunWith};
 
-use super::prepare::{checking_git, read_before_replay, Before, CHECK_DID_NOT_FINISH};
+use super::prepare::{checking_git, read_before_replay, Before};
 
 /// Holds how saw reads one command line: whether it reads, its subcommand, its folder, whether it
 /// brings files and is checked, and the reason or the settings to run a git command with.
@@ -69,7 +69,7 @@ pub fn classify(repo: &str, tool: &str, args: &[String], environment: &Environme
 /// replay: one it lets through runs as typed, one it asks about or cannot check gives the reason.
 fn answer_as_prepare_does(answer: &mut Classified, folder: &Path, args: &[String], environ: &Environment, brings_no_files: bool) {
     let sandbox = Sandbox::new(ProcessEnvironment::from_variables(environ.iter().map(|(name, value)| (name.clone(), value.clone())).collect()));
-    let answered = checking_git(&sandbox).map_err(|_| CHECK_DID_NOT_FINISH).and_then(|git| read_before_replay(&git, folder, args, environ, brings_no_files));
+    let answered = checking_git(&sandbox).and_then(|git| read_before_replay(&git, folder, args, environ, brings_no_files).map_err(String::from));
     match answered {
         Ok((_, Some(Before::Passthrough(_)))) => {
             answer.brings_files = false;
@@ -77,7 +77,7 @@ fn answer_as_prepare_does(answer: &mut Classified, folder: &Path, args: &[String
         }
         Ok((_, Some(Before::Asks(reason) | Before::Unchecked(reason, _)))) => answer.reason = Some(reason),
         Ok((_, None | Some(Before::ContinuesARebase))) => {}
-        Err(why) => answer.reason = Some(why.into()),
+        Err(why) => answer.reason = Some(why),
     }
 }
 
