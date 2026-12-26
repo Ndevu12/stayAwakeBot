@@ -43,6 +43,8 @@ pub struct TypedCommand {
     pub template: String,
     /// The configuration files the environment names.
     pub setting_files: Vec<String>,
+    /// The author and committer variables the environment gives, with their values.
+    pub identity: Vec<(String, String)>,
 }
 
 impl TypedCommand {
@@ -92,6 +94,7 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
             }
             command.template = environment.get(TEMPLATE_VARIABLE).cloned().unwrap_or_default();
             command.setting_files = SETTING_FILE_VARIABLES.iter().filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).cloned()).collect();
+            command.identity = IDENTITY_VARIABLES.iter().filter_map(|name| environment.get(*name).map(|value| (name.to_string(), value.clone()))).collect();
             command.sub = arg.to_string();
             command.rest = args[index + 1..].to_vec();
             return Ok(command);
@@ -236,12 +239,15 @@ const NUMBERED_SETTINGS: [&str; 2] = ["GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"];
 const TEMPLATE_VARIABLE: &str = "GIT_TEMPLATE_DIR";
 const PATHSPEC_VARIABLES: [&str; 4] = ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"];
 const COPIED_VARIABLES: [&str; 4] = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG", "GIT_CONFIG_NOSYSTEM"];
+/// The variables that name who a commit git makes names as its author and committer.
+pub const IDENTITY_VARIABLES: [&str; 6] = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE"];
 
 /// Split an environment into what is left without the variables naming a command's repository,
-/// settings or template, and those variables with copies of the ones naming its settings files.
+/// settings or template, and those variables with copies of the ones naming its settings files and
+/// its author and committer.
 pub fn take_environment(environ: &Environment) -> (Environment, Environment) {
     let mut left = environ.clone();
-    let mut taken: Environment = COPIED_VARIABLES.iter().filter_map(|name| environ.get(*name).map(|value| (name.to_string(), value.clone()))).collect();
+    let mut taken: Environment = COPIED_VARIABLES.iter().chain(&IDENTITY_VARIABLES).filter_map(|name| environ.get(*name).map(|value| (name.to_string(), value.clone()))).collect();
     for (name, value) in environ {
         let moved = LOCATION_VARIABLES.contains(&name.as_str()) || SETTINGS_VARIABLES.contains(&name.as_str()) || name == TEMPLATE_VARIABLE
             || PATHSPEC_VARIABLES.contains(&name.as_str()) || UNREAD_VARIABLES.contains(&name.as_str())

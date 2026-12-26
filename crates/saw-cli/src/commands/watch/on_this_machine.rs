@@ -16,6 +16,7 @@ use saw_platform::processes::own::account_saw_acts_for;
 use saw_platform::processes::hold::raise_open_file_limit;
 use saw_platform::processes::look_holding;
 use saw_platform::programs::notifications::platform_notifier;
+use saw_platform::programs::own_program::OwnProgram;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::watch::acknowledgement::acknowledgement_path;
 use saw_platform::watch::record::{record_path, shared_folder};
@@ -69,7 +70,13 @@ pub fn watch_until_stopped(env: &Environment) -> u8 {
     let mut teller = Teller { notifier: &notifier, record_path: record_path(&shared), acknowledgement_path: acknowledgement_path(&shared), clock: &read_clock, new_epoch: &new_epoch, held: None };
     let mut said = SaidOnce::default();
     let mut pass = || one_pass(env, read_clock(), policy.as_ref());
-    let mut pause = || std::thread::sleep(Duration::from_secs(BETWEEN_PASSES));
+    let mut own = OwnProgram::noted();
+    let mut pause = || {
+        std::thread::sleep(Duration::from_secs(BETWEEN_PASSES));
+        if own.was_replaced() {
+            own.go_on_with_the_new_one();
+        }
+    };
     let mut report = |text: &str| println!("{text}");
     let mut tell = |events: &[PassEvent]| teller.tell(events);
     let mut harden = || said.changed(harden_step(env));

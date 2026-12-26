@@ -64,7 +64,7 @@ fn the_payload_behind_a_linked_folder_is_removed_and_the_link_stays() {
     committed(&sandbox, &repo);
     let said = fixed(&sandbox, &repo);
     assert!(said.contains("prepared 1 change(s)") && said.contains("removed 1 confirmed file(s) from your checkout"), "{said}");
-    assert!(said.contains("changed in the folder a link leads to: tools/e/tasks.json (opened as .vscode/tasks.json)"), "{said}");
+    assert!(said.contains("changed behind a link: tools/e/tasks.json (opened as .vscode/tasks.json)"), "{said}");
     assert!(!repo.join("tools/e/tasks.json").exists() && repo.join(".vscode").is_symlink());
     assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\ttools/e/tasks.json");
     assert_eq!((scanned(&sandbox, &repo).0.as_str(), scanned_branch(&sandbox, &repo).as_str()), ("clean", "clean"));
@@ -244,23 +244,27 @@ fn a_link_by_the_name_of_the_repository_folder_is_repaired_beside_an_ordinary_pa
 }
 
 #[test]
-fn a_payload_behind_an_absolute_link_is_named_as_still_stored_on_every_run() {
+fn a_payload_behind_an_absolute_link_is_taken_out_of_main_on_every_run() {
     let (sandbox, repo) = sandboxed("fix-linked-absolute");
     written(&repo, "tools/e/tasks.json", &payload_tasks());
     linked(&repo, repo.join("tools/e").to_str().unwrap(), ".vscode");
     committed(&sandbox, &repo);
     for _ in 0..2 {
-        assert_left_on_main(&fixed(&sandbox, &repo), "tools/e/tasks.json");
-        assert!(!repo.join("tools/e/tasks.json").exists());
+        let said = fixed(&sandbox, &repo);
+        assert!(said.contains("prepared 1 change(s)") && !said.contains("behind-a-link"), "{said}");
+        assert_eq!(changed_on_the_branch(&sandbox, &repo), "D\ttools/e/tasks.json");
+        assert!(!repo.join("tools/e/tasks.json").exists() && repo.join(".vscode").is_symlink());
     }
 }
 
 #[test]
-fn a_branch_that_keeps_a_payload_behind_an_absolute_link_is_said_to_remove_only_some() {
-    let (sandbox, repo) = sandboxed("fix-linked-absolute-beside");
+fn a_branch_that_keeps_a_payload_only_your_branch_links_to_is_said_to_remove_only_some() {
+    let (sandbox, repo) = sandboxed("fix-linked-feature-beside");
     written(&repo, "tools/e/tasks.json", &payload_tasks());
     written(&repo, "app/.vscode/tasks.json", &payload_tasks());
-    linked(&repo, repo.join("tools/e").to_str().unwrap(), ".vscode");
+    committed(&sandbox, &repo);
+    git(&sandbox, &repo, &["checkout", "-q", "-b", "feature"]);
+    linked(&repo, "tools/e", ".vscode");
     committed(&sandbox, &repo);
     let said = fixed(&sandbox, &repo);
     assert_left_on_main(&said, "tools/e/tasks.json");

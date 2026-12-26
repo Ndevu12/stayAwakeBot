@@ -6,10 +6,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use saw_git::Git;
 use saw_platform::files::path_of_text;
 use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use super::led_links::LedLinks;
 
 /// One folder of a fix's files, and the folder the originals of what is changed in it are kept in.
 #[derive(Debug, Clone)]
@@ -18,6 +21,7 @@ pub struct FixFolder {
     pub rollback: PathBuf,
     /// The folder of the run made for `dir` alone.
     made_for_it: PathBuf,
+    led: LedLinks,
 }
 
 /// The folders of a fix's files: the first holds every file it can, each later one the files whose place another file has in those before it.
@@ -28,7 +32,24 @@ pub struct FixFolders {
     held_apart: BTreeMap<SurrogateText, usize>,
 }
 
+impl FixFolder {
+    /// Give the target git stores for a link in the folder that holds this one.
+    pub(super) fn stored_target(&self, link: &Path, held: PathBuf) -> PathBuf {
+        match link.strip_prefix(&self.dir) {
+            Ok(named) => self.led.stored_target(named, held),
+            Err(_) => held,
+        }
+    }
+}
+
 impl FixFolders {
+    /// Lead each stored link the first folder holds where it leads in the repository's main checkout, None when one could not be written.
+    pub(super) fn with_links_led<'n>(mut self, git: &Git, repo: &Path, links: impl Iterator<Item = &'n SurrogateText>) -> Option<FixFolders> {
+        let held: Vec<&SurrogateText> = links.filter(|link| !self.held_apart.contains_key(*link)).collect();
+        self.first.led = LedLinks::lead(git, repo, &self.first.dir, held.into_iter()).ok()?;
+        Some(self)
+    }
+
     /// The first folder, the only one unless the disk takes two stored names for one.
     pub fn first(&self) -> &FixFolder {
         &self.first
@@ -139,7 +160,7 @@ impl<'a> Placing<'a> {
         let made_for_it = self.scratch.new_dir("the fix worktree", None).ok()?;
         let named = self.named.as_ref().map(|name| made_for_it.join(name)).filter(|dir| fs::create_dir(dir).is_ok());
         let rollback = self.scratch.new_dir("rollback", None).ok()?;
-        Some(Filling { folder: FixFolder { dir: named.unwrap_or_else(|| made_for_it.clone()), rollback, made_for_it }, made: BTreeSet::new() })
+        Some(Filling { folder: FixFolder { dir: named.unwrap_or_else(|| made_for_it.clone()), rollback, made_for_it, led: LedLinks::default() }, made: BTreeSet::new() })
     }
 }
 

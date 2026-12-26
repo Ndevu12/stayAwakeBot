@@ -1,5 +1,7 @@
 //! What a run did to the live checkout, and what it found there and did about it.
 
+use std::path::PathBuf;
+
 use saw_model::finding::Finding;
 use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -18,6 +20,8 @@ pub struct LiveResult {
     pub refused: Vec<SurrogateText>,
     /// The removed files a removed link led to, which `removed` lists too.
     pub led_to: Vec<SurrogateText>,
+    /// Each removed link with the infected file it led to that is still on the disk.
+    pub left_behind: Vec<(SurrogateText, PathBuf)>,
 }
 
 impl LiveResult {
@@ -61,10 +65,12 @@ pub struct CheckoutResult {
     pub copies_removed: Vec<String>,
     pub copies_left: Vec<String>,
     pub copies_behind_a_link: Vec<SurrogateText>,
-    /// The files a tool opens through a link to their folder.
+    /// The files a tool opens through a link to them or to their folder.
     pub linked: LinkedFolders,
     /// The files behind the confirmed findings whose path led through links before the run.
     pub confirmed_behind_links: LinkedFolders,
+    /// The files among them the operator's allowlist accepts at their own paths.
+    pub accepted_behind_links: LinkedFolders,
 }
 
 impl CheckoutResult {
@@ -97,6 +103,6 @@ impl CheckoutResult {
 
     /// Tell whether the checkout can be called clean.
     pub fn complete(&self) -> bool {
-        !self.unread() && self.still_in().is_empty() && self.failure.is_empty() && !self.kept.blocked && self.not_removed().is_empty() && self.unjudged_links.is_empty()
+        !self.unread() && self.still_in().is_empty() && self.failure.is_empty() && self.removed.left_behind.is_empty() && !self.kept.blocked && self.not_removed().is_empty() && self.unjudged_links.is_empty()
     }
 }

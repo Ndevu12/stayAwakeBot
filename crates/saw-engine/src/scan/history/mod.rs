@@ -62,7 +62,13 @@ impl LocalScan<'_> {
             tally.unread.extend(round.unread.iter().cloned());
             tally.elsewhere.extend(round.elsewhere.iter().cloned());
         }
-        self.read_beside_another(root, stored, &mut tally);
+        let beside = self.beside_another(root, stored);
+        tally.unread.extend(beside.unread.iter().cloned());
+        for (_, hit) in &beside.confirmed {
+            if !tally.hits.iter().any(|known| known.signature_id == hit.signature_id && known.shown_path() == hit.shown_path()) {
+                tally.hits.push(hit.clone());
+            }
+        }
         let covered = Covered {
             scanned: tally.scanned,
             paths: versions.len(),

@@ -1,17 +1,20 @@
 //! A scan of the files HEAD records, written out exactly as stored, and the file findings it adds.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 
 use crate::fix::FolderScan;
 
-/// Writes out the files a commit records exactly as stored, and scans that folder.
+/// Writes out the files a commit records, and scans that folder.
 pub trait CommittedFiles {
-    /// The scan of the files `commit` records in the repository at `repo`, None when they could not be written out.
+    /// The scan of the files `commit` records in the repository at `repo`, exactly as stored, None when they could not be written out.
     fn scan_commit(&self, repo: &Path, commit: &str) -> Option<FolderScan>;
+
+    /// The scan of some files a checkout of `commit` in the repository holds, None when they could not be written out.
+    fn scan_checkout(&self, repo: &Path, commit: &str, files: Vec<PathBuf>) -> Option<FolderScan>;
 }
 
 /// A scan of the files HEAD records, None when HEAD names no commit or could not be written out.

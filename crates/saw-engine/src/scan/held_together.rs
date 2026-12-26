@@ -7,11 +7,8 @@ use saw_detect::matchers::FilePath;
 use saw_detect::signatures::Signatures;
 use saw_detect::tool_names::{file_is_named, in_the_same_folder};
 use saw_git::history::GitRepo;
-use saw_git::history::deliveries::entries_at;
-use saw_git::history::reads::{Entry, SYMLINK_MODE};
 use saw_git::pushed::Introduced;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::invocation::folder_of;
 
 use super::{LocalRun, ScanSession};
 use crate::examiner::matchers::MatcherSet;
@@ -78,31 +75,18 @@ pub(super) fn held_together(objects: &GitRepo<'_>, beside: impl Fn(&SurrogateTex
     held
 }
 
-/// Pair the versions of two paths in each commit that holds both.
+/// Pair the versions of two paths, or of the files links there lead to, in each commit that holds both.
 fn pair(objects: &GitRepo<'_>, (path, beside): (&SurrogateText, &SurrogateText), versions: &[Introduced], commits: &[String], held: &mut HeldTogether) {
-    let Some(held_at) = objects.held_at(commits, &[path.clone(), beside.clone(), folder_of(path.view()), folder_of(beside.view())]) else {
+    let Some(led_to) = objects.files_led_to(commits, &[path.clone(), beside.clone()]) else {
         held.unread.insert(path.clone());
         return;
     };
-    let (mut asked, mut met) = (BTreeSet::new(), BTreeSet::new());
-    for (commit, here) in commits.iter().zip(held_at) {
-        let [Some(own), Some(other), ..] = here.as_slice() else { continue };
+    let mut met = BTreeSet::new();
+    for (commit, here) in commits.iter().zip(led_to) {
+        let [Some(own), Some(other)] = here.as_slice() else { continue };
         let Some(version) = versions.iter().find(|version| version.path == *path && version.oid == *own && !version.link) else { continue };
-        let (own, other) = (own.clone(), other.clone());
-        if met.contains(&(own.clone(), other.clone())) || !asked.insert(here) {
-            continue;
-        }
-        let Some(entries) = entries_at(objects, commit, Some(&[path.clone(), beside.clone()])) else {
-            held.unread.insert(path.clone());
-            continue;
-        };
-        if entries.len() == 2 && entries.iter().all(|(_, entry)| is_file(entry)) {
-            met.insert((own, other.clone()));
-            held.pairs.push([version.clone(), Introduced { path: beside.clone(), oid: other, link: false, executable: false, commit: commit.clone(), role: version.role }]);
+        if met.insert((own.clone(), other.clone())) {
+            held.pairs.push([version.clone(), Introduced { path: beside.clone(), oid: other.clone(), link: false, executable: false, commit: commit.clone(), role: version.role }]);
         }
     }
-}
-
-fn is_file(entry: &Entry) -> bool {
-    entry.is_blob() && entry.mode != SYMLINK_MODE
 }

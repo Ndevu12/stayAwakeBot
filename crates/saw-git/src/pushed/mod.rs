@@ -6,6 +6,10 @@ mod listing;
 mod remote;
 mod repository;
 mod scope;
+mod through_links;
+mod whole_history;
+
+use std::collections::BTreeSet;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -13,6 +17,8 @@ pub use adding::adding_commits;
 pub use remote::remote_for_url;
 pub use repository::{PushingRepository, pushing_repository};
 pub use scope::{commits_reached, history_entries, introduced, tip_versions};
+pub use through_links::{ToolFolders, names_through_links};
+pub use whole_history::versions_added;
 
 /// The most file versions one listing collects.
 pub const MOST_VERSIONS_LISTED: usize = 200_000;
@@ -106,7 +112,7 @@ fn is_object_id(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// A file version a push sends, and whether git stores a link or a program.
+/// A file version a push sends, by its own name or one a link gives it, and whether git stores a link or a program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Introduced {
     pub path: SurrogateText,
@@ -135,6 +141,8 @@ pub struct PushScope {
     pub tips: Vec<(String, String)>,
     pub unnamed: Vec<String>,
     pub submodules: usize,
+    /// The links a tool reads a changed file through and whose text the repository does not hold.
+    pub links_not_held: BTreeSet<SurrogateText>,
     pub complete: bool,
 }
 
@@ -151,6 +159,7 @@ impl Default for PushScope {
             tips: Vec::new(),
             unnamed: Vec::new(),
             submodules: 0,
+            links_not_held: BTreeSet::new(),
             complete: true,
         }
     }
@@ -162,5 +171,7 @@ impl Default for PushScope {
 pub struct Collected {
     pub entries: Vec<Introduced>,
     pub submodules: usize,
+    /// The links a tool reads a listed file through and whose text the repository does not hold.
+    pub links_not_held: BTreeSet<SurrogateText>,
     pub complete: bool,
 }

@@ -41,7 +41,7 @@ pub enum PushVerdict {
     /// Everything was read and a worm was confirmed.
     Confirmed,
     /// Everything was read and no worm was confirmed.
-    Read { checked: usize, read_in_part: usize, outside_git: usize, submodules: usize, merges: bool },
+    Read { checked: usize, read_in_part: usize, outside_git: usize, submodules: usize, links_not_held: usize, merges: bool },
 }
 
 /// What happens to the part of a push check left unread.

@@ -9,8 +9,6 @@ use saw_platform::files::{identity, path_of_bytes_lossy, Follow};
 
 use super::Environment;
 
-const NO_HOOKS_FOLDER: [&str; 2] = ["saw", "git-runs-no-hooks"];
-
 /// Expand a leading `~` to the home folder, leaving the text unchanged when no home folder is found.
 pub fn expand_user(value: &str, environ: &Environment) -> String {
     let home = home_folder(environ);
@@ -133,32 +131,6 @@ pub fn error_name(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// Find saw's empty folder for git to run hooks from, made when missing, or why it cannot be used.
-pub fn no_hooks_folder(environ: &Environment) -> Result<PathBuf, String> {
-    let state = match environ.get("XDG_STATE_HOME").filter(|value| !value.is_empty()) {
-        Some(state) => PathBuf::from(state),
-        None => PathBuf::from(expand_user("~", environ)).join(".local").join("state"),
-    };
-    let folder = NO_HOOKS_FOLDER.iter().fold(state, |path, part| path.join(part));
-    let shown = folder.display();
-    if let Err(error) = create_private_folder(&folder) {
-        return Err(format!("saw's empty hooks folder {shown} could not be used: {error}"));
-    }
-    let found = fs::symlink_metadata(&folder).map_err(|error| format!("saw's empty hooks folder {shown} could not be used: {error}"))?;
-    if !found.is_dir() {
-        return Err(format!("saw's empty hooks folder {shown} is not a folder"));
-    }
-    if !belongs_to_this_user(&folder, &found) {
-        return Err(format!("saw's empty hooks folder {shown} belongs to someone else"));
-    }
-    let mut entries = fs::read_dir(&folder).map_err(|error| format!("saw's empty hooks folder {shown} could not be used: {error}"))?;
-    if entries.next().is_some() {
-        return Err(format!("saw's empty hooks folder {shown} holds files; remove them"));
-    }
-    give_to_this_user(&folder);
-    Ok(folder)
-}
-
 /// Name the home folder `~` stands for in an environment.
 #[cfg(not(windows))]
 pub fn home_folder(environ: &Environment) -> Option<String> {
@@ -174,31 +146,6 @@ pub fn home_folder(environ: &Environment) -> Option<String> {
     let path = environ.get("HOMEPATH")?;
     Some(format!("{}{path}", environ.get("HOMEDRIVE").map(String::as_str).unwrap_or("")))
 }
-
-/// Make a folder and the folders above it, the new ones open to their owner alone.
-#[cfg(unix)]
-fn create_private_folder(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
-}
-
-/// Make a folder and the folders above it.
-#[cfg(not(unix))]
-fn create_private_folder(path: &Path) -> std::io::Result<()> {
-    fs::DirBuilder::new().recursive(true).create(path)
-}
-
-/// Give a folder that passed as this user's own to the user's account itself, the owner every later run accepts.
-#[cfg(windows)]
-fn give_to_this_user(folder: &Path) {
-    if let Some(account) = saw_platform::windows_security::current_sid() {
-        let _ = saw_platform::sandbox::write::give_to(folder, &account);
-    }
-}
-
-/// Do nothing: the user's account already owns a folder that passed as this user's own.
-#[cfg(not(windows))]
-fn give_to_this_user(_folder: &Path) {}
 
 /// Tell whether the user saw runs as owns a file.
 #[cfg(unix)]

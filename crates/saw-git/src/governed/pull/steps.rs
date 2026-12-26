@@ -24,6 +24,7 @@ impl Pull<'_> {
         let mut request = Request::new(Some(&self.copy.work), call);
         request.typed_options = self.settings.clone();
         request.env = Some(&self.env);
+        request.identity = self.copy.identity.clone();
         request.timeout = LOCAL_TIMEOUT * STEP_TIME_FACTOR;
         request
     }
