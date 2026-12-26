@@ -4,6 +4,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -47,10 +48,12 @@ fn a_payload_behind_a_link_is_found_in_a_bare_repository() {
         link(&repo);
         committed(&sandbox, &repo);
         let bare = bare_clone(&sandbox, &repo);
+        let held = || fs::read_dir(&bare).unwrap().map(|entry| entry.unwrap().file_name()).collect::<BTreeSet<_>>();
+        let before = held();
         let (checkout, stored) = (result_of(&sandbox, &repo, &[]), result_of(&sandbox, &bare, &[]));
         assert_eq!((checkout["verdict"].as_str(), stored["verdict"].as_str()), (Some("infected"), Some("infected")), "{name}: {stored}");
         assert_eq!(found(&stored), found(&checkout), "{name}");
-        assert!(!stored.to_string().contains("saw/scratch") && fs::read_dir(&bare).unwrap().count() == 8, "{name}: {stored}");
+        assert_eq!(held(), before, "{name}: {stored}");
     }
 }
 
