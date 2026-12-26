@@ -19,6 +19,8 @@ reader, not the mechanism or the weakness it closed.
   PowerShell, saw says new terminals do not check updates yet and what to move.
 
 ### Fixed
+- Under `saw govern`, a merge, pull, rebase, cherry-pick, revert or stash names the author and committer you exported,
+  such as `GIT_AUTHOR_NAME`. It named the ones in your git settings, and was refused where you had none.
 - Under `saw govern`, the git of a check and of an apply runs hooks from saw's lasting empty hooks folder. It used a
   folder that saw removed when the run ended.
 - Under `saw govern`, a command in a repository whose settings include a file each program finds in a place of its

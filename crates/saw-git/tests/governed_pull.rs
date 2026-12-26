@@ -218,6 +218,20 @@ fn a_diverged_pull_merges_rebases_or_asks_how_to_reconcile() {
 }
 
 #[test]
+fn a_pull_names_the_exported_author_and_committer_like_git_does() {
+    let mut twins = TwinPulls::new("governed-pull-exported-author");
+    twins.write_commit(&twins.upstream, "new.txt", "new\n");
+    twins.write_commit(&twins.open, "local.txt", "local\n");
+    let exported = [("GIT_AUTHOR_NAME", "Exported"), ("GIT_AUTHOR_EMAIL", "exported@example.invalid"), ("GIT_COMMITTER_NAME", "Committer"), ("GIT_COMMITTER_EMAIL", "committer@example.invalid")];
+    twins.git.inherited.extend(exported.map(|(name, value)| (name.into(), value.into())));
+    for how in ["--no-rebase", "--rebase"] {
+        assert!(twins.assert_pulls_as_git_does(&[how]).finished);
+        let made = twins.must(&twins.isolated.folder("holding").unwrap().join("work"), &["log", "-1", "--format=%an, %cn"]);
+        assert_eq!(made, if how == "--rebase" { "Operator, Committer" } else { "Exported, Committer" });
+    }
+}
+
+#[test]
 fn a_pull_that_names_its_remote_and_branch_and_one_that_conflicts() {
     let twins = TwinPulls::new("governed-pull-named");
     twins.write_commit(&twins.upstream, "kept.txt", "one\nTWO upstream\nthree\n");

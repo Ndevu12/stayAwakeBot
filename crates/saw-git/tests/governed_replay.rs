@@ -68,6 +68,36 @@ fn a_replayed_merge_names_each_file_it_writes_and_moves_the_branch_in_the_copy_o
     assert_eq!(places.git_in(&repo, &["rev-parse", "main"]), holding.base);
 }
 
+/// Who made a commit: the author, the committer and the time the author wrote it.
+const WHO: &str = "--format=%an <%ae>, %cn <%ce>, %at.";
+
+#[test]
+fn a_replayed_commit_names_the_exported_author_and_committer_like_git_does() {
+    let exported = [("GIT_AUTHOR_NAME", "Exported"), ("GIT_AUTHOR_EMAIL", "exported@example.invalid"), ("GIT_AUTHOR_DATE", "@86400 +0000"), ("GIT_COMMITTER_NAME", "Committer"), ("GIT_COMMITTER_EMAIL", "committer@example.invalid")];
+    let theirs = "Exported <exported@example.invalid>, Committer <committer@example.invalid>, 86400.";
+    let kept = "t <t@example.invalid>, Committer <committer@example.invalid>, ";
+    let merge = ("merge", vec!["--no-ff", "--no-edit", "topic"], "HEAD", theirs);
+    let others = [("cherry-pick", vec!["topic"], "HEAD", kept), ("revert", vec!["--no-edit", "HEAD"], "HEAD", theirs), ("rebase", vec!["topic"], "HEAD", kept), ("stash", vec!["push"], "refs/stash", theirs)];
+    for (sub, rest, made, who) in std::iter::once(merge).chain(others) {
+        let mut places = Places::new(&format!("governed-author-{sub}"));
+        let repo = places.repository();
+        fs::write(repo.join("c.txt"), "mine\n").unwrap();
+        places.git_in(&repo, &["add", "c.txt"]);
+        places.git_in(&repo, &["commit", "-q", "-m", "mine"]);
+        if sub == "stash" {
+            fs::write(repo.join("c.txt"), "changed\n").unwrap();
+        }
+        places.git.inherited.extend(exported.map(|(name, value)| (name.into(), value.into())));
+        let command = command(sub, &rest);
+        let location = locate(&places.git, &repo, &command).unwrap();
+        let holding = reproduce(&places.git, &location, &places.isolated.folder("holding").unwrap(), &command, true).unwrap();
+        let result = replay(&places.git, &holding, &command, &[]).unwrap();
+        assert!(result.finished, "{sub}: {}", result.said);
+        let named = places.git_in(&holding.work, &["log", "-1", WHO, made]);
+        assert!(named.starts_with(who), "{sub}: {named}");
+    }
+}
+
 #[test]
 fn uncommitted_work_reaches_the_copy_and_a_checkout_it_blocks_fails_there() {
     let places = Places::new("governed-checkout");

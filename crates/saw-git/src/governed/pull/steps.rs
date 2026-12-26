@@ -10,6 +10,7 @@ use crate::calls::{
     PULL_CURRENT_BRANCH, PULL_FORK_POINT, PULL_HEAD_COMMIT, PULL_INDEX_PATHS, PULL_IS_ANCESTOR, PULL_REFRESH_INDEX, PULL_UNCOMMITTED_CHANGES,
     PULL_UNMERGED_ENTRIES, PULL_UNSTAGED_CHANGES, PULL_UPSTREAM,
 };
+use crate::commit_identity::named_in_the_environment;
 use crate::governed::{printed_text, ran, text_of};
 use crate::{Call, LOCAL_TIMEOUT, Request};
 
@@ -24,6 +25,7 @@ impl Pull<'_> {
         let mut request = Request::new(Some(&self.copy.work), call);
         request.typed_options = self.settings.clone();
         request.env = Some(&self.env);
+        request.identity = named_in_the_environment(&self.git.inherited);
         request.timeout = LOCAL_TIMEOUT * STEP_TIME_FACTOR;
         request
     }
