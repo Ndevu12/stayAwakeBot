@@ -22,13 +22,21 @@ fn commit_tasks(repository: &Repository, folder: &[u8], text: &str) {
     repository.commit("tasks", &[]);
 }
 
+/// Commit the removal of project folders.
+fn commit_without(repository: &Repository, folders: &[&[u8]]) {
+    for folder in folders {
+        std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(folder))).unwrap();
+    }
+    repository.commit("gone", &[]);
+}
+
 /// Tell whether any commit of `main` holds a content.
 fn holds(repository: &Repository, content: &str) -> bool {
     let id = repository.stored("blob", content);
     repository.git(&["rev-list", "--objects", "main"]).lines().any(|line| line.starts_with(&id))
 }
 
-/// Takes out every file it is asked about, and notes each name.
+/// An operator who removes every file, with the names asked about.
 #[derive(Default)]
 struct TakesOut(Vec<String>);
 
@@ -79,9 +87,7 @@ fn a_payload_beside_a_file_shown_by_the_same_name_leaves_history_and_the_other_f
     let harmless = "{\"version\": \"2.0.0\", \"tasks\": [], \"note\": \"mine\"}\n";
     commit_tasks(&repository, b"caf\xe8", harmless);
     commit_tasks(&repository, b"caf\xe9", &task_file());
-    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe8"))).unwrap();
-    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe9"))).unwrap();
-    repository.commit("both gone", &[]);
+    commit_without(&repository, &[b"caf\xe8", b"caf\xe9"]);
     let ready = repository.rewritten();
     assert!(!holds(&repository, &task_file()), "{:?}", ready.leading_reasons);
     assert!(holds(&repository, harmless), "{:?}", ready.leading_reasons);
@@ -94,8 +100,7 @@ fn a_payload_deleted_before_a_file_shown_by_the_same_name_was_infected_leaves_hi
     commit_tasks(&repository, b"caf\xe8", EMPTY_TASKS);
     commit_tasks(&repository, "caf\u{FFFD}".as_bytes(), "{\"version\": \"2.0.0\", \"tasks\": [], \"note\": \"mine\"}\n");
     commit_tasks(&repository, b"caf\xe9", &first);
-    std::fs::remove_dir_all(repository.path.join(OsStr::from_bytes(b"caf\xe9"))).unwrap();
-    repository.commit("gone", &[]);
+    commit_without(&repository, &[b"caf\xe9"]);
     commit_tasks(&repository, b"caf\xe8", &second);
     let ready = repository.rewritten();
     assert!(!holds(&repository, &first) && !holds(&repository, &second), "{:?}", ready.leading_reasons);
