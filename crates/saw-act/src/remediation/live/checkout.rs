@@ -73,6 +73,33 @@ impl ToReview {
     }
 }
 
+/// The operator's files restored in the checkout, told apart by a scan that reads the checkout again.
+#[derive(Default)]
+struct RestoredFiles {
+    clean: Vec<SurrogateText>,
+    still_carrying: Vec<SurrogateText>,
+    suspicious: Vec<Finding>,
+    unread: bool,
+}
+
+impl RestoredFiles {
+    /// Read the checkout again after files were restored, and tell the restored files it confirms nothing in from the rest.
+    fn read_again(live: &LiveCheckout<'_>, repo: &Path, restored: Vec<SurrogateText>) -> RestoredFiles {
+        if restored.is_empty() {
+            return RestoredFiles::default();
+        }
+        let again = live.scan.read(repo, None);
+        let confirms = |path: &SurrogateText| again.findings.iter().any(|finding| finding.confidence == Confidence::Confirmed && finding.path == *path);
+        let (still_carrying, clean) = restored.into_iter().partition(|path| again.unread || confirms(path));
+        RestoredFiles { clean, still_carrying, suspicious: again.suspicious, unread: again.unread }
+    }
+
+    /// Tell whether a suspicious finding the first scan gave is outside the restored files or given again by the second read.
+    fn still_suspicious(&self, finding: &Finding) -> bool {
+        !self.clean.contains(&finding.path) || self.suspicious.iter().any(|found| found.path == finding.path && found.signature_id == finding.signature_id)
+    }
+}
+
 /// Join the parts that are not empty, semicolon-separated.
 fn joined(first: &str, second: &str) -> String {
     [first, second].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("; ")
@@ -190,7 +217,12 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let accepted_behind_links = confirmed_behind_links.clone().only(|_, name| accepted.iter().any(|finding| finding.path == *name));
     let (mut removed, not_cleaned) = clean(repo, &condemned, live.markers, judge);
     let own_files: Vec<Finding> = condemned.iter().filter(|finding| !removed.named().contains(&finding.path) && !reached_through_a_link(repo, &finding.path)).cloned().collect();
-    removed.stripped.extend((live.restore_own_files)(&own_files));
+    let restored = RestoredFiles::read_again(live, repo, (live.restore_own_files)(&own_files));
+    removed.stripped.extend(restored.clean.iter().cloned());
+    removed.refused.extend(restored.still_carrying.iter().cloned());
+    if restored.unread {
+        scan_error = NOT_READ_IN_FULL.to_string();
+    }
     removed.refused.extend(once(accepted.iter().map(path_of)));
     removed.left_behind = infected_behind_links.left(repo);
     let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path) || accepted.iter().any(|finding| finding.path == *path)).collect();
@@ -264,7 +296,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let not_taken_out = staged_only.iter().filter(|path| staged.contains(path) || still_carries(path) != Some(false)).cloned().collect();
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
-        suspicious: to_review.left(repo),
+        suspicious: to_review.left(repo).into_iter().filter(|finding| restored.still_suspicious(finding)).collect(),
         behind_a_link,
         unjudged_links,
         left_alone: named.iter().filter(|path| !dealt.contains(*path)).cloned().collect(),
