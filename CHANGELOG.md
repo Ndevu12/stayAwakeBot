@@ -19,6 +19,10 @@ reader, not the mechanism or the weakness it closed.
   `saw fix` takes it out. Both called the repository clean until the folder was there.
 - `saw fix` takes a staged link such as `.vscode/tasks.json` out of your staged changes when it opens an infected file
   that your last commit already stores. It said "your checkout is clean", and the next commit infected every clone.
+- `saw fix amend` names a settings file of your own that your last commit opens through a link in another letter case,
+  as it does through a direct link. It took the file out of your history without asking.
+- `saw fix amend` repairs each version of a file in a folder your `exclude_dirs` setting leaves out on its own. When one
+  version could not be repaired, it left every version in your history and counted each finding as a file.
 
 ## [1.2.0] - 2026-12-26
 

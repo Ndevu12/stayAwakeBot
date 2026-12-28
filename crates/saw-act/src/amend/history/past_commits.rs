@@ -45,7 +45,7 @@ pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip:
             }
         };
         if held.is_some_and(|held| held.oid == entry.oid) && !reading.scan.is_judged_beside(&entry.path) {
-            out.manual.push(format!("{} in {}", entry.path.with_surrogates_replaced(), &entry.commit[..entry.commit.len().min(12)]));
+            out.name_for_recovery(&entry.path, &entry.commit);
             out.named.insert((entry.path.clone(), entry.oid.clone()));
             continue;
         }
