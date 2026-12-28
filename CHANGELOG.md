@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-28
+
 ### Fixed
 - A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
   followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
@@ -2805,7 +2807,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.0...v1.0.1
