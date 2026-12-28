@@ -54,11 +54,13 @@ pub fn code_loader_repair<'a>(path: &str, signatures: &[Signature]) -> Repair<'a
 }
 
 /// Decide how each confirmed version in history is repaired at the stored file it was read from, given the paths another step already
-/// rewrites. A version `skip` leaves to another step under the file's own path is left to it.
+/// rewrites. A version `skip` leaves to another step under the file's own path is left to it, one the last commit opens through a link
+/// and no repair cleans is named.
 pub fn place_history_findings<'a>(reading: &Reading<'_>, placing: &Placing<'a>, found: &[(Finding, Introduced)], skip: Skip<'_>, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let names = found.iter().map(|(_, entry)| &entry.path).collect();
     let commits: Vec<String> = out.region.keys().cloned().collect();
-    let Some(stored) = stored_files(reading.objects, commits.iter(), &names) else {
+    let last_commit = ["HEAD".to_string()];
+    let (Some(stored), Some(opened_now)) = (stored_files(reading.objects, commits.iter(), &names), stored_files(reading.objects, last_commit.iter(), &names)) else {
         out.unread.extend(found.iter().map(|(_, entry)| every_copy(&entry.path)));
         return;
     };
@@ -73,7 +75,9 @@ pub fn place_history_findings<'a>(reading: &Reading<'_>, placing: &Placing<'a>, 
                 continue;
             }
             let is_accepted = file != &entry.path && placing.judge.is_accepted_at_its_file(finding, file);
-            if is_accepted || !place_history_finding(reading, placing, finding, &Introduced { commit: commit.clone(), ..entry.clone() }, file, owned_paths, out) {
+            let opened_by_the_last_commit = file != &entry.path && opened_now.get(&(entry.path.clone(), entry.oid.clone())).is_some_and(|files| files.contains_key(file));
+            let version = Introduced { commit: commit.clone(), ..entry.clone() };
+            if is_accepted || !place_history_finding(reading, placing, finding, &version, file, owned_paths, opened_by_the_last_commit, out) {
                 left.push((file.clone(), entry, commit.clone()));
             }
         }
@@ -86,7 +90,9 @@ pub fn place_history_findings<'a>(reading: &Reading<'_>, placing: &Placing<'a>, 
 }
 
 /// Decide how one confirmed version is repaired: judged by the name it was read under, repaired at the stored file. Tells whether it is.
-fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, file: &SurrogateText, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) -> bool {
+/// A version no repair cleans is taken out whole, one the path's repair alone leaves is named.
+#[allow(clippy::too_many_arguments)]
+fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, file: &SurrogateText, owned_paths: &BTreeSet<SurrogateText>, opened_by_the_last_commit: bool, out: &mut HistoryPayloads<'a>) -> bool {
     let key = (file.clone(), entry.oid.clone());
     let removes_whole = repair_for(finding).is_some_and(|change| change.action == ChangeAction::Remove);
     if foreign_path(finding).is_some() || removes_whole {
@@ -103,23 +109,26 @@ fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, findi
     let text = objects.blob_text(&entry.oid);
     let (path, name) = (file.with_surrogates_replaced(), entry.path.with_surrogates_replaced());
     let confirms = |cleaned: &str| [&path, &name].into_iter().any(|name| placing.judge.confirms(cleaned.as_bytes(), name, false).is_some());
-    let fixes: Vec<Rc<Repair<'a>>> = match out.excise.get(file) {
-        Some(known) => vec![Rc::clone(known)],
-        None => vec![Rc::new(repair_checks(finding, placing)), Rc::new(code_loader_repair(&path, placing.signatures))],
+    let cleans = |fix: &Repair<'a>| {
+        let (Some(carries), Some(corrector), Some(text)) = (&fix.carries, &fix.corrector, &text) else { return false };
+        carries(text) && corrector(text).is_some_and(|cleaned| !carries(&cleaned) && !confirms(&cleaned))
     };
-    for fix in fixes {
-        let (Some(carries), Some(corrector), Some(text)) = (&fix.carries, &fix.corrector, &text) else { continue };
-        if owned_paths.contains(file) || !carries(text) {
-            continue;
-        }
-        let Some(cleaned) = corrector(text) else { continue };
-        if !carries(&cleaned) && !confirms(&cleaned) {
-            out.excise.insert(file.clone(), fix);
-            out.repaired.insert(key);
-            return true;
-        }
+    if owned_paths.contains(file) {
+        return false;
     }
-    if owned_paths.contains(file) || out.excise.contains_key(file) {
+    let candidates = || [Rc::new(repair_checks(finding, placing)), Rc::new(code_loader_repair(&path, placing.signatures))];
+    let known = out.excise.get(file).cloned();
+    let fixes: Vec<Rc<Repair<'a>>> = match &known {
+        Some(known) => vec![Rc::clone(known)],
+        None => candidates().into(),
+    };
+    if let Some(fix) = fixes.into_iter().find(|fix| cleans(fix)) {
+        out.excise.insert(file.clone(), fix);
+        out.repaired.insert(key);
+        return true;
+    }
+    let another_repair_cleans = known.is_some() && candidates().iter().any(|fix| cleans(fix));
+    if another_repair_cleans || opened_by_the_last_commit {
         return false;
     }
     take_out(key, &entry.commit, out);
@@ -128,7 +137,7 @@ fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, findi
 
 /// Name a version for the operator to recover by hand.
 fn leave_to_the_operator(file: &SurrogateText, entry: &Introduced, commit: &str, out: &mut HistoryPayloads<'_>) {
-    out.manual.push(format!("{} in {}", file.with_surrogates_replaced(), &commit[..commit.len().min(12)]));
+    out.name_for_recovery(file, commit);
     out.named.extend([(file.clone(), entry.oid.clone()), (entry.path.clone(), entry.oid.clone())]);
 }
 

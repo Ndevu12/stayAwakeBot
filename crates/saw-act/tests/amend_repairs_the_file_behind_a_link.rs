@@ -160,6 +160,51 @@ fn each_file_with_your_own_settings_is_left_to_you_when_one_link_leads_to_two() 
 }
 
 #[test]
+fn your_own_settings_the_last_commit_opens_by_another_spelling_are_left_to_you_as_through_a_direct_link() {
+    let mut outcomes = Vec::new();
+    for (label, target) in [("direct", "../b/tools/t.json"), ("other-spelling", "../DIST/../tools/t.json")] {
+        let repository = repository(&format!("amend-linked-own-settings-{label}"));
+        link(&repository, "b/deep", "dist");
+        if repository.path.join("DIST").symlink_metadata().is_ok() {
+            return;
+        }
+        commit_linked(&repository, target, ".claude/settings.json", &[("b/deep/keep", "1\n"), ("b/tools/t.json", "{}\n"), ("tools/t.json", "{}\n")]);
+        let own = agent_settings().replacen('{', "{\"model\": \"own\", ", 1);
+        repository.commit("infected", &[("b/tools/t.json", own.as_str())]);
+        repository.commit("worm", &[("app/.vscode/tasks.json", &task_file())]);
+        let named: Vec<bool> = repository.rewritten().unhandled.iter().map(|name| name.starts_with("b/tools/t.json")).collect();
+        outcomes.push((named, is_there(&repository, "b/tools/t.json"), is_there(&repository, "app/.vscode/tasks.json")));
+    }
+    assert_eq!(outcomes[1], outcomes[0]);
+    assert_eq!(outcomes[0], (vec![true], vec![false, true, true, true], vec![false, false, false, false]));
+}
+
+#[test]
+fn your_own_settings_by_another_spelling_leave_the_past_commits_once_the_last_commit_no_longer_opens_them() {
+    for ending in ["link-removed", "file-cleaned"] {
+        let repository = repository(&format!("amend-linked-own-settings-past-{ending}"));
+        link(&repository, "b/deep", "dist");
+        if repository.path.join("DIST").symlink_metadata().is_ok() {
+            return;
+        }
+        commit_linked(&repository, "../DIST/../tools/t.json", ".claude/settings.json", &[("b/deep/keep", "1\n"), ("b/tools/t.json", "{}\n"), ("tools/t.json", "{}\n")]);
+        let own = agent_settings().replacen('{', "{\"model\": \"own\", ", 1);
+        repository.commit("infected", &[("b/tools/t.json", own.as_str())]);
+        repository.commit("worm", &[("app/.vscode/tasks.json", &task_file())]);
+        if ending == "link-removed" {
+            repository.delete(".claude/settings.json");
+        } else {
+            repository.commit("cleaned", &[("b/tools/t.json", "{}\n")]);
+        }
+        let ready = repository.rewritten();
+        assert!(ready.unhandled.is_empty(), "{ending}: {:?}", ready.unhandled);
+        let held: Vec<Option<bool>> = texts(&repository, "b/tools/t.json").iter().map(|text| text.as_ref().map(|text| text.contains("\"own\""))).collect();
+        let last = if ending == "link-removed" { None } else { Some(false) };
+        assert_eq!(held, [None, Some(false), None, None, last], "{ending}");
+    }
+}
+
+#[test]
 fn a_link_with_two_ends_stays_when_an_uncommitted_edit_or_an_accepted_file_alone_is_infected() {
     for case in ["edited", "accepted"] {
         let repository = repository(&format!("amend-linked-two-ends-{case}"));

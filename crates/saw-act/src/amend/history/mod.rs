@@ -120,3 +120,13 @@ pub struct HistoryPayloads<'a> {
     /// The number of versions a bounded read stopped at, or 0.
     pub cut_at: usize,
 }
+
+impl HistoryPayloads<'_> {
+    /// Name a version for the operator to recover by hand, once whatever number of findings it raises.
+    pub fn name_for_recovery(&mut self, file: &SurrogateText, commit: &str) {
+        let named = format!("{} in {}", file.with_surrogates_replaced(), &commit[..commit.len().min(12)]);
+        if !self.manual.contains(&named) {
+            self.manual.push(named);
+        }
+    }
+}
