@@ -5,6 +5,7 @@ use std::path::Path;
 use saw_model::finding::Finding;
 
 use super::build::FixParts;
+use super::checkout_recovery::recover_in_checkout;
 use crate::remediation::kept_copies::remove_fixed;
 use crate::remediation::live::{CheckoutChoices, CheckoutResult, LiveCheckout, clean_checkout};
 use crate::remediation::preserve::Checkout;
@@ -22,6 +23,7 @@ pub fn clean_operator_checkout(parts: &FixParts<'_>, repo: &Path, choices: &Chec
         exclude_dirs: parts.exclude_dirs,
         max_file_bytes: parts.max_file_bytes,
         take_settings: &|found: &[Finding]| parts.settings.take_out_payload_settings(repo, found),
+        restore_own_files: &|found: &[Finding]| recover_in_checkout(parts, repo, found),
         remove_kept_copies: &|| remove_fixed(repo, parts.proven_copies),
         stamp: parts.stamp,
     };

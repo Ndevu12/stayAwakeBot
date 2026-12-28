@@ -7,7 +7,8 @@ description: saw fix — clean detected findings on a branch and publish them on
 Clean detected findings **on a branch**. By default `fix` prepares `security/auto-clean` locally and
 stops — no push, no PR, no network — for you to review. On a confirmed infection it also clears
 the checkout you are standing in: the files it confirms, the installed tree, generated build
-outputs, and the lockfile (the lockfile is kept on CI). A merge finding that is still live in the
+outputs, and the lockfile (the lockfile is kept on CI). In a file of your own, only the payload goes and the lines
+you wrote stay. A merge finding that is still live in the
 working tree is restored there; the merge commit is left in history. A merge commit that carries a
 known payload reads infected until `saw fix amend` takes it out of history; for such a merge alone,
 `saw fix` changes nothing in your checkout. `--pr` pushes and opens or

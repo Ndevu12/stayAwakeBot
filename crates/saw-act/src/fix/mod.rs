@@ -13,6 +13,7 @@ mod build;
 mod build_parts;
 mod changed_files;
 mod checkout_files;
+mod checkout_recovery;
 mod checkout_grade;
 mod dependency_chooser;
 mod discarded;

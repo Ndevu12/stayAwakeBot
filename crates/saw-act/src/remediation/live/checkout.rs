@@ -189,6 +189,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let (accepted, condemned): (Vec<Finding>, Vec<Finding>) = findings.iter().cloned().partition(|finding| confirmed_behind_links.leads_to_an_accepted_file(finding, judge));
     let accepted_behind_links = confirmed_behind_links.clone().only(|_, name| accepted.iter().any(|finding| finding.path == *name));
     let (mut removed, not_cleaned) = clean(repo, &condemned, live.markers, judge);
+    let own_files: Vec<Finding> = condemned.iter().filter(|finding| !removed.named().contains(&finding.path) && !reached_through_a_link(repo, &finding.path)).cloned().collect();
+    removed.stripped.extend((live.restore_own_files)(&own_files));
     removed.refused.extend(once(accepted.iter().map(path_of)));
     removed.left_behind = infected_behind_links.left(repo);
     let left_behind_links: Vec<SurrogateText> = removed.unfinished().into_iter().filter(|path| reached_through_a_link(repo, path) || accepted.iter().any(|finding| finding.path == *path)).collect();

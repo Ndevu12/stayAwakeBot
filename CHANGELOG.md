@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- `saw fix` takes a payload out of a file of your own in your checkout, such as `app.config.js`, and keeps the
+  lines you wrote. It repaired the file only on its branch and said your checkout was not clean, and your next build
+  ran the payload.
+
 ## [1.2.1] - 2026-12-28
 
 ### Fixed

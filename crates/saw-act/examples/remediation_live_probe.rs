@@ -157,6 +157,7 @@ fn checkout_answer(case: &Json, markers: &GitignoreMarkers) -> Json {
         exclude_dirs: &exclude_dirs,
         max_file_bytes: case["max_file_bytes"].as_u64().unwrap_or(2_000_000),
         take_settings: &take_settings,
+        restore_own_files: &|_| Vec::new(),
         remove_kept_copies: &copies,
         stamp: &stamp,
     };
