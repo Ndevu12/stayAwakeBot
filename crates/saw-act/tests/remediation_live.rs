@@ -114,6 +114,7 @@ fn cleared_by(
         exclude_dirs: &exclude_dirs,
         max_file_bytes: 1_000_000,
         take_settings,
+        restore_own_files: &|_| Vec::new(),
         remove_kept_copies: &|| (Vec::new(), Vec::new()),
         stamp: "2026-01-02-030405",
     };

@@ -35,6 +35,8 @@ pub struct LiveCheckout<'a> {
     pub exclude_dirs: &'a BTreeSet<String>,
     pub max_file_bytes: u64,
     pub take_settings: &'a dyn Fn(&[Finding]) -> SettingsRemoval,
+    /// Restore the files of the operator's own the findings confirm from the clean version git proves, naming those restored.
+    pub restore_own_files: &'a dyn Fn(&[Finding]) -> Vec<SurrogateText>,
     pub remove_kept_copies: &'a dyn Fn() -> (Vec<String>, Vec<String>),
     pub stamp: &'a str,
 }
