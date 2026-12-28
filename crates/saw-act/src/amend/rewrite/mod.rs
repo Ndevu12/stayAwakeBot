@@ -15,6 +15,7 @@ mod past;
 mod plan_state;
 mod rebuilt;
 mod remembering;
+mod staged_ends;
 mod targets;
 mod verified;
 

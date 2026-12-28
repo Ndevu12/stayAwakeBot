@@ -187,3 +187,18 @@ fn a_file_the_last_commit_stores_is_named_when_only_the_checkout_has_the_link_to
     let after = amended(&isolated, &repo);
     assert!(after.checkout_settled && !after.checkout.iter().any(|clause| clause.contains("tools/t.json")), "{:?}", after.checkout);
 }
+
+#[test]
+fn a_staged_file_a_committed_link_opens_is_taken_out_and_the_link_stays() {
+    let isolated = Isolated::new("amend-linked-file-staged").unwrap();
+    isolated.folder("repo/.vscode").unwrap();
+    std::os::unix::fs::symlink("../tools/t.json", isolated.root().join("repo/.vscode/tasks.json")).unwrap();
+    let repo = repository(&isolated, &["export const one = 1;\n"]);
+    isolated.file("repo/tools/t.json", infected_tasks().as_bytes()).unwrap();
+    let git = |args: &[&str]| support::fixture_git(isolated.sandbox().env().os_variables(), &repo, args, &[]);
+    git(&["add", "tools/t.json"]);
+    let outcome = amended(&isolated, &repo);
+    assert!(!repo.join("tools/t.json").exists() && git(&["ls-files", "--", "tools/t.json"]).is_empty(), "{:?}", outcome.checkout);
+    assert!(repo.join(".vscode/tasks.json").is_symlink() && outcome.checkout_settled, "{:?}", outcome.checkout);
+    assert!(outcome.checkout.iter().any(|clause| clause == "took 1 confirmed file(s) out of your staged changes"), "{:?}", outcome.checkout);
+}

@@ -19,6 +19,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::{Found, RewriteRun};
 use super::copies::{held_nothing_else, split_by_confirmed, was_there_before};
 use super::plan_state::{At, CleanStep, Plan, RepairFor, refused_alone};
+use super::staged_ends::opens_a_file_only_staged;
 use crate::amend::history::{ByEveryName, LinkedFiles, StoredEnd, add_file_findings, code_loader_repair, committed_scan, every_copy, naming_unread, repair_checks, stored_entry};
 use crate::amend::plan::{Scheduled, add_version_carriers, carrying_commits, confirmed_deliveries, content_targets, foreign_history, foreign_targets, former_paths, predates_content_targets, register_purge};
 use crate::fix::FolderScan;
@@ -235,6 +236,9 @@ fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) 
         }
         let outcome = (|| -> Result<Option<AmendOutcome>, Unread> {
             let Some(entry) = stored_entry(at.objects, "HEAD", &path)? else { return Ok(None) };
+            if opens_a_file_only_staged(at.objects, &path, &entry) {
+                return Ok(None);
+            }
             match take_foreign(at, plan, &path, &entry.oid, true)? {
                 Foreign::Refused(cause, detail) => return Ok(Some(plan.refuse(display, cause, &detail))),
                 Foreign::Taken => {}
