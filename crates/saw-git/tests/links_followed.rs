@@ -63,7 +63,7 @@ impl Repository {
         let repository = GitRepo::new(Path::new(&self.path), &self.git, None);
         let led_to = repository.led_to(&asked).unwrap();
         for ((commit, path), led_to) in asked.iter().zip(&led_to) {
-            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).remove(0).unwrap();
+            let in_an_index = repository.led_to_in_a_listing(&self.listed(commit), std::slice::from_ref(path)).unwrap().remove(0).remove(0).led_to.unwrap();
             match (led_to, &in_an_index) {
                 (LedTo::Folder(place, _), LedTo::Folder(there, _)) => assert_eq!(place, there, "{path:?}"),
                 _ => assert_eq!(led_to, &in_an_index, "{path:?}"),
@@ -244,7 +244,7 @@ fn a_path_of_an_index_is_followed_to_each_end_the_versions_of_a_conflict_give_it
         let mut held = listed.clone();
         held.extend(entries.into_iter().map(|(path, versions)| (SurrogateText::from(path), versions.into_iter().map(version).collect())));
         let ends = GitRepo::new(&repository.path, &repository.git, None).led_to_in_a_listing(&held, &["link".into()])?;
-        let mut files: Vec<String> = ends[0].iter().filter_map(|end| if let Ok(LedTo::File(file, _)) = end { Some(file.with_surrogates_replaced().to_string()) } else { None }).collect();
+        let mut files: Vec<String> = ends[0].iter().filter_map(|way| if let Ok(LedTo::File(file, _)) = &way.led_to { Some(file.with_surrogates_replaced().to_string()) } else { None }).collect();
         files.sort();
         Some(files)
     };
