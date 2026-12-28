@@ -7,7 +7,7 @@ use std::path::Path;
 
 use saw_model::finding::Finding;
 use saw_platform::files::presence::anything_at;
-use saw_platform::files::{is_reached_directly, is_safe_write_target, path_text};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_text, with_every_folder_there, with_its_folder_there};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -59,7 +59,7 @@ impl Applying<'_> {
         if verdict != CARRIES && verdict != CHANGED {
             return Ok(Some(verdict));
         }
-        if !target.exists() && !target.is_symlink() {
+        if with_its_folder_there(&target).symlink_metadata().is_err() {
             return Ok(Some(ABSENT.into()));
         }
         if !delete_stays_in(self.root, &target) {
@@ -80,7 +80,7 @@ impl Applying<'_> {
     fn strip(&self, change: &Change) -> Result<Option<String>, ChangeError> {
         let target = under(self.root, &change.path)?;
         let relative = target.strip_prefix(self.root).unwrap_or(&target).to_path_buf();
-        if !target.exists() {
+        if !with_every_folder_there(&target).exists() {
             return Ok(Some(ABSENT.into()));
         }
         if !is_safe_write_target(&target, self.root) {

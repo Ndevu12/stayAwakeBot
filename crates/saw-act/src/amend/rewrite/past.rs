@@ -58,7 +58,9 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
     let mut payloads = HistoryPayloads::default();
     let (mut decided, mut undecided) = (BTreeSet::new(), BTreeSet::new());
     for finding in plan.scan_findings.iter().filter(|finding| confirmed_for_removal(finding) && !finding.advisory_only && !finding.path.with_surrogates_replaced().is_empty()) {
-        note_decided(at.objects, "HEAD", at.linked.file_behind(&finding.path), &mut decided, &mut undecided, &mut plan.unread);
+        for file in at.linked.files_or_itself(&finding.path) {
+            note_decided(at.objects, "HEAD", file, &mut decided, &mut undecided, &mut plan.unread);
+        }
     }
     let mut owned: BTreeSet<SurrogateText> = plan.clean.keys().cloned().collect();
     owned.extend(plan.substitutes.by_path.keys().cloned());

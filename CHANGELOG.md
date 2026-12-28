@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- A link such as `.vscode/tasks.json` that goes in and out of a folder that is not there yet, such as `node_modules`, is
+  followed like after the install. A payload behind it is found by `saw scan` and by the check before a push, and
+  `saw fix` takes it out. Both called the repository clean until the folder was there.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

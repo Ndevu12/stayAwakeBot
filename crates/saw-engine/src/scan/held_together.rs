@@ -77,12 +77,12 @@ pub(super) fn held_together(objects: &GitRepo<'_>, beside: impl Fn(&SurrogateTex
 
 /// Pair the versions of two paths, or of the files links there lead to, in each commit that holds both.
 fn pair(objects: &GitRepo<'_>, (path, beside): (&SurrogateText, &SurrogateText), versions: &[Introduced], commits: &[String], held: &mut HeldTogether) {
-    let Some(led_to) = objects.files_led_to(commits, &[path.clone(), beside.clone()]) else {
+    let Some(in_each_view) = objects.with_and_without_missing_folders(|objects| objects.files_led_to(commits, &[path.clone(), beside.clone()])) else {
         held.unread.insert(path.clone());
         return;
     };
     let mut met = BTreeSet::new();
-    for (commit, here) in commits.iter().zip(led_to) {
+    for (commit, here) in in_each_view.into_iter().flat_map(|led_to| commits.iter().zip(led_to)) {
         let [Some(own), Some(other)] = here.as_slice() else { continue };
         let Some(version) = versions.iter().find(|version| version.path == *path && version.oid == *own && !version.link) else { continue };
         if met.insert((own.clone(), other.clone())) {

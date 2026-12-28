@@ -8,6 +8,7 @@ use saw_model::finding::{Confidence, Finding};
 use saw_model::fix_report::questions::UncertainItem;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use super::content::with_their_files;
 use super::{PlanRepo, Survives, clean_ancestor, short};
 use crate::amend::history::{LinkedFiles, naming_unread, stored_entry};
 use crate::remediation::delivery::Origin;
@@ -18,8 +19,7 @@ pub fn unhandled_items(repo: &PlanRepo<'_>, findings: &[Finding], linked: &Linke
     let objects = repo.objects;
     let mut out = Vec::new();
     let mut seen: BTreeSet<SurrogateText> = BTreeSet::new();
-    for finding in findings {
-        let path = linked.file_behind(&finding.path);
+    for (finding, path) in with_their_files(findings.iter(), linked) {
         if !unhandled.contains(path) || seen.contains(path) {
             continue;
         }

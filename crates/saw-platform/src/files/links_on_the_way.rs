@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::stands_in::walk_down;
 
 /// The most links followed for one path.
-const MOST_LINKS: usize = 64;
+pub(super) const MOST_LINKS: usize = 64;
 
 /// The way an absolute path leads: each link followed, once, and the place it ends at.
 pub struct WayFollowed {

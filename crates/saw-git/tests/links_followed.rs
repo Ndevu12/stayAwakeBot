@@ -106,6 +106,19 @@ fn a_target_that_names_no_stored_file_leads_to_nothing() {
 }
 
 #[test]
+fn a_target_through_a_folder_no_commit_holds_leads_where_it_leads_with_the_folder_there() {
+    let repository = Repository::new("links-missing-folder");
+    for target in ["../node_modules/../tools/t.json", "../a/b/../../tools/t.json", "../tools/none/../t.json"] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), repository.file(&commit, "tools/t.json"), "{target}");
+    }
+    for target in ["../node_modules/t.json", "../node_modules/..", "../tools/t.json/../t.json"] {
+        let commit = repository.commit(&["tools/t.json"], &[(".vscode/tasks.json", target)]);
+        assert_eq!(repository.led_to(&commit, ".vscode/tasks.json").file(), None, "{target}");
+    }
+}
+
+#[test]
 fn a_linked_folder_gives_its_files_by_its_own_name() {
     let repository = Repository::new("links-folder");
     let commit = repository.commit(&["tools/e/tasks.json"], &[(".vscode", "tools/e"), ("app/.vscode", "../.vscode")]);
@@ -165,13 +178,13 @@ fn a_link_leads_on_through_a_folder_whose_files_no_commit_holds() {
     let first = repository.commit(&["tools/t.json"], &[]);
     repository.make(&["update-index", "--add", "--cacheinfo", &format!("160000,{first},sub")]);
     fs::create_dir_all(repository.path.join("sub")).unwrap();
-    for target in ["../sub/../tools/t.json", "../sub/deep/../../tools/t.json", "../.git/../tools/t.json", "../.git/refs/heads/../../../tools/t.json", "../.GIT/../tools/t.json"] {
+    for target in ["../sub/../tools/t.json", "../sub/deep/../../tools/t.json", "../.git/../tools/t.json", "../.git/refs/heads/../../../tools/t.json", "../.GIT/../tools/t.json", "../tools/.git/../t.json"] {
         let commit = repository.commit(&[], &[(".vscode/tasks.json", target), ("again", ".vscode/tasks.json")]);
         for name in [".vscode/tasks.json", "again"] {
             assert_eq!(repository.led_to(&commit, name), repository.file(&commit, "tools/t.json"), "{name} {target}");
         }
     }
-    for target in ["../sub", "../sub/t.json", "../.git/config", "../tools/.git/../t.json"] {
+    for target in ["../sub", "../sub/t.json", "../.git/config", "../tools/.git/t.json"] {
         let commit = repository.commit(&[], &[(".vscode/tasks.json", target)]);
         assert_eq!(repository.led_to(&commit, ".vscode/tasks.json"), LedTo::Nothing, "{target}");
     }

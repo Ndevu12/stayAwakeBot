@@ -29,12 +29,19 @@ impl LocalRun<'_> {
     /// Pair the files judged beside one another in the folders of the named ones, in any letter case, in each commit where no parent holds
     /// the same two versions together. Gives each pair once, None when git could not answer.
     pub fn brought_together(&self, repo: &Path, named: &BTreeSet<SurrogateText>, commits: &[CommitInRole]) -> Option<Vec<[Introduced; 2]>> {
+        let in_each_view = GitRepo::new(repo, self.git, None).with_and_without_missing_folders(|objects| self.brought_together_in(objects, named, commits))?;
+        let mut met: BTreeSet<[Version; 2]> = BTreeSet::new();
+        let versions = |pair: &[Introduced; 2]| pair.each_ref().map(|file| (file.path.clone(), file.oid.clone()));
+        Some(in_each_view.into_iter().flatten().filter(|pair| met.insert(versions(pair))).collect())
+    }
+
+    /// Pair the files as `brought_together` does, asking the given objects.
+    fn brought_together_in(&self, objects: &GitRepo<'_>, named: &BTreeSet<SurrogateText>, commits: &[CommitInRole]) -> Option<Vec<[Introduced; 2]>> {
         let folders: Vec<SurrogateText> = named.iter().map(|path| folder_of(path.view())).collect::<BTreeSet<_>>().into_iter().collect();
         let asked: Vec<String> = commits.iter().flat_map(|(commit, parents, _)| std::iter::once(commit).chain(parents)).collect::<BTreeSet<_>>().into_iter().cloned().collect();
-        let objects = GitRepo::new(repo, self.git, None);
         let held: BTreeMap<&String, Vec<Vec<FolderAt>>> = asked.iter().zip(objects.folders_in_any_case(&asked, &folders)?).collect();
         let contents = objects.folder_entries(&held.values().flatten().flatten().map(|(_, id)| id.clone()).collect())?;
-        let through_links = self.files_through_links(&objects, &held, &contents)?;
+        let through_links = self.files_through_links(objects, &held, &contents)?;
         let mut pairs_in: BTreeMap<(&[FolderAt], &[Version]), BTreeSet<[Version; 2]>> = BTreeMap::new();
         for (spellings, linked) in held.iter().flat_map(|(commit, folders)| folders.iter().zip(&through_links[*commit])) {
             pairs_in.entry((spellings, linked)).or_insert_with(|| self.pairs_in(spellings, linked, &contents));

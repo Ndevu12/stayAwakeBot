@@ -19,8 +19,8 @@ pub fn opened_in_the_last_commit(git: &Git, repo: &Path) -> Option<LinkedFolders
         return Some(LinkedFolders::default());
     }
     let asked: Vec<(String, SurrogateText)> = names_through_links(&head_entries(git, repo)?).into_iter().map(|name| ("HEAD".to_string(), name)).collect();
-    let led_to = GitRepo::new(repo, git, None).led_to_where_held(&asked)?;
-    Some(files_led_to(asked.into_iter().map(|(_, name)| name).zip(led_to)))
+    let in_each_view = GitRepo::new(repo, git, None).with_and_without_missing_folders(|objects| objects.led_to_where_held(&asked))?;
+    Some(files_led_to(in_each_view.into_iter().flat_map(|led_to| asked.iter().map(|(_, name)| name.clone()).zip(led_to))))
 }
 
 /// Find each file the index gives a tool's name through links, whichever versions of a conflict are kept. None when git could not answer.
@@ -30,8 +30,9 @@ pub fn opened_in_the_index(git: &Git, repo: &Path) -> Option<LinkedFolders> {
     }
     let staged = index_entries(git, repo)?;
     let names: Vec<SurrogateText> = names_through_links(&staged).into_iter().collect();
-    let led_to = GitRepo::new(repo, git, None).led_to_in_a_listing(&staged, &names)?;
-    Some(files_led_to(names.into_iter().zip(led_to).flat_map(|(name, ends)| ends.into_iter().map(move |led_to| (name.clone(), led_to)))))
+    let in_each_view = GitRepo::new(repo, git, None).with_and_without_missing_folders(|objects| objects.led_to_in_a_listing(&staged, &names))?;
+    let ends = in_each_view.into_iter().flat_map(|led_to| names.iter().zip(led_to));
+    Some(files_led_to(ends.flat_map(|(name, ends)| ends.into_iter().map(|led_to| (name.clone(), led_to)))))
 }
 
 /// Pair each file with the name that led to it, a name that is the file itself left out.

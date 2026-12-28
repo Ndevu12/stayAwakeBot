@@ -22,7 +22,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
 use super::ScanSession;
-use super::commit_copy::{CommitCopy, Held};
+use super::commit_copy::{CommitCopy, Held, HeldNow};
 use crate::examiner::folder::exact_name;
 use crate::planner::PlannedTarget;
 use crate::policy::Policy;
@@ -148,7 +148,7 @@ impl Base<'_> {
     /// Tell whether the change made a file the base does not have, or gave one back what it holds in a commit.
     fn brought_back(&self, root: &Path, commit: &str, name: &SurrogateText) -> bool {
         let Some(now) = self.holds_now(root, name) else { return false };
-        self.files.holds(name).is_none() || (!self.has_the_same(root, name) && self.holds_what(commit, name, &now))
+        self.files.holds(name).is_none() || (!self.has_the_same(root, name) && self.holds_what(commit, name, &now.held))
     }
 
     /// Tell whether a commit holds this at a name, yes when git does not give what it holds there.
@@ -161,26 +161,27 @@ impl Base<'_> {
         })
     }
 
-    /// Tell whether a name holds the same in the base as now, a link and the file it leads to together. A file's text is compared with each `\r\n` read as `\n`.
+    /// Tell whether a name holds the same in the base as now, a link and the file it leads to together, and opened there when it opens now. A file's text is compared with each `\r\n` read as `\n`.
     fn has_the_same(&self, root: &Path, name: &SurrogateText) -> bool {
         if let Some(known) = self.unchanged.borrow().get(name) {
             return *known;
         }
-        let same = match (self.holds_now(root, name), self.files.holds(name)) {
-            (Some(Held::File(here)), Some(Held::File(there))) => same_text(&here, &there),
-            (Some(Held::Link(here, file_here)), Some(Held::Link(there, file_there))) => {
+        let held = self.holds_now(root, name).zip(self.files.holds(name)).filter(|(now, before)| before.opens || !now.opens);
+        let same = match held.map(|(now, before)| (now.held, before.held)) {
+            Some((Held::File(here), Held::File(there))) => same_text(&here, &there),
+            Some((Held::Link(here, file_here), Held::Link(there, file_there))) => {
                 here == there && file_here.is_some() == file_there.is_some() && file_here.iter().zip(&file_there).all(|(here, there)| same_text(here, there))
             }
-            _ => false,
+            None | Some(_) => false,
         };
         self.unchanged.borrow_mut().insert(name.clone(), same);
         same
     }
 
-    fn holds_now(&self, root: &Path, name: &SurrogateText) -> Option<Held> {
+    fn holds_now(&self, root: &Path, name: &SurrogateText) -> Option<HeldNow> {
         match &self.bare {
             Some(files) => files.holds(name),
-            None => Held::at(&root.join(path_of_text(name)?)),
+            None => HeldNow::at(&root.join(path_of_text(name)?)),
         }
     }
 }

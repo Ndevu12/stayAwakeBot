@@ -10,7 +10,7 @@ use saw_git::holds_a_file::repository_around;
 use saw_git::working_tree::listed_entries::{Entries, index_entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
 use saw_model::finding::Finding;
-use saw_platform::files::{is_safe_write_target, path_of_text, path_text, same_place};
+use saw_platform::files::{is_safe_write_target, path_of_text, path_text, same_place, with_every_folder_there};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
@@ -164,7 +164,7 @@ fn links_of(entries: &Entries, folder: Option<&SurrogateText>) -> Vec<PathBuf> {
 /// Name the files a tool reads through each link.
 fn names_through_links(root: &Path, links: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut listing = FilesThroughLinks::below(root);
-    links.into_iter().flat_map(|link| if root.join(&link).is_dir() { listing.of(&link).unwrap_or_default() } else { vec![link] }).collect()
+    links.into_iter().flat_map(|link| if with_every_folder_there(&root.join(&link)).is_dir() { listing.of(&link).unwrap_or_default() } else { vec![link] }).collect()
 }
 
 /// Give an entry for each submodule that holds the file of a finding: one for those a fix of the submodule finds, and one for those only a name outside it gives away.

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_model::finding::{Confidence, Finding};
-use saw_platform::files::path_of_text;
+use saw_platform::files::{path_of_text, with_its_folder_there};
 use saw_platform::files::presence::is_link;
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -50,6 +50,7 @@ impl InfectedBehindLinks {
 /// Give the file a link leads to when it carries a payload under the link's name.
 fn infected_file_behind(root: &Path, link: &SurrogateText, judge: &dyn ContentJudge) -> Option<PathBuf> {
     let place = root.join(path_of_text(link)?);
+    let place = with_its_folder_there(&place);
     let file = Some(real_path(&place)).filter(|file| is_link(&place) && file.is_file())?;
     let said = judge.confirms(&fs::read(&file).ok()?, &link.with_surrogates_replaced(), false)?;
     (!said.is_empty() && !could_not_judge(Some(&said))).then_some(file)

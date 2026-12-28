@@ -23,7 +23,7 @@ use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use committed_scan::{CommittedFiles, add_file_findings, committed_scan};
-pub use linked_files::{ByEveryName, LinkedFiles};
+pub use linked_files::{ByEveryName, LinkedFiles, StoredEnd};
 pub use past_commits::{past_versions, read_other_refs, read_past_commits};
 pub use payload_versions::{arrived_versions, every_copy, merge_payload, payload_blobs};
 pub use placement::{Placing, code_loader_repair, place_history_findings, repair_checks};

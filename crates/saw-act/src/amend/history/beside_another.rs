@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use saw_git::history::GitRepo;
 use saw_git::pushed::{Introduced, Role};
 use saw_model::finding::Confidence;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -21,11 +22,21 @@ pub fn is_malware_in(reading: &Reading<'_>, commit: &str, entry: &Introduced, li
 
 /// List the commits where a file is malware beside one of the listed files.
 fn infected_with(reading: &Reading<'_>, path: &SurrogateText, listed: &BTreeSet<SurrogateText>, commits: &[String], unread: &mut Vec<String>) -> BTreeSet<String> {
-    let held = |path: &SurrogateText| reading.objects.files_led_to(commits, std::slice::from_ref(path)).map(|held| held.into_iter().map(|mut here| here.pop().flatten()).collect::<Vec<_>>());
+    let in_each_view = reading.objects.with_and_without_missing_folders(|objects| Some(infected_in(objects, reading, path, listed, commits)));
     let mut infected = BTreeSet::new();
+    for (in_this_view, unread_in_it) in in_each_view.into_iter().flatten() {
+        infected.extend(in_this_view);
+        unread.extend(unread_in_it);
+    }
+    infected
+}
+
+/// List the commits as `infected_with` does, asking the given objects, with what could not be read.
+fn infected_in(objects: &GitRepo<'_>, reading: &Reading<'_>, path: &SurrogateText, listed: &BTreeSet<SurrogateText>, commits: &[String]) -> (BTreeSet<String>, Vec<String>) {
+    let held = |path: &SurrogateText| objects.files_led_to(commits, std::slice::from_ref(path)).map(|held| held.into_iter().map(|mut here| here.pop().flatten()).collect::<Vec<_>>());
+    let (mut infected, mut unread) = (BTreeSet::new(), Vec::new());
     let Some(own) = held(path) else {
-        unread.push(every_copy(path));
-        return infected;
+        return (infected, vec![every_copy(path)]);
     };
     let versions: Vec<Introduced> = own.iter().flatten().collect::<BTreeSet<_>>().into_iter().map(|oid| version_in_history(path, oid)).collect();
     let together = reading.scan.held_together(reading.repo, &versions, listed, commits);
@@ -39,7 +50,7 @@ fn infected_with(reading: &Reading<'_>, path: &SurrogateText, listed: &BTreeSet<
         let holds_both = |at: usize| own[at].as_ref() == Some(&version.oid) && others[at].as_ref() == Some(&beside.oid);
         infected.extend((0..commits.len()).filter(|at| holds_both(*at)).map(|at| commits[at].clone()));
     }
-    infected
+    (infected, unread)
 }
 
 /// Tell whether saw confirms the first of some versions beside the others.

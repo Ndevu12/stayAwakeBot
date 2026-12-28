@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_detect::tool_names::{is_a_tool_folder, is_read_by_a_tool};
+use saw_platform::files::with_every_folder_there;
 use saw_platform::sandbox::paths::real_path;
 
 /// Lists the files tools read through the links of one root, each folder behind them once.
@@ -31,7 +32,7 @@ impl FilesThroughLinks {
         if !folder.starts_with(&self.real_root) {
             return Ok(Vec::new());
         }
-        match fs::metadata(&place) {
+        match fs::metadata(with_every_folder_there(&place)) {
             Ok(found) if found.is_dir() => {}
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Err(error),
             _ => return Ok(Vec::new()),

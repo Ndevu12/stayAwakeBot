@@ -26,6 +26,11 @@ fn confirmed_file(finding: &Finding) -> bool {
     finding.confidence == Confidence::Confirmed && !finding.advisory_only
 }
 
+/// Pair each finding with every stored file its name leads to.
+pub(super) fn with_their_files<'f>(findings: impl Iterator<Item = &'f Finding>, linked: &'f LinkedFiles) -> impl Iterator<Item = (&'f Finding, &'f SurrogateText)> {
+    findings.flat_map(|finding| linked.files_or_itself(&finding.path).into_iter().map(move |file| (finding, file)))
+}
+
 fn names_a_commit(finding: &Finding) -> bool {
     finding.commit_sha.as_deref().is_some_and(|sha| !sha.is_empty())
 }
@@ -34,9 +39,8 @@ fn names_a_commit(finding: &Finding) -> bool {
 pub fn content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding], linked: &LinkedFiles, placing: &Placing<'a>, unread: &mut Vec<String>) -> Vec<ContentTarget<'a>> {
     let mut out: Vec<ContentTarget<'a>> = Vec::new();
     let mut seen: BTreeSet<SurrogateText> = BTreeSet::new();
-    for finding in findings.iter().filter(|finding| confirmed_file(finding)) {
-        let path = linked.file_behind(&finding.path);
-        if path.as_replaced_str().is_empty() || seen.contains(path) || names_a_commit(finding) || linked.leads_to_a_kept_file(finding, placing.judge) {
+    for (finding, path) in with_their_files(findings.iter().filter(|finding| confirmed_file(finding)), linked) {
+        if path.as_replaced_str().is_empty() || seen.contains(path) || names_a_commit(finding) || placing.judge.is_accepted_at_its_file(finding, path) {
             continue;
         }
         let repair = repair_checks(finding, placing);
@@ -84,12 +88,10 @@ pub fn predates_content_targets<'a>(objects: &GitRepo<'_>, findings: &[Finding],
 /// The paths of confirmed files removed whole: wholly foreign files, and files the working-tree fix removes.
 pub fn foreign_targets(findings: &[Finding], linked: &LinkedFiles, judge: &dyn ContentJudge) -> Vec<SurrogateText> {
     let mut out: Vec<SurrogateText> = Vec::new();
-    let open_to_removal = |finding: &&Finding| confirmed_file(finding) && !linked.leads_to_a_kept_file(finding, judge);
-    for finding in findings.iter().filter(open_to_removal) {
-        let removed = repair_for(finding).filter(|change| change.action == ChangeAction::Remove).map(|change| change.path);
-        let path = if foreign_path(finding).is_some() { Some(finding.path.clone()) } else { removed };
-        if let Some(path) = path.map(|path| linked.file_behind(&path).clone()).filter(|path| !path.as_replaced_str().is_empty() && !out.contains(path)) {
-            out.push(path);
+    let taken_whole = |finding: &&Finding| confirmed_file(finding) && (foreign_path(finding).is_some() || repair_for(finding).is_some_and(|change| change.action == ChangeAction::Remove));
+    for (finding, path) in with_their_files(findings.iter().filter(taken_whole), linked) {
+        if !judge.is_accepted_at_its_file(finding, path) && !path.as_replaced_str().is_empty() && !out.contains(path) {
+            out.push(path.clone());
         }
     }
     out
@@ -98,14 +100,13 @@ pub fn foreign_targets(findings: &[Finding], linked: &LinkedFiles, judge: &dyn C
 /// The paths of confirmed findings this rewrite neither reverts, excises from the cleaned HEAD, nor removes whole: files the operator recovers by hand.
 pub fn unhandled_confirmed(findings: &[Finding], linked: &LinkedFiles, placing: &Placing<'_>, revert_paths: &BTreeSet<SurrogateText>, cleaned_head: &BTreeMap<SurrogateText, String>, remove_paths: &BTreeSet<SurrogateText>) -> Vec<SurrogateText> {
     let mut paths: Vec<SurrogateText> = Vec::new();
-    for finding in findings {
+    for (finding, path) in with_their_files(findings.iter(), linked) {
         if !confirmed_for_removal(finding) || finding.advisory_only {
             continue;
         }
         if names_a_commit(finding) && !finding.related_paths.is_empty() {
             continue;
         }
-        let path = linked.file_behind(&finding.path);
         if revert_paths.contains(path) || remove_paths.contains(path) {
             continue;
         }

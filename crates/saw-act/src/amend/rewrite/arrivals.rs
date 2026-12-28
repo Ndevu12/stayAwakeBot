@@ -80,7 +80,7 @@ pub fn held_after<'c>(plan_repo: &'c PlanRepo<'c>, objects: &'c GitRepo<'c>, vie
 /// Put the files each delivery added to the operator, with those an earlier run recorded, and schedule the ones taken out.
 pub fn settle_arrivals(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, history: &History<'_>) -> SettledArrivals {
     let (environment, slug) = (at.run.environment, at.run.slug);
-    let mut excluded: BTreeSet<SurrogateText> = plan.scan_findings.iter().flat_map(|finding| [&finding.path, at.linked.file_behind(&finding.path)]).cloned().collect();
+    let mut excluded: BTreeSet<SurrogateText> = plan.scan_findings.iter().flat_map(|finding| std::iter::once(&finding.path).chain(at.linked.files_behind(&finding.path))).cloned().collect();
     excluded.extend(plan.asked.iter().cloned());
     excluded.extend(plan.swept.iter().cloned());
     excluded.extend(history.cleaned_at_head.iter().cloned());
