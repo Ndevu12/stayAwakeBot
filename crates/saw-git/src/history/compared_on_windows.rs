@@ -1,5 +1,6 @@
 //! Compares a stored name outside UTF-8 the way git on Windows writes it on a disk that ignores letter case.
 
+use saw_utils::characters::casefold;
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -13,7 +14,7 @@ const OUTSIDE_UTF8: char = '\0';
 const OPENING_HALVES: std::ops::RangeInclusive<u32> = 0xd800..=0xdbff;
 const CLOSING_HALVES: std::ops::RangeInclusive<u32> = 0xdc00..=0xdfff;
 
-/// Give the key a name outside UTF-8 is compared by, the name git on Windows writes in upper case, None for a name of UTF-8.
+/// Give the key a name outside UTF-8 is compared by, the name git on Windows writes in folded letter case, None for a name of UTF-8.
 pub(crate) fn compared_on_windows(name: &SurrogateText) -> Option<String> {
     name.as_str().is_none().then_some(())?;
     let bytes = encoded(name)?;
@@ -31,7 +32,7 @@ pub(crate) fn compared_on_windows(name: &SurrogateText) -> Option<String> {
         }
         rest = &rest[length..];
     }
-    Some(written.chars().map(upper_on_windows).collect())
+    Some(casefold(&written))
 }
 
 /// Give the character git on Windows writes at the start of some bytes, an opening half and the closing half after it read as one.
@@ -58,14 +59,5 @@ fn character_at(bytes: &[u8]) -> (Option<u32>, usize) {
         0xf0..=0xf4 if follows(3) && !(lead == 0xf0 && bytes[1] < 0x90) && !(lead == 0xf4 && bytes[1] >= 0x90) => (Some((u32::from(lead & 0x07) << 18) | tail(3)), 4),
         _ if lead >= FIRST_WRITTEN_AS_ITSELF => (Some(u32::from(lead)), 1),
         _ => (None, 1),
-    }
-}
-
-/// Give the character a disk on Windows compares a character by, its one upper-case letter where it has one.
-fn upper_on_windows(character: char) -> char {
-    let mut upper = character.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(one), None) => one,
-        _ => character,
     }
 }

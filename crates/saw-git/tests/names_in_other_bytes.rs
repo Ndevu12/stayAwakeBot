@@ -59,6 +59,7 @@ fn a_folder_named_in_bytes_other_than_text_joins_only_the_folders_git_on_windows
     let decoy_in_another_form = [(b"D/x\xc4/readme".as_slice(), b"1".as_slice()), (b"D/x\xe4/t.json", b"payload"), (b"d/xA\xcc\x88/t.json", b"decoy")];
     assert_eq!(reached(b"../D/x\xc4/t.json", &decoy_in_another_form), payload);
     assert!(reached(b"../xA\xcc\x88/t.json", &[(b"xA\xcc\x88/readme", b"1"), (b"x\xc4/t.json", b"payload")]).is_empty());
+    assert_eq!(reached(b"../x\xff\xe1\xbe\x80/t.json", &[(b"x\xff\xe1\xbe\x80/readme", b"1"), (b"x\xff\xe1\xbe\x88/t.json", b"payload")]), payload);
     let pair_in_halves = b"x\xed\xa0\xbd\xed\xb8\x80\xff/t.json".as_slice();
     assert_eq!(reached(b"../x\xf0\x9f\x98\x80\xff/t.json", &[(b"x\xf0\x9f\x98\x80\xff/readme", b"1"), (pair_in_halves, b"payload")]), payload);
 }
