@@ -9,7 +9,7 @@ use super::folders::folded;
 use super::reads::TREE_MODE;
 
 /// The most folders one place is followed in, in all its spellings.
-const MOST_SPELLINGS: usize = 64;
+const MOST_SPELLINGS: usize = 4_096;
 
 /// The names to find in some folders in any letter case, each folded, by the id of each folder.
 pub(super) type SpellingsWanted = BTreeMap<String, BTreeSet<String>>;
@@ -25,7 +25,7 @@ pub(super) enum Spellings {
     /// Each other folder the place is spelled as, given by the folders down to it.
     Found(Vec<FoldersAbove>),
     Needs(SpellingsWanted),
-    /// More spellings than are followed.
+    /// More spellings than are followed: no answer is given.
     TooMany,
 }
 

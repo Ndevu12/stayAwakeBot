@@ -120,9 +120,13 @@ fn first_entry(body: &[u8], id_bytes: usize) -> Option<(StoredEntry<'_>, &[u8])>
     Some(((mode_read(&body[..space])?, &body[space + 1..end], id), &body[end + 1 + id_bytes..]))
 }
 
-/// Give the mode git reads an entry by, whatever else its stored mode says, None for one that is no number.
+/// Give the mode git reads an entry by, whatever else its stored mode says, its digits read the way git reads them. None for one that
+/// is no octal number.
 fn mode_read(stored: &[u8]) -> Option<&'static str> {
-    let mode = u32::from_str_radix(std::str::from_utf8(stored).ok()?, 8).ok()?;
+    if stored.is_empty() || !stored.iter().all(|digit| (b'0'..=b'7').contains(digit)) {
+        return None;
+    }
+    let mode = stored.iter().fold(0_u32, |mode, digit| (mode << 3) | u32::from(digit - b'0'));
     Some(match mode & 0o170000 {
         0o120000 => SYMLINK_MODE,
         0o040000 => TREE_MODE,

@@ -108,6 +108,8 @@ enum Needs {
     /// The text of a link, by its id, and the name the link is stored under.
     Text(String, Vec<u8>),
     Spellings(SpellingsWanted),
+    /// More spellings of one folder than are followed: the walk gives no answer.
+    TooManySpellings,
 }
 
 /// One path on its way: the folders above where it stands, by name and id, and the names left.
@@ -188,6 +190,7 @@ impl GitRepo<'_> {
                         wanted.into_iter().for_each(|(folder, names)| spellings.entry(folder).or_default().extend(names));
                         waiting.push((path, walk));
                     }
+                    Some(Needs::TooManySpellings) => return None,
                     Some(Needs::Text(link, _)) => {
                         texts.insert(link);
                         waiting.push((path, walk));
@@ -402,7 +405,7 @@ impl Walk {
         let others = match other_spellings(&self.root, &self.above, &answered.spelled) {
             Spellings::Found(others) => others,
             Spellings::Needs(wanted) => return Err(Needs::Spellings(wanted)),
-            Spellings::TooMany => return Ok(None),
+            Spellings::TooMany => return Err(Needs::TooManySpellings),
         };
         let keys: Vec<NameIn> = others.iter().filter_map(|above| Some((above.last()?.1.clone(), name.clone()))).collect();
         let unread: Vec<NameIn> = keys.iter().filter(|key| !answered.held.contains_key(*key)).cloned().collect();
