@@ -7,7 +7,7 @@ use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::git_paths::composed_path;
 
 use super::GitRepo;
-use super::written_on_windows::written_on_windows;
+use super::compared_on_windows::compared_on_windows;
 use super::links_followed::LedTo;
 use super::reads::{EXECUTABLE_MODE, Entry, FILE_MODE, GITLINK_MODE, SYMLINK_MODE, TREE_MODE};
 use crate::calls::CAT_FILE_BATCH;
@@ -166,7 +166,7 @@ fn by_folded_name(listed: FolderEntries) -> BTreeMap<String, HashMap<String, Vec
     listed.into_iter().map(|(id, entries)| (id, grouped(entries))).collect()
 }
 
-/// Write a name in the one letter case names are compared in, a name outside UTF-8 the way git on Windows writes it.
+/// Write a name in the one letter case names are compared in, a name outside UTF-8 the way git on Windows compares it.
 pub(crate) fn folded(name: &SurrogateText) -> String {
-    composed_path(&written_on_windows(name), true)
+    compared_on_windows(name).unwrap_or_else(|| composed_path(&name.with_surrogates_replaced(), true))
 }

@@ -2,12 +2,11 @@
 
 #![cfg(unix)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
 use saw_git::history::GitRepo;
-use saw_git::history::links_followed::LedTo;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 use saw_utils::encodings::surrogate_escape::decoded;
@@ -39,9 +38,9 @@ impl Repository {
 }
 
 #[test]
-fn a_folder_named_in_bytes_other_than_text_is_one_folder_where_git_on_windows_writes_one_name() {
+fn a_folder_named_in_bytes_other_than_text_joins_only_the_folders_git_on_windows_writes_under_its_name() {
     let repository = Repository::new("links-other-bytes");
-    let reaches_a_file = |target: &[u8], beside: &[(&[u8], &[u8])]| {
+    let reached = |target: &[u8], beside: &[(&[u8], &[u8])]| {
         let mut files: Vec<(Vec<u8>, &str, Vec<u8>)> = vec![(b".vscode/tasks.json".to_vec(), "120000", target.to_vec())];
         files.extend(beside.iter().map(|(path, content)| (path.to_vec(), "100644", content.to_vec())));
         let root: String = stored_tree(&repository, &files).iter().map(|byte| format!("{byte:02x}")).collect();
@@ -49,25 +48,32 @@ fn a_folder_named_in_bytes_other_than_text_is_one_folder_where_git_on_windows_wr
         let objects = GitRepo::new(&repository.path, &repository.git, None);
         let asked = [(commit, SurrogateText::from(".vscode/tasks.json"))];
         let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to_where_held(&asked)).unwrap();
-        in_each_view.iter().any(|led_to| matches!(&led_to[..], [Ok(LedTo::File(..))]))
+        let files = in_each_view.iter().filter_map(|led_to| if let [Ok(led_to)] = &led_to[..] { led_to.file().cloned() } else { None });
+        files.map(|id| repository.make(&["cat-file", "-p", &id])).collect::<BTreeSet<String>>()
     };
-    assert!(!reaches_a_file(b"../x\xff/t.json", &[(b"x\xff/readme", b"1"), (b"x\xfe/t.json", b"{}")]));
-    assert!(reaches_a_file(b"../x\xfe/t.json", &[(b"x\xff/readme", b"1"), (b"x\xfe/t.json", b"{}")]));
-    assert!(reaches_a_file(b"../x\xc4/t.json", &[(b"x\xc4/readme", b"1"), (b"x\xe4/t.json", b"{}")]));
-    assert!(reaches_a_file(b"../Tools/x\xc4/t.json", &[(b"Tools/x\xc4/readme", b"1"), (b"tools/x\xc4/t.json", b"{}")]));
-    assert!(reaches_a_file(b"../x\x80/t.json", &[(b"x\x80/readme", b"1"), (b"X80/t.json", b"{}")]));
+    let payload = BTreeSet::from(["payload".to_string()]);
+    assert_eq!(reached(b"../x\xfe/t.json", &[(b"x\xfe/t.json", b"payload")]), payload);
+    assert!(reached(b"../x\xff/t.json", &[(b"x\xff/readme", b"1"), (b"x\xfe/t.json", b"payload")]).is_empty());
+    assert_eq!(reached(b"../x\xc4/t.json", &[(b"x\xc4/readme", b"1"), (b"x\xe4/t.json", b"payload")]), payload);
+    assert_eq!(reached(b"../Tools/x\xc4/t.json", &[(b"Tools/x\xc4/readme", b"1"), (b"tools/x\xc4/t.json", b"payload")]), payload);
+    let decoy_in_another_form = [(b"D/x\xc4/readme".as_slice(), b"1".as_slice()), (b"D/x\xe4/t.json", b"payload"), (b"d/xA\xcc\x88/t.json", b"decoy")];
+    assert_eq!(reached(b"../D/x\xc4/t.json", &decoy_in_another_form), payload);
+    assert!(reached(b"../xA\xcc\x88/t.json", &[(b"xA\xcc\x88/readme", b"1"), (b"x\xc4/t.json", b"payload")]).is_empty());
+    let pair_in_halves = b"x\xed\xa0\xbd\xed\xb8\x80\xff/t.json".as_slice();
+    assert_eq!(reached(b"../x\xf0\x9f\x98\x80\xff/t.json", &[(b"x\xf0\x9f\x98\x80\xff/readme", b"1"), (pair_in_halves, b"payload")]), payload);
 }
 
 #[test]
 fn the_folders_at_a_place_named_in_bytes_other_than_text_are_those_git_on_windows_writes_there() {
     let repository = Repository::new("listing-other-bytes");
-    let files: Vec<(Vec<u8>, &str, Vec<u8>)> = [b"Tools/x\xc4/readme".as_slice(), b"tools/x\xc4/a", b"x\xff/b", b"x\xfe/c", b"X80/d"].iter().map(|path| (path.to_vec(), "100644", b"1".to_vec())).collect();
+    let stored = [b"Tools/x\xc4/readme".as_slice(), b"tools/x\xc4/a", b"x\xff/b", b"x\xfe/c", b"x\xc4/d", b"x\xe4/e", b"xA\xcc\x88/f"];
+    let files: Vec<(Vec<u8>, &str, Vec<u8>)> = stored.iter().map(|path| (path.to_vec(), "100644", b"1".to_vec())).collect();
     let root: String = stored_tree(&repository, &files).iter().map(|byte| format!("{byte:02x}")).collect();
     let commit = repository.make(&["commit-tree", "-m", "other bytes", &root]);
     let objects = GitRepo::new(&repository.path, &repository.git, None);
-    let asked: Vec<(String, SurrogateText)> = [b"Tools/x\xc4".as_slice(), b"x\xff", b"x\x80"].iter().map(|place| (commit.clone(), decoded(place))).collect();
+    let asked: Vec<(String, SurrogateText)> = [b"Tools/x\xc4".as_slice(), b"x\xff", b"x\xc4"].iter().map(|place| (commit.clone(), decoded(place))).collect();
     let found: Vec<Vec<SurrogateText>> = objects.folders_in_any_case_at(&asked).unwrap().into_iter().map(|folders| folders.into_iter().map(|(path, _)| path).collect()).collect();
-    assert_eq!(found, [vec![decoded(b"Tools/x\xc4"), decoded(b"tools/x\xc4")], vec![decoded(b"x\xff")], vec![decoded(b"X80")]]);
+    assert_eq!(found, [vec![decoded(b"Tools/x\xc4"), decoded(b"tools/x\xc4")], vec![decoded(b"x\xff")], vec![decoded(b"x\xc4"), decoded(b"x\xe4")]]);
 }
 
 /// Store a folder of some files, each by its path, mode and content, the folders on their paths with it. Gives its id.

@@ -4,6 +4,7 @@ pub(crate) mod borrowed;
 pub mod blob_places;
 pub mod deliveries;
 mod commits;
+mod compared_on_windows;
 pub mod copied_store;
 mod duplicated_copies;
 pub mod file_versions;
@@ -22,7 +23,6 @@ mod places_outside;
 mod read_before;
 mod spellings;
 mod stored_folders;
-mod written_on_windows;
 pub use path_versions::PathVersions;
 pub use commits::{merge_commits, written_versions};
 
