@@ -22,16 +22,6 @@ features = ["raw_value"]
 review = "M5"
 [direct.flate2]
 review = "M8"
-[direct.toml]
-review = "M8"
-default_features = false
-features = ["std", "parse"]
-[direct.unicode-properties]
-review = "M2"
-version = "=0.1.4"
-[direct.unicode-normalization]
-review = "M2"
-version = "=0.1.25"
 [direct.sha2]
 review = "kept: cryptography is never hand-written"
 [direct.libc]
@@ -66,10 +56,8 @@ crates = [
   "sha2",
   "simd-adler32",
   "syn",
-  "tinyvec",
   "typenum",
   "unicode-ident",
-  "unicode-normalization",
   "windows-link",
   "windows-sys",
   "zlib-rs",
