@@ -17,6 +17,9 @@ reader, not the mechanism or the weakness it closed.
 - The check before a push, `saw scan --history` and `saw fix amend` find a payload that a link opens through a folder
   your repository stores in two spellings, such as `Tools/` and `tools/`. They called it clean, and a checkout on
   macOS or Windows opens it.
+- `saw watch` starts the new program after an upgrade from a Python release. The service kept starting the old
+  program, which 1.x no longer installs, and running `saw watch` again did not repair it. `saw watch status` now
+  says so and names `saw watch` to repair it.
 
 ## [1.2.2] - 2026-12-29
 

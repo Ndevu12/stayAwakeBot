@@ -12,7 +12,7 @@ pub fn settle_watch(placing: &Placing<'_>, home: &Path) -> WatchSettled {
     let (settled, replaced, changed) = match placing.settle(home) {
         Settled::Placed { .. } => (true, false, true),
         Settled::InPlace => (true, false, false),
-        Settled::Replaced { .. } => (true, true, true),
+        Settled::Replaced { .. } | Settled::StartsThisSaw { .. } => (true, true, true),
         Settled::Problem => return WatchSettled { settled: false, replaced: false, changed: false, problem: true },
     };
     WatchSettled { settled, replaced, changed, problem: false }

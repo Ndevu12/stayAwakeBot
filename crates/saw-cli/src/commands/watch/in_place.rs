@@ -9,7 +9,7 @@ use saw_model::documents::watch_status::{Matter, Schedule, Since, WatchStatusDoc
 use saw_platform::programs::notifications::{Delivery, Notifier};
 use saw_platform::watch::acknowledgement::load_acknowledgement;
 use saw_platform::watch::record::{read_record, RecordRead};
-use saw_platform::watch::schedule::{placed_since, supported, Placing, ScheduleState, Settled, TakenBack};
+use saw_platform::watch::schedule::{placed_since, starts_this_saw, supported, Placing, ScheduleState, Settled, TakenBack};
 
 const CLEAN: u8 = 0;
 const FINDINGS: u8 = 1;
@@ -30,6 +30,7 @@ pub fn put_in_place(placing: &Placing<'_>, home: &Path, notifier: &dyn Notifier)
     let line = match placing.settle(home) {
         Settled::Problem => return (INCOMPLETE, vec!["`saw watch` could not be put in place.".into()]),
         Settled::Replaced { .. } => "`saw watch` had been changed on this machine. It has been put back.",
+        Settled::StartsThisSaw { .. } => "`saw watch` started an older saw. It now starts this one.",
         Settled::InPlace => "`saw watch` was already in place.",
         Settled::Placed { active: true } => "`saw watch` is now in place: it ends code saw has identified, from now on and after every login.",
         Settled::Placed { active: false } => "`saw watch` will be in place from your next login.",
@@ -70,6 +71,7 @@ fn schedule_line(schedule: Schedule) -> &'static str {
     match schedule {
         Schedule::InPlace => "`saw watch` is in place.",
         Schedule::FromNextLogin => "`saw watch` will be in place from your next login. Run `saw watch` to start it now.",
+        Schedule::StartsAnOlderSaw => "`saw watch` still starts an older saw. Run `saw watch` to start this one.",
         Schedule::NotInPlace => "`saw watch` is not in place. Run `saw watch`.",
         Schedule::Changed => "`saw watch` had been changed on this machine. Run `saw watch` to put it back.",
         Schedule::CouldNotTell => "Whether `saw watch` is in place could not be established.",
@@ -96,6 +98,7 @@ pub fn status_document(placing: &Placing<'_>, files: &WatchFiles<'_>) -> (u8, Wa
     } else {
         match placing_state(placing) {
             ScheduleState::Absent => (Schedule::NotInPlace, FINDINGS),
+            ScheduleState::Pristine if !starts_this_saw(placing.item, placing.own_program) => (Schedule::StartsAnOlderSaw, FINDINGS),
             ScheduleState::Pristine if is_held(placing) => (Schedule::InPlace, CLEAN),
             ScheduleState::Pristine => (Schedule::FromNextLogin, FINDINGS),
             _ => (Schedule::Changed, FINDINGS),
