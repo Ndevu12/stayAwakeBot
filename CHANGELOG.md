@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- `saw watch` starts the new program after an upgrade from a Python release. The service kept starting the old
+  program, which 1.x no longer installs, and running `saw watch` again did not repair it. `saw watch status` now
+  says so and names `saw watch` to repair it.
+
 ## [1.2.2] - 2026-12-29
 
 ### Changed

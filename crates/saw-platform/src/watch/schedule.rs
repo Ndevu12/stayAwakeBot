@@ -136,6 +136,17 @@ fn launch_agent(argv: &[String]) -> String {
 /// command, something else, missing, or unreadable. Takes the item's path, the install record's
 /// path and saw's own command. Returns the state: a link is never pristine.
 pub fn verdict(item: &Path, install_record: &Path, own_program: &[String]) -> ScheduleState {
+    let from_record = recorded(install_record).and_then(|words| words.iter().map(|word| word.as_str().map(str::to_string)).collect::<Option<Vec<_>>>());
+    judged(item, &[from_record, Some(own_program.to_vec())])
+}
+
+/// Tell whether the item is exactly what saw writes for its own command, the saw running now.
+pub fn starts_this_saw(item: &Path, own_program: &[String]) -> bool {
+    judged(item, &[Some(own_program.to_vec())]) == ScheduleState::Pristine
+}
+
+/// Judge an item against the commands saw may have written it for.
+fn judged(item: &Path, commands: &[Option<Vec<String>>]) -> ScheduleState {
     match std::fs::symlink_metadata(item) {
         Ok(info) if info.file_type().is_symlink() => return ScheduleState::Altered,
         Ok(_) => {}
@@ -147,10 +158,8 @@ pub fn verdict(item: &Path, install_record: &Path, own_program: &[String]) -> Sc
         Err(_) => return ScheduleState::Unreadable,
     };
     let Ok(text) = String::from_utf8(raw) else { return ScheduleState::Altered };
-    let from_record = recorded(install_record).and_then(|words| words.iter().map(|word| word.as_str().map(str::to_string)).collect::<Option<Vec<_>>>());
-    let candidates = [from_record, Some(own_program.to_vec())];
     let platform = Platform::current();
-    if candidates.into_iter().flatten().any(|argv| !argv.is_empty() && text == item_text(platform, &argv)) {
+    if commands.iter().flatten().any(|argv| !argv.is_empty() && text == item_text(platform, argv)) {
         return ScheduleState::Pristine;
     }
     ScheduleState::Altered
@@ -184,6 +193,7 @@ pub enum Settled {
     Placed { active: bool },
     InPlace,
     Replaced { active: bool },
+    StartsThisSaw { active: bool },
     Problem,
 }
 
@@ -227,7 +237,8 @@ impl Placing<'_> {
             return Settled::Problem;
         }
         let was = self.state();
-        if was == ScheduleState::Pristine {
+        let started_an_older_saw = was == ScheduleState::Pristine && !starts_this_saw(self.item, self.own_program);
+        if was == ScheduleState::Pristine && !started_an_older_saw {
             if self.running() {
                 return Settled::InPlace;
             }
@@ -246,7 +257,11 @@ impl Placing<'_> {
             let _ = write::replace(self.install_record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted);
         }
         let active = self.activate();
-        if was == ScheduleState::Absent { Settled::Placed { active } } else { Settled::Replaced { active } }
+        match was {
+            ScheduleState::Absent => Settled::Placed { active },
+            _ if started_an_older_saw => Settled::StartsThisSaw { active },
+            _ => Settled::Replaced { active },
+        }
     }
 
     /// Take back the item saw placed, and nothing else.

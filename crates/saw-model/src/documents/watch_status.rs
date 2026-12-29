@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Schedule {
     InPlace,
     FromNextLogin,
+    StartsAnOlderSaw,
     NotInPlace,
     Changed,
     CouldNotTell,
