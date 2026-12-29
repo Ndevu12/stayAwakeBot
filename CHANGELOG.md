@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- The check before a push, `saw scan --history` and `saw fix amend` find a payload that a link opens through a folder
+  your repository stores in two spellings, such as `Tools/` and `tools/`. They called it clean, and a checkout on
+  macOS or Windows opens it.
+
 ## [1.2.2] - 2026-12-29
 
 ### Changed

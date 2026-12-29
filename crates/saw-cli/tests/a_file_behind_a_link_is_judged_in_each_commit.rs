@@ -382,3 +382,33 @@ fn a_name_through_a_link_counts_as_a_path_and_a_version() {
     project.commit(&[(".vscode", Link("tools/e"))]);
     assert!(project.history().contains("in 4 stored version(s) across 4 path(s)"), "{}", project.history());
 }
+
+#[test]
+fn a_file_behind_a_link_is_judged_in_every_spelling_of_a_folder_on_its_way() {
+    let tasks = infected_tasks();
+    let cases: [(&str, Vec<(&str, Put<'_>)>); 4] = [
+        ("a folder the link names", vec![("Tools/readme", Text("1")), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
+        ("a linked folder", vec![("E/readme", Text("1")), ("e/tasks.json", Text(&tasks)), (".vscode", Link("E"))]),
+        ("two folders on the way", vec![("A/b/readme", Text("1")), ("a/B/t.json", Text(&tasks)), (TASKS, Link("../A/b/t.json"))]),
+        ("the file in its own spelling", vec![("Tools/t.json", Text(&tasks)), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))]),
+    ];
+    for (at, (what, put)) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-{at}"));
+        project.commit_stored(&put);
+        println!("{what}");
+        project.assert_infected(TASKS);
+    }
+}
+
+#[test]
+fn a_clean_file_in_another_spelling_of_a_folder_is_clean() {
+    let cases: [Vec<(&str, Put<'_>)>; 2] = [
+        vec![("Tools/readme", Text("1")), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))],
+        vec![("E/readme", Text("1")), ("e/tasks.json", Text(CLEAN_TASKS)), (".vscode", Link("E"))],
+    ];
+    for (at, put) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-clean-{at}"));
+        project.commit_stored(&put);
+        project.assert_clean();
+    }
+}

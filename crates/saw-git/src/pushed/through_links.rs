@@ -97,23 +97,23 @@ fn is_read_as_a_file(path: &SurrogateText, tools: ToolFolders) -> bool {
 fn files_given(objects: &GitRepo<'_>, commits: &[CommitWithParents], names: &[NameAt], tools: ToolFolders) -> Option<ThroughLinks> {
     let mut found = ThroughLinks::default();
     let led_to = objects.led_to_where_held(&names.iter().map(|(at, name)| (commits[*at].0.clone(), name.clone())).collect::<Vec<_>>())?;
-    let (mut files, mut folders): (Vec<(NameAt, String)>, Vec<(&NameAt, String)>) = (Vec::new(), Vec::new());
+    let (mut files, mut folders): (Vec<(NameAt, String)>, Vec<(&NameAt, SurrogateText, String)>) = (Vec::new(), Vec::new());
     for (name, led_to) in names.iter().zip(led_to) {
         match led_to {
             Err(link) => _ = found.not_held.insert(link),
             Ok(LedTo::File(_, oid)) => files.push((name.clone(), oid)),
-            Ok(LedTo::Folder(_, oid)) if (tools.is_one)(&last_name(&name.1)) => folders.push((name, oid)),
+            Ok(LedTo::Folder(place, oid)) if (tools.is_one)(&last_name(&name.1)) => folders.push((name, place, oid)),
             Ok(_) => {}
         }
     }
-    let held = objects.folder_entries(&folders.iter().map(|(_, oid)| oid.clone()).collect())?;
-    let read_there: Vec<NameAt> = folders
-        .iter()
-        .flat_map(|((at, folder), oid)| {
-            let tool_folder = last_name(folder);
-            held[oid].iter().filter(move |(name, _)| (tools.reads)(&tool_folder, &name.with_surrogates_replaced())).map(move |(name, _)| (*at, place_below(folder, name)))
-        })
-        .collect();
+    let spellings = every_spelling(objects, commits, &folders)?;
+    let held = objects.folder_entries(&spellings.iter().flatten().cloned().collect())?;
+    let mut read_there: BTreeSet<NameAt> = BTreeSet::new();
+    for (((at, folder), _, _), ids) in folders.iter().zip(&spellings) {
+        let tool_folder = last_name(folder);
+        let read = ids.iter().flat_map(|id| &held[id]).filter(|(name, _)| (tools.reads)(&tool_folder, &name.with_surrogates_replaced()));
+        read_there.extend(read.map(|(name, _)| (*at, place_below(folder, name))));
+    }
     let led_to = objects.led_to_where_held(&read_there.iter().map(|(at, name)| (commits[*at].0.clone(), name.clone())).collect::<Vec<_>>())?;
     for (name, led_to) in read_there.into_iter().zip(led_to) {
         match led_to {
@@ -131,6 +131,19 @@ fn files_given(objects: &GitRepo<'_>, commits: &[CommitWithParents], names: &[Na
         }
     }
     Some(found)
+}
+
+/// Give, for each folder some names lead to, the ids of every folder its commit holds at that place in any letter case. None when git
+/// could not answer.
+fn every_spelling(objects: &GitRepo<'_>, commits: &[CommitWithParents], folders: &[(&NameAt, SurrogateText, String)]) -> Option<Vec<BTreeSet<String>>> {
+    let asked: Vec<String> = folders.iter().map(|((at, _), _, _)| commits[*at].0.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+    let places: Vec<SurrogateText> = folders.iter().map(|(_, place, _)| place.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+    let found = if folders.is_empty() { Vec::new() } else { objects.folders_in_any_case(&asked, &places)? };
+    let spelled = |((at, _), place, oid): &(&NameAt, SurrogateText, String)| {
+        let in_commit = &found[asked.binary_search(&commits[*at].0).ok()?];
+        Some(in_commit[places.binary_search(place).ok()?].iter().map(|(_, id)| id.clone()).chain([oid.clone()]).collect())
+    };
+    folders.iter().map(spelled).collect()
 }
 
 /// Every link some commits hold, each by its place in `paths`, found by the names it leads through.

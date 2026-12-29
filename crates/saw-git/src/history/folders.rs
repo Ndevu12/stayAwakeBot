@@ -54,7 +54,7 @@ impl GitRepo<'_> {
     }
 
     /// List the folders and links of some names, in any letter case, directly in each stored folder. None when git could not answer for every one.
-    fn folders_and_links_named(&self, ids: &BTreeSet<String>, names: &BTreeSet<&String>) -> Option<FolderEntries> {
+    pub(super) fn folders_and_links_named(&self, ids: &BTreeSet<String>, names: &BTreeSet<&String>) -> Option<FolderEntries> {
         let every: Vec<&String> = ids.iter().collect();
         let mut listed = BTreeMap::new();
         for asked in every.chunks(FOLDERS_ASKED) {

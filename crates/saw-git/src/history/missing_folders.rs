@@ -36,6 +36,11 @@ impl MissingFolders {
         self.gone_over != GoneOver::None
     }
 
+    /// Tell whether a disk is taken to show the spellings of a folder as one folder: on every view but the one that keeps letter case.
+    pub(super) fn joins_spellings(&self) -> bool {
+        self.gone_over != GoneOver::MissingInTheseLetters
+    }
+
     /// Tell whether what a commit holds in other letters counts as nothing.
     pub(super) fn count_other_letters_as_missing(&self) -> bool {
         self.met_in_other_letters.set(true);

@@ -10,6 +10,7 @@ use super::blob_places::{HeldAt, fits_a_question};
 use super::places_outside::PlacesOutside;
 use super::listed_folders::ListedFolders;
 use super::missing_folders::MissingFolders;
+use super::spellings::{Spellings, Spelled, SpellingsWanted, other_spellings};
 use super::folders::{StoredEntry, folded, place_below, stored_entries_of};
 use super::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE, TREE_MODE};
 use crate::calls::{CAT_FILE_BATCH, CAT_FILE_BATCH_CHECK};
@@ -75,8 +76,13 @@ pub(super) type NamesWanted = BTreeMap<String, BTreeSet<Name>>;
 /// What each name looked up stands for: nothing, one entry, or every version a conflict keeps of it.
 pub(super) type HeldByName = HashMap<NameIn, Vec<Held>>;
 
-/// Looks names up in the folders they are asked of, None when it could not.
-type ReadNames<'r> = &'r dyn Fn(NamesWanted, &mut HeldByName) -> Option<()>;
+/// The folders a walk looks names up in: those a repository stores, or those of a listing.
+pub(super) trait FoldersWalked {
+    /// Look some names up in the folders they are asked of, None when it could not.
+    fn read_names(&self, wanted: NamesWanted, held: &mut HeldByName) -> Option<()>;
+    /// Find the folders that some folders hold under each folded name wanted of them, None when it could not.
+    fn read_spellings(&self, wanted: SpellingsWanted, spelled: &mut Spelled) -> Option<()>;
+}
 
 /// What a folder holds under a name: the name it is stored under, the mode and the id.
 #[derive(Clone)]
@@ -91,15 +97,19 @@ pub(super) struct Held {
 struct Answered {
     held: HeldByName,
     texts: LinkTexts,
+    spelled: Spelled,
 }
 
 /// What a walk needs before it goes on.
 enum Needs {
-    Entry(NameIn),
+    Entries(Vec<NameIn>),
     /// One of the versions a conflict keeps of the name it stands at.
     Version(Vec<Held>),
     /// The text of a link, by its id, and the name the link is stored under.
     Text(String, Vec<u8>),
+    Spellings(SpellingsWanted),
+    /// No single answer: more spellings of a folder than are followed, or another file in each of two of them.
+    Unanswerable,
 }
 
 /// One path on its way: the folders above where it stands, by name and id, and the names left.
@@ -142,7 +152,7 @@ impl GitRepo<'_> {
         let folders = ListedFolders::of(listed)?;
         let root = ListedFolders::root();
         let walks = paths.iter().map(|path| Some(Walk::from_root(Some(&root), &encoded(path)?))).collect::<Option<_>>()?;
-        self.walked(walks, &PlacesOutside::new(self), &|wanted, held| folders.read_names(wanted, held))
+        self.walked(walks, &PlacesOutside::new(self), &folders)
     }
 
     /// Follow some paths side by side, each question to git asked for all of them.
@@ -151,16 +161,16 @@ impl GitRepo<'_> {
         let roots = self.held_at(&holders, &[SurrogateText::from("")])?;
         let root_of: HashMap<&String, String> = holders.iter().zip(roots).filter_map(|(holder, held)| Some((holder, held.into_iter().next()??))).collect();
         let walks = asked.iter().map(|(holder, path)| Some(Walk::from_root(root_of.get(holder), &encoded(path)?))).collect::<Option<_>>()?;
-        self.walked(walks, outside, &|wanted, held| self.read_names(wanted, held))?.into_iter().map(|ways| ways.into_iter().next().map(|way| way.led_to)).collect()
+        self.walked(walks, outside, self)?.into_iter().map(|ways| ways.into_iter().next().map(|way| way.led_to)).collect()
     }
 
-    /// Walk each path to its end, or to each end the versions of a conflict lead to, its folders looked up by `read_names`.
-    fn walked(&self, walks: Vec<Walk>, outside: &PlacesOutside<'_>, read_names: ReadNames<'_>) -> Option<Vec<Vec<WayTaken>>> {
+    /// Walk each path to its end, or to each end the versions of a conflict lead to, in the folders given.
+    fn walked(&self, walks: Vec<Walk>, outside: &PlacesOutside<'_>, folders: &dyn FoldersWalked) -> Option<Vec<Vec<WayTaken>>> {
         let (mut answered, mut not_held) = (Answered::default(), BTreeSet::new());
         let (mut ends, mut ways) = (vec![Vec::new(); walks.len()], vec![1; walks.len()]);
         let mut on_their_way: Vec<(usize, Walk)> = walks.into_iter().enumerate().collect();
         loop {
-            let (mut entries, mut texts, mut waiting) = (NamesWanted::new(), BTreeSet::new(), Vec::new());
+            let (mut entries, mut texts, mut spellings, mut waiting) = (NamesWanted::new(), BTreeSet::new(), SpellingsWanted::new(), Vec::new());
             while let Some((path, mut walk)) = on_their_way.pop() {
                 match walk.advance(&answered, outside, &self.missing_folders) {
                     None => ends[path].push(WayTaken { led_to: Ok(walk.end.unwrap_or(LedTo::Nothing)), links: walk.links }),
@@ -172,10 +182,15 @@ impl GitRepo<'_> {
                         }
                         on_their_way.extend(versions.into_iter().map(|version| (path, Walk { version: Some(version), ..walk.clone() })));
                     }
-                    Some(Needs::Entry((folder, name))) => {
-                        entries.entry(folder).or_default().insert(name);
+                    Some(Needs::Entries(keys)) => {
+                        keys.into_iter().for_each(|(folder, name)| _ = entries.entry(folder).or_default().insert(name));
                         waiting.push((path, walk));
                     }
+                    Some(Needs::Spellings(wanted)) => {
+                        wanted.into_iter().for_each(|(folder, names)| spellings.entry(folder).or_default().extend(names));
+                        waiting.push((path, walk));
+                    }
+                    Some(Needs::Unanswerable) => return None,
                     Some(Needs::Text(link, _)) => {
                         texts.insert(link);
                         waiting.push((path, walk));
@@ -188,7 +203,8 @@ impl GitRepo<'_> {
             on_their_way = waiting;
             answered.texts.extend(self.link_texts(texts.iter().cloned().collect())?);
             not_held.extend(texts.into_iter().filter(|link| !answered.texts.contains_key(link)));
-            read_names(entries, &mut answered.held)?;
+            folders.read_names(entries, &mut answered.held)?;
+            folders.read_spellings(spellings, &mut answered.spelled)?;
         }
     }
 
@@ -229,6 +245,9 @@ impl GitRepo<'_> {
         (ids.len() == asked.len()).then(|| asked.into_iter().zip(ids).filter_map(|(key, id)| Some((key, id?))).collect())
     }
 
+}
+
+impl FoldersWalked for GitRepo<'_> {
     /// Look some names up in the stored folders they are asked of: a folder by its id alone, anything else read where it is stored.
     fn read_names(&self, mut wanted: NamesWanted, held: &mut HeldByName) -> Option<()> {
         for (key, id) in self.folders_named(&wanted)? {
@@ -250,6 +269,10 @@ impl GitRepo<'_> {
             }
         }
         Some(())
+    }
+
+    fn read_spellings(&self, wanted: SpellingsWanted, spelled: &mut Spelled) -> Option<()> {
+        self.stored_spellings(wanted, spelled)
     }
 }
 
@@ -325,12 +348,18 @@ impl Walk {
                 _ => {
                     let key = (folder, name.clone());
                     let held = match (self.version.take(), answered.held.get(&key)) {
-                        (None, None) => return Some(Needs::Entry(key)),
+                        (None, None) => return Some(Needs::Entries(vec![key])),
                         (None, Some(versions)) if versions.len() > 1 => return Some(Needs::Version(versions.clone())),
                         (version, held) => version.or_else(|| held?.first().cloned()),
                     };
                     let is_nothing = |held: &Held| held.name != name.0 && self.goes_up_again() && missing_folders.count_other_letters_as_missing();
-                    let held = held.filter(|held| !is_nothing(held));
+                    let held = match held.filter(|held| !is_nothing(held)) {
+                        None if self.may_stand_in_another_spelling(missing_folders) => match self.in_another_spelling(&name, answered) {
+                            Ok(held) => held,
+                            Err(needs) => return Some(needs),
+                        },
+                        held => held,
+                    };
                     match held {
                         Some(Held { mode, id, name }) if mode == SYMLINK_MODE => {
                             let Some(text) = answered.texts.get(&id) else {
@@ -355,6 +384,36 @@ impl Walk {
             self.left.pop();
         }
         None
+    }
+
+    /// Tell whether a name missing where the walk stands may lie in another spelling of the folder: one a link led into, inside the
+    /// commit, on a disk that ignores letter case.
+    fn may_stand_in_another_spelling(&self, missing_folders: &MissingFolders) -> bool {
+        !self.links.is_empty() && !self.above.is_empty() && self.above.iter().all(|(_, id)| id != HELD_BY_NO_COMMIT) && missing_folders.joins_spellings()
+    }
+
+    /// Look a name up in the other spellings of the folder the walk stands in, and stand in the one that holds it. None where none
+    /// does.
+    fn in_another_spelling(&mut self, name: &Name, answered: &Answered) -> Result<Option<Held>, Needs> {
+        let others = match other_spellings(&self.root, &self.above, &answered.spelled) {
+            Spellings::Found(others) => others,
+            Spellings::Needs(wanted) => return Err(Needs::Spellings(wanted)),
+            Spellings::TooMany => return Err(Needs::Unanswerable),
+        };
+        let keys: Vec<NameIn> = others.iter().filter_map(|above| Some((above.last()?.1.clone(), name.clone()))).collect();
+        let unread: Vec<NameIn> = keys.iter().filter(|key| !answered.held.contains_key(*key)).cloned().collect();
+        if !unread.is_empty() {
+            return Err(Needs::Entries(unread));
+        }
+        let found: Vec<(&Vec<(Vec<u8>, String)>, &Held)> = others.iter().zip(&keys).flat_map(|(above, key)| answered.held[key].iter().map(move |held| (above, held))).collect();
+        match found.first() {
+            Some((_, first)) if found.iter().any(|(_, held)| held.mode != first.mode || held.id != first.id) => Err(Needs::Unanswerable),
+            Some((above, held)) => {
+                self.above = (*above).clone();
+                Ok(Some((*held).clone()))
+            }
+            None => Ok(None),
+        }
     }
 
     /// Tell whether a name left to follow leads up.

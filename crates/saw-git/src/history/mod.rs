@@ -19,6 +19,7 @@ mod store_census;
 mod trees;
 mod path_versions;
 mod places_outside;
+mod spellings;
 pub use path_versions::PathVersions;
 pub use commits::{merge_commits, written_versions};
 
