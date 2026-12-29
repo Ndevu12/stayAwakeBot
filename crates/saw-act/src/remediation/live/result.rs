@@ -73,9 +73,16 @@ pub struct CheckoutResult {
     pub confirmed_behind_links: LinkedFolders,
     /// The files among them the operator's allowlist accepts at their own paths.
     pub accepted_behind_links: LinkedFolders,
+    /// The files the last commit stores that a tool opens through a link of the checkout's own, one git does not store.
+    pub behind_links_git_does_not_store: LinkedFolders,
 }
 
 impl CheckoutResult {
+    /// Give every file a tool opens through a link, before the run or after it, with the names it opens it by.
+    pub fn every_file_behind_a_link(&self) -> LinkedFolders {
+        self.linked.clone().and(&self.confirmed_behind_links).and(&self.behind_links_git_does_not_store)
+    }
+
     /// Tell whether the checkout carried a confirmed payload.
     pub fn infected(&self) -> bool {
         self.confirmed > 0
