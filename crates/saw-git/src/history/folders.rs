@@ -55,15 +55,15 @@ impl GitRepo<'_> {
 
     /// List the folders and links of some names, in any letter case, directly in each stored folder. None when git could not answer for every one.
     pub(super) fn folders_and_links_named(&self, ids: &BTreeSet<String>, names: &BTreeSet<&String>) -> Option<FolderEntries> {
-        let every: Vec<&String> = ids.iter().collect();
-        let mut listed = BTreeMap::new();
+        let every: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let mut listed = FolderEntries::new();
         for asked in every.chunks(FOLDERS_ASKED) {
-            for (id, entries) in &self.folder_entries(&asked.iter().map(|id| (*id).clone()).collect())? {
-                let named = entries.iter().filter(|(name, entry)| [TREE_MODE, SYMLINK_MODE].contains(&entry.mode.as_str()) && names.contains(&folded(name)));
-                listed.insert(id.clone(), named.cloned().collect());
+            for (id, kind, body, whole) in batch_objects(&self.bytes_fed(CAT_FILE_BATCH.call(), asked.join("\n").into_bytes())?) {
+                let named = if kind == "tree" { folders_and_links_in(&body, id.len() / 2, names)? } else { Vec::new() };
+                (whole && !id.is_empty()).then(|| listed.insert(id, named))?;
             }
         }
-        Some(listed)
+        (listed.len() == ids.len()).then_some(listed)
     }
 
     /// List what each folder holds directly, given their ids, nothing for an id of a file. None when git could not answer for every one.
@@ -85,6 +85,18 @@ impl GitRepo<'_> {
 fn entries_in(body: &[u8], id_bytes: usize) -> Option<Vec<(SurrogateText, Entry)>> {
     let entry = |(mode, name, id): StoredEntry<'_>| (decoded(name), Entry { mode: mode.to_string(), oid: id.iter().map(|byte| format!("{byte:02x}")).collect() });
     stored_entries_of(body, id_bytes).map(|read| read.map(entry)).collect()
+}
+
+/// Read the folders and links of a stored folder whose names fold to one of some names, None where the folder is cut off.
+fn folders_and_links_in(body: &[u8], id_bytes: usize, names: &BTreeSet<&String>) -> Option<Vec<(SurrogateText, Entry)>> {
+    let mut named = Vec::new();
+    for entry in stored_entries_of(body, id_bytes) {
+        let (mode, name, id) = entry?;
+        if [TREE_MODE, SYMLINK_MODE].contains(&mode) && names.contains(&folded(&decoded(name))) {
+            named.push((decoded(name), Entry { mode: mode.to_string(), oid: id.iter().map(|byte| format!("{byte:02x}")).collect() }));
+        }
+    }
+    Some(named)
 }
 
 /// One entry of a stored folder: the mode git reads it by, the name and the bytes of its id.

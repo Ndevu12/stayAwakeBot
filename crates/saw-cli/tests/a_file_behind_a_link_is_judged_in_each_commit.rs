@@ -386,11 +386,14 @@ fn a_name_through_a_link_counts_as_a_path_and_a_version() {
 #[test]
 fn a_file_behind_a_link_is_judged_in_every_spelling_of_a_folder_on_its_way() {
     let tasks = infected_tasks();
-    let cases: [(&str, Vec<(&str, Put<'_>)>); 4] = [
+    let cases: [(&str, Vec<(&str, Put<'_>)>); 7] = [
         ("a folder the link names", vec![("Tools/readme", Text("1")), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
         ("a linked folder", vec![("E/readme", Text("1")), ("e/tasks.json", Text(&tasks)), (".vscode", Link("E"))]),
         ("two folders on the way", vec![("A/b/readme", Text("1")), ("a/B/t.json", Text(&tasks)), (TASKS, Link("../A/b/t.json"))]),
         ("the file in its own spelling", vec![("Tools/t.json", Text(&tasks)), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))]),
+        ("a file where its own spelling holds no folder", vec![("E/sub", Text("1")), ("e/sub/t.json", Text(&tasks)), (TASKS, Link("../E/sub/t.json"))]),
+        ("the spelling a checkout writes last", vec![("Tools/readme", Text("1")), ("TOOLS/t.json", Text(CLEAN_TASKS)), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
+        ("folders in two other spellings", vec![("cfg/readme", Text("1")), ("Cfg/sub/settings.json", Text("{}")), ("CFG/sub/tasks.json", Text(&tasks)), (".vscode", Link("cfg/sub"))]),
     ];
     for (at, (what, put)) in cases.into_iter().enumerate() {
         let project = Project::new(&format!("links-spellings-{at}"));
@@ -402,13 +405,37 @@ fn a_file_behind_a_link_is_judged_in_every_spelling_of_a_folder_on_its_way() {
 
 #[test]
 fn a_clean_file_in_another_spelling_of_a_folder_is_clean() {
-    let cases: [Vec<(&str, Put<'_>)>; 2] = [
+    let cases: [Vec<(&str, Put<'_>)>; 3] = [
         vec![("Tools/readme", Text("1")), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))],
         vec![("E/readme", Text("1")), ("e/tasks.json", Text(CLEAN_TASKS)), (".vscode", Link("E"))],
+        vec![("cfg/readme", Text("1")), ("Cfg/sub/settings.json", Text("{}")), ("CFG/sub/extensions.json", Text("{\"recommendations\": []}")), (".vscode", Link("cfg/sub"))],
     ];
     for (at, put) in cases.into_iter().enumerate() {
         let project = Project::new(&format!("links-spellings-clean-{at}"));
         project.commit_stored(&put);
         project.assert_clean();
+    }
+}
+
+#[test]
+fn a_payload_found_without_another_spelling_is_still_found_beside_one() {
+    let tasks = infected_tasks();
+    let cases: [(&str, Vec<(&str, Put<'_>)>); 3] = [
+        ("a folder a checkout may add", vec![("E/package.json", Text("{}")), ("E/t.json", Text(&tasks)), ("e/node_modules", Text("x")), (TASKS, Link("../E/node_modules/../t.json"))]),
+        ("a linked folder a checkout may add", vec![("E/tasks.json", Text(&tasks)), ("e/node_modules", Text("x")), (".vscode", Link("E/node_modules/.."))]),
+        ("a link in another folder with three spellings", vec![
+            ("x/t.json", Text(&tasks)),
+            (TASKS, Link("../x/t.json")),
+            ("Dx/readme", Text("1")),
+            ("dx/t.json", Text(CLEAN_TASKS)),
+            ("DX/t.json", Text("{\"version\": \"2.0.0\"}\n")),
+            ("pkg/.vscode/tasks.json", Link("../../Dx/t.json")),
+        ]),
+    ];
+    for (at, (what, put)) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-beside-{at}"));
+        project.commit_stored(&put);
+        println!("{what}");
+        project.assert_infected(TASKS);
     }
 }

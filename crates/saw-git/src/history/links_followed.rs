@@ -108,8 +108,6 @@ enum Needs {
     /// The text of a link, by its id, and the name the link is stored under.
     Text(String, Vec<u8>),
     Spellings(SpellingsWanted),
-    /// No single answer: more spellings of a folder than are followed, or another file in each of two of them.
-    Unanswerable,
 }
 
 /// One path on its way: the folders above where it stands, by name and id, and the names left.
@@ -190,7 +188,6 @@ impl GitRepo<'_> {
                         wanted.into_iter().for_each(|(folder, names)| spellings.entry(folder).or_default().extend(names));
                         waiting.push((path, walk));
                     }
-                    Some(Needs::Unanswerable) => return None,
                     Some(Needs::Text(link, _)) => {
                         texts.insert(link);
                         waiting.push((path, walk));
@@ -353,12 +350,14 @@ impl Walk {
                         (version, held) => version.or_else(|| held?.first().cloned()),
                     };
                     let is_nothing = |held: &Held| held.name != name.0 && self.goes_up_again() && missing_folders.count_other_letters_as_missing();
-                    let held = match held.filter(|held| !is_nothing(held)) {
-                        None if self.may_stand_in_another_spelling(missing_folders) => match self.in_another_spelling(&name, answered) {
-                            Ok(held) => held,
+                    let held = held.filter(|held| !is_nothing(held));
+                    let held = if self.goes_no_further(held.as_ref()) && self.may_stand_in_another_spelling(missing_folders) {
+                        match self.in_another_spelling(&name, answered, missing_folders) {
+                            Ok(other) => other.or(held),
                             Err(needs) => return Some(needs),
-                        },
-                        held => held,
+                        }
+                    } else {
+                        held
                     };
                     match held {
                         Some(Held { mode, id, name }) if mode == SYMLINK_MODE => {
@@ -386,34 +385,36 @@ impl Walk {
         None
     }
 
-    /// Tell whether a name missing where the walk stands may lie in another spelling of the folder: one a link led into, inside the
-    /// commit, on a disk that ignores letter case.
+    /// Tell whether what a folder holds under the next name ends the walk there: nothing, or a file with names left after it.
+    fn goes_no_further(&self, held: Option<&Held>) -> bool {
+        held.is_none_or(|held| ![SYMLINK_MODE, TREE_MODE, GITLINK_MODE].contains(&held.mode.as_str()) && self.left.len() > 1)
+    }
+
+    /// Tell whether the next name may lie in another spelling of the folder the walk stands in: one a link led into, inside the
+    /// commit, on a disk that shows the spellings of a folder as one folder.
     fn may_stand_in_another_spelling(&self, missing_folders: &MissingFolders) -> bool {
         !self.links.is_empty() && !self.above.is_empty() && self.above.iter().all(|(_, id)| id != HELD_BY_NO_COMMIT) && missing_folders.joins_spellings()
     }
 
-    /// Look a name up in the other spellings of the folder the walk stands in, and stand in the one that holds it. None where none
-    /// does.
-    fn in_another_spelling(&mut self, name: &Name, answered: &Answered) -> Result<Option<Held>, Needs> {
+    /// Look a name up in the other spellings of the folder the walk stands in, and stand in the one a checkout writes it to last.
+    /// None where none holds it.
+    fn in_another_spelling(&mut self, name: &Name, answered: &Answered, missing_folders: &MissingFolders) -> Result<Option<Held>, Needs> {
         let others = match other_spellings(&self.root, &self.above, &answered.spelled) {
             Spellings::Found(others) => others,
             Spellings::Needs(wanted) => return Err(Needs::Spellings(wanted)),
-            Spellings::TooMany => return Err(Needs::Unanswerable),
+            Spellings::TooMany => return Ok(None),
         };
         let keys: Vec<NameIn> = others.iter().filter_map(|above| Some((above.last()?.1.clone(), name.clone()))).collect();
         let unread: Vec<NameIn> = keys.iter().filter(|key| !answered.held.contains_key(*key)).cloned().collect();
         if !unread.is_empty() {
             return Err(Needs::Entries(unread));
         }
-        let found: Vec<(&Vec<(Vec<u8>, String)>, &Held)> = others.iter().zip(&keys).flat_map(|(above, key)| answered.held[key].iter().map(move |held| (above, held))).collect();
-        match found.first() {
-            Some((_, first)) if found.iter().any(|(_, held)| held.mode != first.mode || held.id != first.id) => Err(Needs::Unanswerable),
-            Some((above, held)) => {
-                self.above = (*above).clone();
-                Ok(Some((*held).clone()))
-            }
-            None => Ok(None),
-        }
+        let path_of = |above: &[(Vec<u8>, String)], held: &Held| above.iter().map(|(name, _)| name.as_slice()).chain([held.name.as_slice()]).collect::<Vec<_>>().join(&b'/');
+        let found = others.iter().zip(&keys).flat_map(|(above, key)| answered.held[key].iter().map(move |held| (path_of(above, held), above, held)));
+        let Some((_, above, held)) = found.max_by(|one, other| one.0.cmp(&other.0)) else { return Ok(None) };
+        missing_folders.went_into_another_spelling();
+        self.above = above.clone();
+        Ok(Some(held.clone()))
     }
 
     /// Tell whether a name left to follow leads up.
