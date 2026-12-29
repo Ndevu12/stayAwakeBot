@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::listing::{FILE_MODE, LINK_MODE, Listed, diff_entries, introduced_by, whole_tree};
 use super::whole_history::visit_changes;
 use super::{CommitWithParents, Introduced, Role};
 use crate::history::GitRepo;
-use crate::history::folders::{folded, place_below};
+use crate::history::folders::{folded, may_be_spelled_otherwise, place_below};
 use crate::history::links_followed::{LedTo, LinkTexts};
 use crate::own_view::OwnView;
 use crate::{Git, Pass};
@@ -145,9 +145,15 @@ fn every_spelling(objects: &GitRepo<'_>, commits: &[CommitWithParents], folders:
     if folders.is_empty() || !objects.joins_spellings() {
         return Some(folders.iter().map(|(_, _, own)| own.iter().cloned().collect()).collect());
     }
-    let asked: Vec<(String, SurrogateText)> = folders.iter().map(|((at, _), place, _)| (commits[*at].0.clone(), place.clone())).collect();
-    let found = objects.folders_in_any_case_at(&asked)?;
-    Some(folders.iter().zip(found).map(|((_, _, own), found)| found.into_iter().map(|(_, id)| id).chain(own.iter().cloned()).collect()).collect())
+    let spelled_otherwise = |place: &SurrogateText| encoded(place).is_some_and(|place| may_be_spelled_otherwise(&place));
+    let asked: Vec<(String, SurrogateText)> =
+        folders.iter().filter(|(_, place, _)| spelled_otherwise(place)).map(|((at, _), place, _)| (commits[*at].0.clone(), place.clone())).collect();
+    let mut found = objects.folders_in_any_case_at(&asked)?.into_iter();
+    let spellings = |(_, place, own): &(&NameAt, SurrogateText, Option<String>)| {
+        let others = if spelled_otherwise(place) { found.next()? } else { Vec::new() };
+        Some(others.into_iter().map(|(_, id)| id).chain(own.iter().cloned()).collect())
+    };
+    folders.iter().map(spellings).collect()
 }
 
 /// Every link some commits hold, each by its place in `paths`, found by the names it leads through.

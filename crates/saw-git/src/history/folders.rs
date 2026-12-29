@@ -166,6 +166,11 @@ fn by_folded_name(listed: FolderEntries) -> BTreeMap<String, HashMap<String, Vec
     listed.into_iter().map(|(id, entries)| (id, grouped(entries))).collect()
 }
 
+/// Tell whether a stored name may be spelled in other letters on a disk: one of valid UTF-8, never one of other bytes.
+pub(crate) fn may_be_spelled_otherwise(name: &[u8]) -> bool {
+    std::str::from_utf8(name).is_ok()
+}
+
 pub(crate) fn folded(name: &SurrogateText) -> String {
     composed_path(&name.with_surrogates_replaced(), true)
 }
