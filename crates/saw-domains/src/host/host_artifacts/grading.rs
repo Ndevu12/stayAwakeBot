@@ -12,6 +12,7 @@ use super::probe::{Weak, WeakKind, look_over_the_host};
 use super::{ArtifactJudges, HostFacts};
 
 const NPM_CACHE_BOOKKEEPING: [&str; 5] = ["_cacache", "_logs", "_npx", "_locks", "_update-notifier-last-checked"];
+const A_PROJECT_S_PACKAGES: &str = "node_modules";
 
 /// A finding from one content scan, and whether that scan read the place in full and found nothing.
 struct Scanned {
@@ -54,6 +55,11 @@ pub fn graded_drop_files(host: &HostFacts, judges: &dyn ArtifactJudges, verify: 
     } else if !evidence.controlled.is_empty() && !staged.is_empty() {
         let issue = findings::outside_a_control();
         if verify { escalate_with_scan(issue, &staged, None, Some(findings::outside_a_control_not_read_in_full()), judges) } else { issue }
+    } else if let Some(project) = weak.iter().find(|item| holds_a_project(item)) {
+        let issue = findings::project_in_global_folder();
+        let found_clean = Some(findings::project_in_global_folder_found_clean());
+        let not_read_in_full = Some(findings::project_in_global_folder_not_read_in_full());
+        if verify { escalate_with_scan(issue, &[project], found_clean, not_read_in_full, judges) } else { issue }
     } else {
         if verify {
             match scan_or_reason(&weak[0].path, judges) {
@@ -79,6 +85,13 @@ fn holds_something_staged(item: &Weak) -> bool {
         return true;
     }
     names_in(&item.path).map_or(true, |names| names.iter().any(|name| !NPM_CACHE_BOOKKEEPING.iter().any(|kept| name == *kept)))
+}
+
+/// Tell whether a global module folder holds a project, with packages one folder down, where Node keeps them directly.
+fn holds_a_project(item: &Weak) -> bool {
+    item.kind == WeakKind::GlobalFolder
+        && names_in(&item.path).is_ok_and(|names| names.iter().any(|name| name == A_PROJECT_S_PACKAGES))
+        && is_folder(&item.path.join(A_PROJECT_S_PACKAGES)).unwrap_or(false)
 }
 
 /// Count the separate toolchains these indicators are evidence of.

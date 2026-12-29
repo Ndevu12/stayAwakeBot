@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   own JavaScript. When the client looks modified, the audit says not to run npm until you have compared it with
   npm's published copy or reinstalled Node.js. Every npm command runs what was added to it.
 
+### Changed
+- `saw audit` reports a project installed in a folder Node loads global modules from as a staging finding. Node
+  keeps global modules there directly, and the audit counted that folder only as a weak indicator.
+
 ### Fixed
 - The check before a push, `saw scan --history` and `saw fix amend` find a payload that a link opens through a folder
   your repository stores in two spellings, such as `Tools/` and `tools/`. They called it clean, and a checkout on
