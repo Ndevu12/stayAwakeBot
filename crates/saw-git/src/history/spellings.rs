@@ -41,7 +41,11 @@ pub(super) fn other_spellings(root: &str, above: &[(Vec<u8>, String)], spelled: 
         let mut below: BTreeMap<String, FoldersAbove> = BTreeMap::new();
         for (id, down_to) in &level {
             for (stored, folder) in &spelled[&(id.clone(), name.clone())] {
-                below.entry(folder.clone()).or_insert_with(|| [down_to.as_slice(), &[(stored.clone(), folder.clone())]].concat());
+                let reached = [down_to.as_slice(), &[(stored.clone(), folder.clone())]].concat();
+                let kept = below.entry(folder.clone()).or_default();
+                if kept.is_empty() || path_of(&reached) > path_of(kept) {
+                    *kept = reached;
+                }
             }
         }
         if below.len() > MOST_SPELLINGS {
@@ -51,6 +55,11 @@ pub(super) fn other_spellings(root: &str, above: &[(Vec<u8>, String)], spelled: 
     }
     let own = above.last().map(|(_, id)| id);
     Spellings::Found(level.into_iter().filter(|(id, _)| Some(id) != own).map(|(_, down_to)| down_to).collect())
+}
+
+/// Give the path the folders down to a place spell, the one a checkout writes last among those of one stored folder.
+fn path_of(folders: &[(Vec<u8>, String)]) -> Vec<u8> {
+    folders.iter().map(|(name, _)| name.as_slice()).collect::<Vec<_>>().join(&b'/')
 }
 
 impl GitRepo<'_> {

@@ -388,9 +388,9 @@ impl Walk {
         None
     }
 
-    /// Tell whether what a folder holds under the next name ends the walk there: nothing, or a file with names left after it.
+    /// Tell whether what a folder holds under the next name ends the walk there: nothing, a submodule, or a file with names left after it.
     fn goes_no_further(&self, held: Option<&Held>) -> bool {
-        held.is_none_or(|held| ![SYMLINK_MODE, TREE_MODE, GITLINK_MODE].contains(&held.mode.as_str()) && self.left.len() > 1)
+        held.is_none_or(|held| held.mode == GITLINK_MODE || (![SYMLINK_MODE, TREE_MODE].contains(&held.mode.as_str()) && self.left.len() > 1))
     }
 
     /// Tell whether the next name may lie in another spelling of the folder the walk stands in: one a link led into, inside the
