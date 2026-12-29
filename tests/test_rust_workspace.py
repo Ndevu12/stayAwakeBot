@@ -256,10 +256,9 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self.assertEqual(len(direct_dependency_problems(self.root)), 1)
 
     def test_a_forbidden_feature_is_reported(self):
-        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
-                   '[dependencies]\ntoml = { version = "1", default-features = false, features = ["std", "parse", "display"] }\n')
+        self._append("crates/saw-data/Cargo.toml", '\n[dependencies]\nserde_json = { version = "1", features = ["raw_value", "preserve_order"] }\n')
         self.assertEqual(direct_dependency_problems(self.root),
-                         ["saw-detect enables toml feature 'display', which the record does not allow"])
+                         ["saw-data enables serde_json feature 'preserve_order', which the record does not allow"])
 
     def test_default_features_left_on_are_reported(self):
         self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
