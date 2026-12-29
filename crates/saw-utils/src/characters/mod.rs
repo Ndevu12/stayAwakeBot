@@ -3,10 +3,12 @@
 
 mod case;
 mod ignorable;
+mod normalization;
 mod table;
 
 pub use case::{ascii_lowercase, capitalize, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
 pub use ignorable::is_default_ignorable;
+pub use normalization::{composed_text, decomposed_text};
 
 use table::tables;
 

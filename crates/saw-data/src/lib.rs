@@ -38,6 +38,9 @@ pub const WRITTEN_GATE_WORKFLOW: &str = include_str!("../data/written_gate.yml")
 /// The character rules the text readers follow.
 pub const CHARACTERS: &str = include_str!("../data/characters.txt");
 
+/// Unicode's canonical normalization data, by which paths are composed and decomposed.
+pub const NORMALIZATION: &str = include_str!("../data/normalization.txt");
+
 /// The Unicode character names.
 pub const CHARACTER_NAMES: &str = include_str!("../data/character_names.txt");
 
