@@ -37,6 +37,26 @@ fn an_appended_module_is_info_and_a_clean_one_is_not_reported() {
 }
 
 #[test]
+fn npm_own_client_is_read_whole_and_named_as_npm_once() {
+    let isolated = Isolated::new("app-bundle-npm-client").unwrap();
+    let client = isolated.root().join("prefix/lib/node_modules/npm");
+    let module = isolated.file("prefix/lib/node_modules/npm/lib/cli.js", &appended()).unwrap();
+    isolated.file("prefix/lib/node_modules/npm/lib/commands/install.js", &b"function f() { return 1; }\n".repeat(20)).unwrap();
+    let bases = BundleBases { bundles: vec![isolated.root().join("prefix")], npm_clients: vec![client, isolated.root().join("absent/npm")], ..BundleBases::default() };
+    let issues = check_app_bundles(&bases, None);
+    assert_eq!(ids_of(&issues), ["app-bundle-appended-module"]);
+    assert_eq!(issues[0].title.with_surrogates_replaced(), "npm's own client looks modified");
+    assert_eq!(
+        issues[0].detail.with_surrogates_replaced(),
+        format!("{} carries content npm's release would not have produced. `saw audit --verify` looks harder at it.", module.display())
+    );
+    assert!(issues[0].remediation.with_surrogates_replaced().starts_with("Do not run npm"), "{}", issues[0].remediation.with_surrogates_replaced());
+    let confirmed = |_: &Path| Ok(FolderVerdict { markers: vec!["marker".into()], ..FolderVerdict::default() });
+    let issues = check_app_bundles(&bases, Some(&confirmed));
+    assert_eq!((ids_of(&issues), issues[0].title.with_surrogates_replaced()), (vec!["app-bundle-payload"], "Worm markers inside npm's own client".to_string()));
+}
+
+#[test]
 fn confirmed_markers_make_a_payload_and_a_failed_scan_is_not_a_clear() {
     let isolated = Isolated::new("app-bundle-verify").unwrap();
     isolated.file("apps/Editor/resources/app/main.js", &appended()).unwrap();

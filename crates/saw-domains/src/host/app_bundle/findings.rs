@@ -13,9 +13,11 @@ use crate::host::models::{HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUN
 const LONGEST_SHOWN: usize = 160;
 const MOST_NAMED: usize = 10;
 
-/// Build the finding for a module that looks modified. Takes the module and what a content scan of
-/// its folder established. Returns the finding: a payload when the scan confirmed markers.
-pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
+/// Build the finding for a module that looks modified, in npm's own client or an application, a payload when a scan of its folder confirmed markers.
+pub fn modified_module(module: &Path, scan: &MarkerScan, is_npm_client: bool) -> HygieneIssue {
+    if is_npm_client {
+        return modified_npm_client(module, scan);
+    }
     if !scan.markers.is_empty() {
         return HygieneIssue::new(
             "app-bundle-payload",
@@ -33,6 +35,28 @@ pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
         "An application module looks modified",
         joined([path_text(module).view(), format!(" carries content its build would not have produced. {}", corroboration(scan)).as_str().into()], ""),
         "Compare it against the vendor's published copy, or reinstall the application. If it is not theirs, run `saw harden`.",
+    )
+}
+
+/// Build the finding for a module of npm's own client that looks modified, a payload when a scan of its folder confirmed markers.
+fn modified_npm_client(module: &Path, scan: &MarkerScan) -> HygieneIssue {
+    if !scan.markers.is_empty() {
+        return HygieneIssue::new(
+            "app-bundle-payload",
+            "warning",
+            "Worm markers inside npm's own client",
+            joined([path_text(module).view(), format!(" looks modified, and a scan of its directory is CONFIRMED: {}.", scan.markers.join(", ")).as_str().into()], ""),
+            format!(
+                "Treat as a LIVE compromise and do not run npm: run `saw harden`, reinstall Node.js from its installer or your version manager, rotate credentials LAST — {WIPER_NOTE}."
+            ),
+        );
+    }
+    HygieneIssue::new(
+        "app-bundle-appended-module",
+        "info",
+        "npm's own client looks modified",
+        joined([path_text(module).view(), format!(" carries content npm's release would not have produced. {}", corroboration(scan)).as_str().into()], ""),
+        "Do not run npm until you have compared it against npm's published copy, or reinstalled Node.js from its installer or your version manager. If it is not theirs, run `saw harden`.",
     )
 }
 

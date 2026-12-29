@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- `saw audit` checks npm's own client in every Node.js version installed here, the way it checks an application's
+  own JavaScript. When the client looks modified, the audit says not to run npm until you have compared it with
+  npm's published copy or reinstalled Node.js. Every npm command runs what was added to it.
+
 ## [1.2.2] - 2026-12-29
 
 ### Changed
