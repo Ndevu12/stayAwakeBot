@@ -7,6 +7,7 @@ use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::git_paths::composed_path;
 
 use super::GitRepo;
+use super::written_on_windows::written_on_windows;
 use super::links_followed::LedTo;
 use super::reads::{EXECUTABLE_MODE, Entry, FILE_MODE, GITLINK_MODE, SYMLINK_MODE, TREE_MODE};
 use crate::calls::CAT_FILE_BATCH;
@@ -150,7 +151,6 @@ pub fn place_below(folder: &SurrogateText, entry: &SurrogateText) -> SurrogateTe
     if folder.view().points().next().is_none() { entry.clone() } else { joined([folder.view(), entry.view()], "/") }
 }
 
-/// Write a name in the one letter case names are compared in.
 /// Give the names of a path, each folded, without empty ones.
 fn folded_names(path: &SurrogateText) -> Vec<String> {
     path.view().split_where(|point| point == u32::from('/')).into_iter().map(|name| folded(&name.to_text())).filter(|name| !name.is_empty()).collect()
@@ -166,11 +166,7 @@ fn by_folded_name(listed: FolderEntries) -> BTreeMap<String, HashMap<String, Vec
     listed.into_iter().map(|(id, entries)| (id, grouped(entries))).collect()
 }
 
-/// Tell whether a stored name may be spelled in other letters on a disk: one of valid UTF-8, never one of other bytes.
-pub(crate) fn may_be_spelled_otherwise(name: &[u8]) -> bool {
-    std::str::from_utf8(name).is_ok()
-}
-
+/// Write a name in the one letter case names are compared in, a name outside UTF-8 the way git on Windows writes it.
 pub(crate) fn folded(name: &SurrogateText) -> String {
-    composed_path(&name.with_surrogates_replaced(), true)
+    composed_path(&written_on_windows(name), true)
 }

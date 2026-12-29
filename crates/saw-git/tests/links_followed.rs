@@ -225,35 +225,6 @@ fn an_entry_whose_mode_has_more_digits_than_git_keeps_is_read_the_way_git_reads_
 }
 
 #[test]
-fn a_folder_named_in_bytes_other_than_text_is_spelled_one_way() {
-    let repository = Repository::new("links-other-bytes");
-    let written = repository.path.with_file_name("stored-object");
-    let stored = |kind: &str, bytes: &[u8]| {
-        fs::write(&written, bytes).unwrap();
-        let id = repository.make(&["hash-object", "-w", "--literally", "-t", kind, written.to_str().unwrap()]);
-        (0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap()).collect::<Vec<u8>>()
-    };
-    let entry = |mode: &[u8], name: &[u8], id: &[u8]| [mode, b" ", name, b"\0", id].concat();
-    let commit_linking = |target: &[u8]| {
-        let link = stored("blob", target);
-        let tools = stored("tree", &entry(b"120000", b"tasks.json", &link));
-        let held = stored("tree", &entry(b"100644", b"t.json", &stored("blob", b"{}")));
-        let beside = stored("tree", &entry(b"100644", b"readme", &stored("blob", b"1")));
-        let root = [entry(b"40000", b".vscode", &tools), entry(b"40000", b"x\xfe", &held), entry(b"40000", b"x\xff", &beside)].concat();
-        let root: String = stored("tree", &root).iter().map(|byte| format!("{byte:02x}")).collect();
-        repository.make(&["commit-tree", "-m", "other bytes", &root])
-    };
-    let in_each_view = |commit: &str| {
-        let objects = GitRepo::new(&repository.path, &repository.git, None);
-        objects.with_and_without_missing_folders(|objects| objects.led_to_where_held(&[(commit.to_string(), SurrogateText::from(".vscode/tasks.json"))])).unwrap()
-    };
-    let other = commit_linking(b"../x\xff/t.json");
-    assert!(in_each_view(&other).iter().all(|led_to| matches!(led_to[..], [Ok(LedTo::Nothing)])));
-    let same = commit_linking(b"../x\xfe/t.json");
-    assert!(in_each_view(&same).iter().all(|led_to| matches!(&led_to[..], [Ok(LedTo::File(..))])));
-}
-
-#[test]
 fn a_name_that_ends_in_a_carriage_return_is_told_from_the_one_without() {
     let repository = Repository::new("links-carriage-return");
     let commit = repository.commit(&["d/t.json", "d\r/t.json"], &[("link", "d\r/t.json"), ("other", "d/t.json"), ("last", "d\r")]);

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 
 use super::GitRepo;
-use super::folders::{folded, may_be_spelled_otherwise};
+use super::folders::folded;
 use super::reads::TREE_MODE;
 
 /// The most folders one place is followed in, in all its spellings.
@@ -32,11 +32,7 @@ pub(super) enum Spellings {
 /// Find each other spelling of the place below a root among the folders already read.
 pub(super) fn other_spellings(root: &str, above: &[(Vec<u8>, String)], spelled: &Spelled) -> Spellings {
     let mut level: BTreeMap<String, FoldersAbove> = BTreeMap::from([(root.to_string(), Vec::new())]);
-    for (at, (name, _)) in above.iter().enumerate() {
-        if !may_be_spelled_otherwise(name) {
-            level = BTreeMap::from([(above[at].1.clone(), above[..=at].to_vec())]);
-            continue;
-        }
+    for (name, _) in above {
         let name = folded(&decoded(name));
         let wanted: SpellingsWanted = level.keys().filter(|id| !spelled.contains_key(&((*id).clone(), name.clone()))).map(|id| (id.clone(), BTreeSet::from([name.clone()]))).collect();
         if !wanted.is_empty() {
@@ -77,7 +73,6 @@ impl GitRepo<'_> {
             for name in names {
                 let folders = held.iter().filter(|(stored, entry)| entry.mode == TREE_MODE && folded(stored) == name);
                 let folders = folders.map(|(stored, entry)| Some((encoded(stored)?, entry.oid.clone()))).collect::<Option<Vec<_>>>()?;
-                let folders = folders.into_iter().filter(|(stored, _)| may_be_spelled_otherwise(stored)).collect();
                 spelled.insert((id.clone(), name), folders);
             }
         }

@@ -22,6 +22,7 @@ mod places_outside;
 mod read_before;
 mod spellings;
 mod stored_folders;
+mod written_on_windows;
 pub use path_versions::PathVersions;
 pub use commits::{merge_commits, written_versions};
 
