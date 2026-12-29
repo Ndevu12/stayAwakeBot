@@ -1,8 +1,10 @@
 //! Asks about commits with every folder a path goes over there, and with only the folders each commit holds.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use super::GitRepo;
+use super::read_before::ReadBefore;
 
 /// Which folders a path goes over without its commit holding them.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,16 +62,21 @@ impl GitRepo<'_> {
     /// Ask a question with every folder there, and again with only those of the commits when a path went over another one, on a disk
     /// of either letter case. Gives each answer, those with the spellings of a folder as one folder first, None when one is missing.
     pub fn with_and_without_missing_folders<T>(&self, question: impl Fn(&GitRepo<'_>) -> Option<T>) -> Option<Vec<T>> {
-        let (mut answers, met_another_spelling) = self.in_each_view(true, &question)?;
+        let read_before = Rc::default();
+        let (mut answers, met_another_spelling) = self.in_each_view(true, &question, &read_before)?;
         if met_another_spelling {
-            answers.extend(self.in_each_view(false, &question)?.0);
+            answers.extend(self.in_each_view(false, &question, &read_before)?.0);
         }
         Some(answers)
     }
 
     /// Ask a question in each view of the folders a path goes over, and tell whether a path went into another spelling of a folder.
-    fn in_each_view<T>(&self, joins_spellings: bool, question: &impl Fn(&GitRepo<'_>) -> Option<T>) -> Option<(Vec<T>, bool)> {
-        let going_over = |gone_over| GitRepo { missing_folders: MissingFolders::going_over(gone_over, joins_spellings), ..GitRepo::new(&self.repo, self.git, self.pass) };
+    fn in_each_view<T>(&self, joins_spellings: bool, question: &impl Fn(&GitRepo<'_>) -> Option<T>, read_before: &Rc<ReadBefore>) -> Option<(Vec<T>, bool)> {
+        let going_over = |gone_over| GitRepo {
+            missing_folders: MissingFolders::going_over(gone_over, joins_spellings),
+            read_before: Rc::clone(read_before),
+            ..GitRepo::new(&self.repo, self.git, self.pass)
+        };
         let first = going_over(GoneOver::Missing);
         let mut answers = vec![question(&first)?];
         let mut met_another_spelling = first.missing_folders.met_another_spelling.get();

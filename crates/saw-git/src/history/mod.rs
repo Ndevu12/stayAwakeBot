@@ -19,12 +19,15 @@ mod store_census;
 mod trees;
 mod path_versions;
 mod places_outside;
+mod read_before;
 mod spellings;
+mod stored_folders;
 pub use path_versions::PathVersions;
 pub use commits::{merge_commits, written_versions};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -42,6 +45,7 @@ use saw_platform::sandbox::scratch::Scratch;
 pub use borrowed::Borrowed;
 
 use crate::history::missing_folders::MissingFolders;
+use crate::history::read_before::ReadBefore;
 use crate::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 
 /// One repository git is asked about, the git that answers and the pass it runs in.
@@ -50,13 +54,14 @@ pub struct GitRepo<'a> {
     git: &'a Git,
     pass: Option<&'a Pass>,
     missing_folders: MissingFolders,
+    read_before: Rc<ReadBefore>,
 }
 
 impl<'a> GitRepo<'a> {
     /// Name a repository to ask about. Takes its folder, the git handle and the pass the scan runs
     /// in, None for none. Returns it.
     pub fn new(repo: &Path, git: &'a Git, pass: Option<&'a Pass>) -> GitRepo<'a> {
-        GitRepo { repo: repo.to_path_buf(), git, pass, missing_folders: MissingFolders::gone_over() }
+        GitRepo { repo: repo.to_path_buf(), git, pass, missing_folders: MissingFolders::gone_over(), read_before: Rc::default() }
     }
 
     /// Tell whether the repository holds any commit. Returns the answer, or None when git could not
