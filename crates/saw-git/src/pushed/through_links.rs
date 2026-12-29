@@ -142,14 +142,12 @@ fn files_given(objects: &GitRepo<'_>, commits: &[CommitWithParents], names: &[Na
 /// Give, for each place some names lead to, the id of the folder there and, where the view shows the spellings of a folder as one
 /// folder, the ids of every folder its commit holds at that place in any letter case. None when git could not answer.
 fn every_spelling(objects: &GitRepo<'_>, commits: &[CommitWithParents], folders: &[(&NameAt, SurrogateText, Option<String>)]) -> Option<Vec<BTreeSet<String>>> {
-    let asked: Vec<String> = folders.iter().map(|((at, _), _, _)| commits[*at].0.clone()).collect::<BTreeSet<_>>().into_iter().collect();
-    let places: Vec<SurrogateText> = folders.iter().map(|(_, place, _)| place.clone()).collect::<BTreeSet<_>>().into_iter().collect();
-    let found = if folders.is_empty() || !objects.joins_spellings() { Vec::new() } else { objects.folders_in_any_case(&asked, &places)? };
-    let spelled = |((at, _), place, own): &(&NameAt, SurrogateText, Option<String>)| {
-        let Some(in_commit) = found.get(asked.binary_search(&commits[*at].0).ok()?) else { return Some(own.iter().cloned().collect()) };
-        Some(in_commit[places.binary_search(place).ok()?].iter().map(|(_, id)| id.clone()).chain(own.iter().cloned()).collect())
-    };
-    folders.iter().map(spelled).collect()
+    if folders.is_empty() || !objects.joins_spellings() {
+        return Some(folders.iter().map(|(_, _, own)| own.iter().cloned().collect()).collect());
+    }
+    let asked: Vec<(String, SurrogateText)> = folders.iter().map(|((at, _), place, _)| (commits[*at].0.clone(), place.clone())).collect();
+    let found = objects.folders_in_any_case_at(&asked)?;
+    Some(folders.iter().zip(found).map(|((_, _, own), found)| found.into_iter().map(|(_, id)| id).chain(own.iter().cloned()).collect()).collect())
 }
 
 /// Every link some commits hold, each by its place in `paths`, found by the names it leads through.
