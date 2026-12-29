@@ -47,7 +47,7 @@ names the infected file that is still on your disk, and you delete it when nothi
 the file when you deleted or replaced its link yourself and your last commit or your staged changes still hold
 that link.
 When only a link in your checkout leads to an infected file that your default branch stores too, saw names
-the file, and you remove it from that branch when nothing there needs it.
+the file, also once it is gone from your disk, and you remove it from that branch when nothing there needs it.
 
 **What is not this repository's, it does not take.** Anything linked to a location outside the
 repository loses the link, and what it points at is left alone. Directories you listed under

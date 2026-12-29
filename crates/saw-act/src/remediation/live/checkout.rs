@@ -23,6 +23,7 @@ use super::stored_content::StoredContent;
 use crate::remediation::installed::{Report, remove_installed};
 use crate::remediation::kept_copies::copies_behind_a_link;
 use crate::remediation::linked_folders::{ByEveryName, LinkedFolders};
+use crate::remediation::links_git_does_not_store::opened_by_links_git_does_not_store;
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
@@ -171,7 +172,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, judge);
         let removed = LiveResult { left_behind: infected_behind_links.left(repo), ..LiveResult::default() };
-        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: still_opened(Some(first_ways)), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, ..CheckoutResult::default() };
+        return CheckoutResult { suspicious: to_review.left(repo), removed, failure: still_opened(Some(first_ways)), behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, linked: every_name, confirmed_behind_links, behind_links_git_does_not_store: opened_by_links_git_does_not_store(checkout.git, repo), ..CheckoutResult::default() };
     }
     let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
@@ -317,5 +318,6 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         linked: every_name,
         confirmed_behind_links,
         accepted_behind_links,
+        behind_links_git_does_not_store: opened_by_links_git_does_not_store(checkout.git, repo),
     }
 }

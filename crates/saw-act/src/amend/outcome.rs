@@ -158,7 +158,7 @@ fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool, inf
     let mut checkout = clean_operator_checkout(parts, repo, &choices);
     let left = infected_behind_links.left(repo).into_iter().filter(|left| !checkout.removed.left_behind.contains(left)).collect::<Vec<_>>();
     checkout.removed.left_behind.extend(left);
-    let still_committed = still_committed(parts.git, repo, checkout.linked.clone().and(&checkout.confirmed_behind_links), parts.judge);
+    let still_committed = still_committed(parts.git, repo, checkout.every_file_behind_a_link(), parts.judge);
     let (state, detail) = checkout_of(&checkout);
     let settled = matches!(state, Checkout::Clean | Checkout::Cleaned) && still_committed.is_empty();
     (checkout_clauses(state, &detail).into_iter().chain(still_committed).collect(), settled)

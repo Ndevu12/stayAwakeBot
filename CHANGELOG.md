@@ -19,6 +19,9 @@ reader, not the mechanism or the weakness it closed.
   ran the payload.
 - `saw fix amend` keeps a link in your commits when the file it opens is only in your staged changes, and cleans
   that file the way `saw fix` does. It took the link out of every commit and force-updated your branches for it.
+- `saw fix` and `saw fix amend` name an infected file your last commit stores when only a link of your own opens
+  it, also once the file is gone from your disk. They said your checkout was clean, and restoring the file brought
+  the payload back.
 
 ## [1.2.1] - 2026-12-28
 

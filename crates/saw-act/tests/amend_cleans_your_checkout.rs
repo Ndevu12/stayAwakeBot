@@ -202,3 +202,29 @@ fn a_staged_file_a_committed_link_opens_is_taken_out_and_the_link_stays() {
     assert!(repo.join(".vscode/tasks.json").is_symlink() && outcome.checkout_settled, "{:?}", outcome.checkout);
     assert!(outcome.checkout.iter().any(|clause| clause == "took 1 confirmed file(s) out of your staged changes"), "{:?}", outcome.checkout);
 }
+
+/// A repository whose last commit stores an infected file that only a link in the checkout opens, with the file gone from the disk.
+fn with_a_removed_file_your_own_link_opens(isolated: &Isolated, removed_by_saw: bool) -> PathBuf {
+    isolated.file("repo/tools/t.json", infected_tasks().as_bytes()).unwrap();
+    let repo = repository(isolated, &["export const one = 1;\n"]);
+    isolated.folder("repo/.vscode").unwrap();
+    std::os::unix::fs::symlink("../tools/t.json", repo.join(".vscode/tasks.json")).unwrap();
+    if removed_by_saw {
+        amended(isolated, &repo);
+    } else {
+        fs::remove_file(repo.join("tools/t.json")).unwrap();
+    }
+    repo
+}
+
+#[test]
+fn a_file_your_last_commit_stores_stays_named_once_it_is_gone_from_the_disk() {
+    for removed_by_saw in [true, false] {
+        let isolated = Isolated::new(&format!("amend-linked-file-gone-{removed_by_saw}")).unwrap();
+        let repo = with_a_removed_file_your_own_link_opens(&isolated, removed_by_saw);
+        let outcome = amended(&isolated, &repo);
+        let named = "still in your last commit: tools/t.json (opened as .vscode/tasks.json, through a link in your checkout)";
+        assert!(!repo.join("tools/t.json").exists(), "{:?}", outcome.checkout);
+        assert!(outcome.checkout.iter().any(|clause| clause.starts_with(named)) && !outcome.checkout_settled, "{:?}", outcome.checkout);
+    }
+}

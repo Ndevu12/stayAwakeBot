@@ -164,7 +164,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let taken_out: Vec<Finding> = scan.suspicious().into_iter().filter(|finding| changed(linked.file_behind(&finding.path))).collect();
     seen.told_apart_from_the_base(&suspicious, &taken_out, !done.error_besides_unchecked_merges());
     let mut manual: Vec<Manual> = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews).into_iter().map(|entry| naming_its_links(entry, &linked)).collect();
-    let only_in_checkout = checkout.linked.clone().and(&checkout.confirmed_behind_links).only(|file, name| !judged_on_base.gives(file, name) && !changed(name));
+    let only_in_checkout = checkout.every_file_behind_a_link().only(|file, name| !judged_on_base.gives(file, name) && !changed(name));
     let mut still_stored = still_stored(wt, base, &only_in_checkout, parts.judge);
     still_stored.retain(|entry| !residual.iter().any(|finding| finding.path == entry.path));
     let submodules = submodules_of_the_base(parts, repo, base, wt, &done.confirmed());
