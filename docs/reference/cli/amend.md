@@ -20,7 +20,8 @@ says so. Malware in any commit it rewrites is repaired in place where that leave
 file clean, and otherwise taken out; a file with malware that one merge alone brought into the repository
 is taken out whole. A setting of yours that lets tasks run stays in the commits where your tasks file is clean, and is taken out
 of those with an infected one. When a link, or a linked folder such as `.vscode`, leads to an infected file, that file is
-repaired in each commit and the link stays. Another path that still holds the content of a file taken out is named for you to
+repaired in each commit and the link stays. A link to a file your commits do not store is taken out of every commit;
+when only your staged changes hold that file, the commits keep the link and the staged file is cleaned the way `saw fix` cleans it. Another path that still holds the content of a file taken out is named for you to
 review. The version you were shown when asked, and what your allowlist covers, is left as you decided. When the checkout holds no malware, the repository's past
 commits are read the same way. A confirmed copy still in the rewritten history stops the push and is
 named. A file left for you to recover, a copy on a branch or tag amend does not rewrite, and a file

@@ -17,6 +17,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` takes a payload out of a file of your own in your checkout, such as `app.config.js`, and keeps the
   lines you wrote. It repaired the file only on its branch and said your checkout was not clean, and your next build
   ran the payload.
+- `saw fix amend` keeps a link in your commits when the file it opens is only in your staged changes, and cleans
+  that file the way `saw fix` does. It took the link out of every commit and force-updated your branches for it.
 
 ## [1.2.1] - 2026-12-28
 
