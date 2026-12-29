@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 
 use super::folders::folded;
-use super::links_followed::{Held, HeldByName, Name, NamesWanted};
+use super::links_followed::{FoldersWalked, Held, HeldByName, Name, NamesWanted};
+use super::spellings::{Spelled, SpellingsWanted};
 use super::reads::TREE_MODE;
 use crate::working_tree::listed_entries::Entries;
 
@@ -47,11 +48,27 @@ impl ListedFolders {
         new
     }
 
+}
+
+impl FoldersWalked for ListedFolders {
     /// Look some names up in the folders they are asked of, None for a folder that is not of this listing.
-    pub(super) fn read_names(&self, wanted: NamesWanted, held: &mut HeldByName) -> Option<()> {
+    fn read_names(&self, wanted: NamesWanted, held: &mut HeldByName) -> Option<()> {
         for (folder, names) in wanted {
             let holds = self.0.get(folder.parse::<usize>().ok()?)?;
             held.extend(names.into_iter().map(|name| ((folder.clone(), name.clone()), named(holds, &name))));
+        }
+        Some(())
+    }
+
+    /// Find the folders that some folders hold under each folded name wanted of them, None for a folder that is not of this listing.
+    fn read_spellings(&self, wanted: SpellingsWanted, spelled: &mut Spelled) -> Option<()> {
+        for (folder, names) in wanted {
+            let holds = self.0.get(folder.parse::<usize>().ok()?)?;
+            for name in names {
+                let folders = holds.iter().filter(|(held, _)| folded(&decoded(held)) == name).flat_map(|(_, versions)| versions).filter(|held| held.mode == TREE_MODE);
+                let folders = folders.map(|held| (held.name.clone(), held.id.clone())).collect();
+                spelled.insert((folder.clone(), name), folders);
+            }
         }
         Some(())
     }

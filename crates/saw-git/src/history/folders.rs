@@ -1,12 +1,13 @@
 //! Reads what several stored folders hold directly, in one pass.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::git_paths::composed_path;
 
 use super::GitRepo;
+use super::compared_on_windows::compared_on_windows;
 use super::links_followed::LedTo;
 use super::reads::{EXECUTABLE_MODE, Entry, FILE_MODE, GITLINK_MODE, SYMLINK_MODE, TREE_MODE};
 use crate::calls::CAT_FILE_BATCH;
@@ -22,48 +23,57 @@ pub type FolderAt = (SurrogateText, String);
 const FOLDERS_ASKED: usize = 100;
 
 impl GitRepo<'_> {
-    /// Name, for each commit and each path, every folder the commit holds there in any letter case, or a link there leads to as far as
-    /// the repository holds its text. None when git could not answer.
+    /// Name, for each commit and each path, every folder the commit holds there in any letter case, and each folder a link there leads
+    /// to where the repository holds the link's text. None when git could not answer.
     pub fn folders_in_any_case(&self, commits: &[String], paths: &[SurrogateText]) -> Option<Vec<Vec<Vec<FolderAt>>>> {
-        let roots: Vec<Option<String>> = self.held_at(commits, &[SurrogateText::from("")])?.into_iter().map(|held| held.into_iter().next().flatten()).collect();
-        let names: Vec<Vec<String>> = paths.iter().map(|path| path.view().split_where(|point| point == u32::from('/')).into_iter().map(|name| folded(&name.to_text())).filter(|name| !name.is_empty()).collect()).collect();
-        let distinct: BTreeSet<&String> = roots.iter().flatten().collect();
-        let mut found: BTreeMap<(&String, usize), Vec<FolderAt>> =
-            distinct.iter().flat_map(|root| (0..paths.len()).map(|at| ((*root, at), vec![(SurrogateText::from(""), (*root).clone())]))).collect();
-        for depth in 0..names.iter().map(Vec::len).max().unwrap_or_default() {
-            let deeper = |at: usize| names[at].get(depth);
-            let wanted: BTreeSet<&String> = (0..paths.len()).filter_map(deeper).collect();
-            let ids: BTreeSet<String> = found.iter().filter(|((_, at), _)| deeper(*at).is_some()).flat_map(|(_, folders)| folders).map(|(_, id)| id.clone()).collect();
-            let below = self.folders_and_links_named(&ids, &wanted)?;
-            let mut through_links: Vec<((&String, usize), SurrogateText)> = Vec::new();
-            for ((root, at), folders) in &mut found {
-                let Some(name) = deeper(*at) else { continue };
-                let inside = |(path, id): &FolderAt| below[id].iter().filter(|(entry, _)| folded(entry) == *name).map(|(name, entry)| (place_below(path, name), entry.clone())).collect::<Vec<_>>();
+        let every: Vec<(String, SurrogateText)> = commits.iter().flat_map(|commit| paths.iter().map(move |path| (commit.clone(), path.clone()))).collect();
+        let mut found = self.folders_in_any_case_at(&every)?.into_iter();
+        Some(commits.iter().map(|_| found.by_ref().take(paths.len()).collect()).collect())
+    }
+
+    /// Name, for each commit and path asked, every folder the commit holds at the path in any letter case, and each folder a link there
+    /// leads to where the repository holds the link's text. None when git could not answer.
+    pub fn folders_in_any_case_at(&self, asked: &[(String, SurrogateText)]) -> Option<Vec<Vec<FolderAt>>> {
+        let commits: Vec<String> = asked.iter().map(|(commit, _)| commit.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+        let roots: BTreeMap<&String, String> =
+            commits.iter().zip(self.held_at(&commits, &[SurrogateText::from("")])?).filter_map(|(commit, held)| Some((commit, held.into_iter().next().flatten()?))).collect();
+        let places: BTreeSet<(&String, &SurrogateText)> = asked.iter().filter_map(|(commit, path)| Some((roots.get(commit)?, path))).collect();
+        let names: BTreeMap<&SurrogateText, Vec<String>> = places.iter().map(|(_, path)| (*path, folded_names(path))).collect();
+        let mut found: BTreeMap<(&String, &SurrogateText), Vec<FolderAt>> = places.iter().map(|place| (*place, vec![(SurrogateText::from(""), place.0.clone())])).collect();
+        for depth in 0..names.values().map(Vec::len).max().unwrap_or_default() {
+            let deeper = |path: &SurrogateText| names[path].get(depth);
+            let wanted: BTreeSet<&String> = names.values().filter_map(|names| names.get(depth)).collect();
+            let ids: BTreeSet<String> = found.iter().filter(|((_, path), _)| deeper(path).is_some()).flat_map(|(_, folders)| folders).map(|(_, id)| id.clone()).collect();
+            let below = by_folded_name(self.folders_and_links_named(&ids, &wanted)?);
+            let mut through_links: Vec<((&String, &SurrogateText), SurrogateText)> = Vec::new();
+            for (&(root, path), folders) in &mut found {
+                let Some(name) = deeper(path) else { continue };
+                let inside = |(at, id): &FolderAt| below[id].get(name).into_iter().flatten().map(|(stored, entry)| (place_below(at, stored), entry.clone())).collect::<Vec<_>>();
                 let (links, real): (Vec<_>, Vec<_>) = folders.iter().flat_map(inside).partition(|(_, entry)| entry.mode == SYMLINK_MODE);
-                *folders = real.into_iter().map(|(path, entry)| (path, entry.oid)).collect();
-                through_links.extend(links.into_iter().map(|(path, _)| ((*root, *at), path)));
+                *folders = real.into_iter().map(|(at, entry)| (at, entry.oid)).collect();
+                through_links.extend(links.into_iter().map(|(at, _)| ((root, path), at)));
             }
-            let led_to = self.led_to_where_held(&through_links.iter().map(|((root, _), path)| ((*root).clone(), path.clone())).collect::<Vec<_>>())?;
-            for ((key, path), led_to) in through_links.into_iter().zip(led_to) {
+            let led_to = self.led_to_where_held(&through_links.iter().map(|((root, _), at)| ((*root).clone(), at.clone())).collect::<Vec<_>>())?;
+            for ((place, at), led_to) in through_links.into_iter().zip(led_to) {
                 if let Ok(LedTo::Folder(_, id)) = led_to {
-                    found.entry(key).or_default().push((path, id));
+                    found.entry(place).or_default().push((at, id));
                 }
             }
         }
-        Some(roots.iter().map(|root| (0..paths.len()).map(|at| root.as_ref().map(|root| found[&(root, at)].clone()).unwrap_or_default()).collect()).collect())
+        Some(asked.iter().map(|(commit, path)| roots.get(commit).map(|root| found[&(root, path)].clone()).unwrap_or_default()).collect())
     }
 
     /// List the folders and links of some names, in any letter case, directly in each stored folder. None when git could not answer for every one.
-    fn folders_and_links_named(&self, ids: &BTreeSet<String>, names: &BTreeSet<&String>) -> Option<FolderEntries> {
-        let every: Vec<&String> = ids.iter().collect();
-        let mut listed = BTreeMap::new();
+    pub(super) fn folders_and_links_named(&self, ids: &BTreeSet<String>, names: &BTreeSet<&String>) -> Option<FolderEntries> {
+        let every: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let mut listed = FolderEntries::new();
         for asked in every.chunks(FOLDERS_ASKED) {
-            for (id, entries) in &self.folder_entries(&asked.iter().map(|id| (*id).clone()).collect())? {
-                let named = entries.iter().filter(|(name, entry)| [TREE_MODE, SYMLINK_MODE].contains(&entry.mode.as_str()) && names.contains(&folded(name)));
-                listed.insert(id.clone(), named.cloned().collect());
+            for (id, kind, body, whole) in batch_objects(&self.bytes_fed(CAT_FILE_BATCH.call(), asked.join("\n").into_bytes())?) {
+                let named = if kind == "tree" { folders_and_links_in(&body, id.len() / 2, names)? } else { Vec::new() };
+                (whole && !id.is_empty()).then(|| listed.insert(id, named))?;
             }
         }
-        Some(listed)
+        (listed.len() == ids.len()).then_some(listed)
     }
 
     /// List what each folder holds directly, given their ids, nothing for an id of a file. None when git could not answer for every one.
@@ -87,6 +97,18 @@ fn entries_in(body: &[u8], id_bytes: usize) -> Option<Vec<(SurrogateText, Entry)
     stored_entries_of(body, id_bytes).map(|read| read.map(entry)).collect()
 }
 
+/// Read the folders and links of a stored folder whose names fold to one of some names, None where the folder is cut off.
+fn folders_and_links_in(body: &[u8], id_bytes: usize, names: &BTreeSet<&String>) -> Option<Vec<(SurrogateText, Entry)>> {
+    let mut named = Vec::new();
+    for entry in stored_entries_of(body, id_bytes) {
+        let (mode, name, id) = entry?;
+        if [TREE_MODE, SYMLINK_MODE].contains(&mode) && names.contains(&folded(&decoded(name))) {
+            named.push((decoded(name), Entry { mode: mode.to_string(), oid: id.iter().map(|byte| format!("{byte:02x}")).collect() }));
+        }
+    }
+    Some(named)
+}
+
 /// One entry of a stored folder: the mode git reads it by, the name and the bytes of its id.
 pub(super) type StoredEntry<'b> = (&'static str, &'b [u8], &'b [u8]);
 
@@ -108,9 +130,13 @@ fn first_entry(body: &[u8], id_bytes: usize) -> Option<(StoredEntry<'_>, &[u8])>
     Some(((mode_read(&body[..space])?, &body[space + 1..end], id), &body[end + 1 + id_bytes..]))
 }
 
-/// Give the mode git reads an entry by, whatever else its stored mode says, None for one that is no number.
+/// Give the mode git reads an entry by, whatever else its stored mode says, its digits read the way git reads them. None for one that
+/// is no octal number.
 fn mode_read(stored: &[u8]) -> Option<&'static str> {
-    let mode = u32::from_str_radix(std::str::from_utf8(stored).ok()?, 8).ok()?;
+    if stored.is_empty() || !stored.iter().all(|digit| (b'0'..=b'7').contains(digit)) {
+        return None;
+    }
+    let mode = stored.iter().fold(0_u32, |mode, digit| (mode << 3) | u32::from(digit - b'0'));
     Some(match mode & 0o170000 {
         0o120000 => SYMLINK_MODE,
         0o040000 => TREE_MODE,
@@ -125,7 +151,22 @@ pub fn place_below(folder: &SurrogateText, entry: &SurrogateText) -> SurrogateTe
     if folder.view().points().next().is_none() { entry.clone() } else { joined([folder.view(), entry.view()], "/") }
 }
 
-/// Write a name in the one letter case names are compared in.
+/// Give the names of a path, each folded, without empty ones.
+fn folded_names(path: &SurrogateText) -> Vec<String> {
+    path.view().split_where(|point| point == u32::from('/')).into_iter().map(|name| folded(&name.to_text())).filter(|name| !name.is_empty()).collect()
+}
+
+/// Group what each folder holds by the folded name of each entry, in the order it is stored.
+fn by_folded_name(listed: FolderEntries) -> BTreeMap<String, HashMap<String, Vec<(SurrogateText, Entry)>>> {
+    let grouped = |entries: Vec<(SurrogateText, Entry)>| {
+        let mut by_name: HashMap<String, Vec<(SurrogateText, Entry)>> = HashMap::new();
+        entries.into_iter().for_each(|(name, entry)| by_name.entry(folded(&name)).or_default().push((name, entry)));
+        by_name
+    };
+    listed.into_iter().map(|(id, entries)| (id, grouped(entries))).collect()
+}
+
+/// Write a name in the one letter case names are compared in, a name outside UTF-8 the way git on Windows compares it.
 pub(crate) fn folded(name: &SurrogateText) -> String {
-    composed_path(&name.with_surrogates_replaced(), true)
+    compared_on_windows(name).unwrap_or_else(|| composed_path(&name.with_surrogates_replaced(), true))
 }

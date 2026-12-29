@@ -42,9 +42,11 @@ fn hidden_tasks() -> String {
 enum Put<'t> {
     Text(&'t str),
     Link(&'t str),
+    /// A submodule at a commit.
+    Submodule(&'t str),
     Nothing,
 }
-use Put::{Link, Nothing, Text};
+use Put::{Link, Nothing, Submodule, Text};
 
 /// A repository in a sandbox, and the commits made in it.
 struct Project {
@@ -76,6 +78,7 @@ impl Project {
             match what {
                 Text(text) => fs::write(place, text).unwrap(),
                 Link(target) => symlink(target, place).unwrap(),
+                Submodule(_) => unimplemented!("a submodule is stored with commit_stored"),
                 Nothing => {}
             }
         }
@@ -91,6 +94,10 @@ impl Project {
             let (mode, content) = match what {
                 Text(text) => ("100644", text),
                 Link(target) => ("120000", target),
+                Submodule(commit) => {
+                    self.git(&["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("160000,{commit},{name}")]);
+                    continue;
+                }
                 Nothing => {
                     self.git(&["-c", "core.ignorecase=false", "update-index", "--force-remove", name]);
                     continue;
@@ -381,4 +388,82 @@ fn a_name_through_a_link_counts_as_a_path_and_a_version() {
     assert!(project.history().contains("in 2 stored version(s) across 2 path(s)"), "{}", project.history());
     project.commit(&[(".vscode", Link("tools/e"))]);
     assert!(project.history().contains("in 4 stored version(s) across 4 path(s)"), "{}", project.history());
+}
+
+#[test]
+fn a_file_behind_a_link_is_judged_in_every_spelling_of_a_folder_on_its_way() {
+    let tasks = infected_tasks();
+    let cases: [(&str, Vec<(&str, Put<'_>)>); 10] = [
+        ("a folder the link names", vec![("Tools/readme", Text("1")), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
+        ("a linked folder", vec![("E/readme", Text("1")), ("e/tasks.json", Text(&tasks)), (".vscode", Link("E"))]),
+        ("two folders on the way", vec![("A/b/readme", Text("1")), ("a/B/t.json", Text(&tasks)), (TASKS, Link("../A/b/t.json"))]),
+        ("the file in its own spelling", vec![("Tools/t.json", Text(&tasks)), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))]),
+        ("a file where its own spelling holds no folder", vec![("E/sub", Text("1")), ("e/sub/t.json", Text(&tasks)), (TASKS, Link("../E/sub/t.json"))]),
+        ("the spelling a checkout writes last", vec![("Tools/readme", Text("1")), ("TOOLS/t.json", Text(CLEAN_TASKS)), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
+        ("folders in two other spellings", vec![("cfg/readme", Text("1")), ("Cfg/sub/settings.json", Text("{}")), ("CFG/sub/tasks.json", Text(&tasks)), (".vscode", Link("cfg/sub"))]),
+        ("a linked folder its own spelling holds as a file", vec![("E/sub", Text("1")), ("e/sub/tasks.json", Text(&tasks)), (".vscode", Link("E/sub"))]),
+        ("two other spellings that hold one folder", vec![
+            ("Tools/readme", Text("1")),
+            ("TOOLS/t.json", Text(&tasks)),
+            ("TOols/t.json", Text(CLEAN_TASKS)),
+            ("tools/t.json", Text(&tasks)),
+            (TASKS, Link("../Tools/t.json")),
+        ]),
+        ("a submodule in its own spelling", vec![("Tools/readme", Text("1")), ("Tools/t.json", Submodule("1111111111111111111111111111111111111111")), ("tools/t.json", Text(&tasks)), (TASKS, Link("../Tools/t.json"))]),
+    ];
+    for (at, (what, put)) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-{at}"));
+        project.commit_stored(&put);
+        println!("{what}");
+        project.assert_infected(TASKS);
+    }
+}
+
+#[test]
+fn a_file_behind_a_link_is_judged_among_many_spellings_of_a_folder() {
+    let (tasks, spellings) = (infected_tasks(), 66_usize);
+    let spelled = |at: usize| "toolsab".char_indices().map(|(letter, c)| if at >> letter & 1 == 1 { c.to_ascii_uppercase() } else { c }).collect::<String>();
+    let (holding, readmes): (String, Vec<(String, String)>) = (format!("{}/t.json", spelled(0)), (1..spellings).map(|at| (format!("{}/readme", spelled(at)), at.to_string())).collect());
+    let mut put: Vec<(&str, Put<'_>)> = readmes.iter().map(|(path, text)| (path.as_str(), Text(text))).collect();
+    put.extend([(holding.as_str(), Text(&tasks)), (TASKS, Link("../Toolsab/t.json"))]);
+    let project = Project::new("links-spellings-many");
+    project.commit_stored(&put);
+    project.assert_infected(TASKS);
+}
+
+#[test]
+fn a_clean_file_in_another_spelling_of_a_folder_is_clean() {
+    let cases: [Vec<(&str, Put<'_>)>; 3] = [
+        vec![("Tools/readme", Text("1")), ("tools/t.json", Text(CLEAN_TASKS)), (TASKS, Link("../Tools/t.json"))],
+        vec![("E/readme", Text("1")), ("e/tasks.json", Text(CLEAN_TASKS)), (".vscode", Link("E"))],
+        vec![("cfg/readme", Text("1")), ("Cfg/sub/settings.json", Text("{}")), ("CFG/sub/extensions.json", Text("{\"recommendations\": []}")), (".vscode", Link("cfg/sub"))],
+    ];
+    for (at, put) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-clean-{at}"));
+        project.commit_stored(&put);
+        project.assert_clean();
+    }
+}
+
+#[test]
+fn a_payload_found_without_another_spelling_is_still_found_beside_one() {
+    let tasks = infected_tasks();
+    let cases: [(&str, Vec<(&str, Put<'_>)>); 3] = [
+        ("a folder a checkout may add", vec![("E/package.json", Text("{}")), ("E/t.json", Text(&tasks)), ("e/node_modules", Text("x")), (TASKS, Link("../E/node_modules/../t.json"))]),
+        ("a linked folder a checkout may add", vec![("E/tasks.json", Text(&tasks)), ("e/node_modules", Text("x")), (".vscode", Link("E/node_modules/.."))]),
+        ("a link in another folder with three spellings", vec![
+            ("x/t.json", Text(&tasks)),
+            (TASKS, Link("../x/t.json")),
+            ("Dx/readme", Text("1")),
+            ("dx/t.json", Text(CLEAN_TASKS)),
+            ("DX/t.json", Text("{\"version\": \"2.0.0\"}\n")),
+            ("pkg/.vscode/tasks.json", Link("../../Dx/t.json")),
+        ]),
+    ];
+    for (at, (what, put)) in cases.into_iter().enumerate() {
+        let project = Project::new(&format!("links-spellings-beside-{at}"));
+        project.commit_stored(&put);
+        println!("{what}");
+        project.assert_infected(TASKS);
+    }
 }
