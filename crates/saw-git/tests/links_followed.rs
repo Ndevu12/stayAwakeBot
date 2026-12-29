@@ -208,6 +208,23 @@ fn an_entry_of_an_unusual_mode_is_read_the_way_git_reads_it() {
 }
 
 #[test]
+fn an_entry_whose_mode_has_more_digits_than_git_keeps_is_read_the_way_git_reads_it() {
+    let repository = Repository::new("links-long-modes");
+    repository.commit(&["tools/t.json"], &[("link", "tools/t.json")]);
+    let entry = |mode: &str, name: &str| {
+        let id = repository.make(&["rev-parse", &format!("HEAD:{name}")]);
+        let id = (0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap());
+        [mode.as_bytes(), b" ", name.as_bytes(), b"\0"].concat().into_iter().chain(id).collect::<Vec<u8>>()
+    };
+    let written = repository.path.with_file_name("stored-folder");
+    fs::write(&written, [entry("100000120000", "link"), entry("40000", "tools")].concat()).unwrap();
+    let stored = repository.make(&["hash-object", "-w", "--literally", "-t", "tree", written.to_str().unwrap()]);
+    let commit = repository.make(&["commit-tree", "-m", "long modes", &stored]);
+    assert_eq!(repository.make(&["ls-tree", &commit, "link"]).split_whitespace().next(), Some("120000"));
+    assert_eq!(repository.led_to(&commit, "link"), repository.file("HEAD", "tools/t.json"));
+}
+
+#[test]
 fn a_name_that_ends_in_a_carriage_return_is_told_from_the_one_without() {
     let repository = Repository::new("links-carriage-return");
     let commit = repository.commit(&["d/t.json", "d\r/t.json"], &[("link", "d\r/t.json"), ("other", "d/t.json"), ("last", "d\r")]);
@@ -232,6 +249,21 @@ fn a_link_out_of_the_repository_leads_back_in_by_the_name_of_any_of_its_checkout
             assert_eq!(led_to, [file.clone(), file.clone(), file.clone(), file.clone(), LedTo::Nothing], "{address} {}", checkout.display());
         }
     }
+}
+
+#[test]
+fn a_version_of_a_conflict_is_kept_while_another_spelling_is_read() {
+    let repository = Repository::new("links-versions-spellings");
+    let commit = repository.commit(&["a1", "a2", "t.json", "readme"], &[("link", "Tools/x/t.json")]);
+    let listed = repository.listed(&commit);
+    let version = |path: &str| listed[&SurrogateText::from(path)][0].clone();
+    let stored = [("link", vec!["link"]), ("Tools/readme", vec!["readme"]), ("Tools/x", vec!["a1", "a2"]), ("tools/x/t.json", vec!["t.json"])];
+    let held: Entries = stored.into_iter().map(|(path, versions)| (SurrogateText::from(path), versions.into_iter().map(version).collect())).collect();
+    let objects = GitRepo::new(&repository.path, &repository.git, None);
+    let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to_in_a_listing(&held, &["link".into()])).unwrap();
+    let ways = &in_each_view[0][0];
+    assert_eq!(ways.len(), 2);
+    assert!(ways.iter().all(|way| matches!(&way.led_to, Ok(LedTo::File(file, _)) if file.with_surrogates_replaced() == "tools/x/t.json")));
 }
 
 #[test]
