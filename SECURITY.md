@@ -29,4 +29,10 @@ that repository.
 
 ## Supported versions
 
-Fixes land on the latest release. Older releases are not patched; upgrade to pick up a fix.
+| Version | Supported |
+| --- | --- |
+| 1.2.2 | Yes |
+| Below 1.2.2 | No |
+
+Only the latest release is supported. Versions below it are not supported or maintained and get no
+fixes; upgrade to the latest release to pick up a fix.

@@ -13,6 +13,12 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-29
+
+### Changed
+- **Only the latest release is supported.** `SECURITY.md` names 1.2.2 as the supported version, and versions
+  below it are not supported or maintained and get no fixes.
+
 ### Fixed
 - `saw fix` takes a payload out of a file of your own in your checkout, such as `app.config.js`, and keeps the
   lines you wrote. It repaired the file only on its branch and said your checkout was not clean, and your next build
@@ -2817,7 +2823,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.0.1...v1.1.0

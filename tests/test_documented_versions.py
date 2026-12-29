@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The scanner version the documentation tells people to pin is the newest release.
+"""The scanner version the documentation tells people to pin, and the one the security policy
+supports, is the newest release.
 
 A release cuts its section in CHANGELOG.md, so a release that leaves an older version in a setup
-example fails here, in the same pull request.
+example or in the security policy fails here, in the same pull request.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ REPO = Path(__file__).resolve().parents[1]
 _RELEASED = re.compile(r"^## \[(\d+\.\d+\.\d+)\]", re.MULTILINE)
 _PINNED = re.compile(r"^\s+version:\s*['\"]?(\d+\.\d+\.\d+)['\"]?\s*(#.*)?$", re.MULTILINE)
 _SAID_TO_BE_PINNED = re.compile(r"\b(\d+\.\d+\.\d+) here\b")
+_SUPPORTED = re.compile(r"^\| (\d+\.\d+\.\d+) \| Yes \|$", re.MULTILINE)
+_UNSUPPORTED_BELOW = re.compile(r"^\| Below (\d+\.\d+\.\d+) \| No \|$", re.MULTILINE)
 
 
 def _newest_release() -> str:
@@ -44,6 +47,12 @@ class TestDocumentedVersions(unittest.TestCase):
         for page, versions in documented.items():
             with self.subTest(page=page):
                 self.assertEqual(set(versions), {newest})
+
+    def test_the_security_policy_supports_only_the_newest_release(self):
+        policy = (REPO / "SECURITY.md").read_text(encoding="utf-8")
+        newest = _newest_release()
+        self.assertEqual(_SUPPORTED.findall(policy), [newest])
+        self.assertEqual(_UNSUPPORTED_BELOW.findall(policy), [newest])
 
 
 if __name__ == "__main__":
