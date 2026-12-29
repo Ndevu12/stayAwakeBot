@@ -252,6 +252,21 @@ fn a_link_out_of_the_repository_leads_back_in_by_the_name_of_any_of_its_checkout
 }
 
 #[test]
+fn a_version_of_a_conflict_is_kept_while_another_spelling_is_read() {
+    let repository = Repository::new("links-versions-spellings");
+    let commit = repository.commit(&["a1", "a2", "t.json", "readme"], &[("link", "Tools/x/t.json")]);
+    let listed = repository.listed(&commit);
+    let version = |path: &str| listed[&SurrogateText::from(path)][0].clone();
+    let stored = [("link", vec!["link"]), ("Tools/readme", vec!["readme"]), ("Tools/x", vec!["a1", "a2"]), ("tools/x/t.json", vec!["t.json"])];
+    let held: Entries = stored.into_iter().map(|(path, versions)| (SurrogateText::from(path), versions.into_iter().map(version).collect())).collect();
+    let objects = GitRepo::new(&repository.path, &repository.git, None);
+    let in_each_view = objects.with_and_without_missing_folders(|objects| objects.led_to_in_a_listing(&held, &["link".into()])).unwrap();
+    let ways = &in_each_view[0][0];
+    assert_eq!(ways.len(), 2);
+    assert!(ways.iter().all(|way| matches!(&way.led_to, Ok(LedTo::File(file, _)) if file.with_surrogates_replaced() == "tools/x/t.json")));
+}
+
+#[test]
 fn a_path_of_an_index_is_followed_to_each_end_the_versions_of_a_conflict_give_it() {
     let repository = Repository::new("links-versions");
     let commit = repository.commit(&["a/t.json", "b/t.json", "c/other", "e/t.json"], &[("to-a", "a"), ("to-b", "b"), ("to-c", "c"), ("to-link", "folder/t.json")]);

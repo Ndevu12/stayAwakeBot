@@ -250,17 +250,21 @@ impl Walk {
                 _ if folder == HELD_BY_NO_COMMIT || self.above.is_empty() && is_the_git_folder(&name) => self.above.push((name.0, HELD_BY_NO_COMMIT.to_string())),
                 _ => {
                     let key = (folder, name.clone());
-                    let held = match (self.version.take(), answered.held.get(&key)) {
+                    let version = self.version.take();
+                    let held = match (&version, answered.held.get(&key)) {
                         (None, None) => return Some(Needs::Entries(vec![key])),
                         (None, Some(versions)) if versions.len() > 1 => return Some(Needs::Version(versions.clone())),
-                        (version, held) => version.or_else(|| held?.first().cloned()),
+                        (version, held) => version.clone().or_else(|| held?.first().cloned()),
                     };
                     let is_nothing = |held: &Held| held.name != name.0 && self.goes_up_again() && missing_folders.count_other_letters_as_missing();
                     let held = held.filter(|held| !is_nothing(held));
                     let held = if self.goes_no_further(held.as_ref()) && self.may_stand_in_another_spelling(missing_folders) {
                         match self.in_another_spelling(&name, answered, missing_folders) {
                             Ok(other) => other.or(held),
-                            Err(needs) => return Some(needs),
+                            Err(needs) => {
+                                self.version = version;
+                                return Some(needs);
+                            }
                         }
                     } else {
                         held
