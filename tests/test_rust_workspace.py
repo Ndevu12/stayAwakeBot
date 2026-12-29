@@ -30,10 +30,12 @@ def direct_dependency_problems(root: Path) -> list[str]:
     record = load_toml(root / "crates" / "dependencies.toml")["direct"]
     problems = []
     manifests = {**member_manifests(root), **separate_manifests(root)}
+    used = set()
     for name, path in manifests.items():
         for dependency, spec in declared_dependencies(root, load_toml(path)):
             if "path" in spec:
                 continue
+            used.add(dependency)
             entry = record.get(dependency)
             if entry is None:
                 problems.append(f"{name} uses {dependency}, which the dependency record does not name")
@@ -53,6 +55,8 @@ def direct_dependency_problems(root: Path) -> list[str]:
                     if feature not in entry["features"]:
                         problems.append(f"{name} enables {dependency} feature {feature!r}, "
                                         "which the record does not allow")
+    problems += [f"{dependency} is in the dependency record but no manifest uses it; remove it so the count goes down"
+                 for dependency in sorted(set(record) - used)]
     return problems
 
 
@@ -272,6 +276,11 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self._edit("crates/saw-act/Cargo.toml", "[dependencies]\n", "[dependencies]\nureq.workspace = true\n")
         self.assertEqual(direct_dependency_problems(self.root),
                          ["saw-act uses ureq, which the dependency record does not name"])
+
+    def test_a_crate_no_manifest_uses_must_leave_the_record(self):
+        self._edit("crates/dependencies.toml", "[direct.serde]\n", '[direct.aaa-gone]\nreview = "M1"\n[direct.serde]\n')
+        self.assertEqual(direct_dependency_problems(self.root),
+                         ["aaa-gone is in the dependency record but no manifest uses it; remove it so the count goes down"])
 
     def test_a_new_locked_crate_is_reported(self):
         self._append("Cargo.lock", '\n[[package]]\nname = "ring"\nversion = "0.17.14"\n'
