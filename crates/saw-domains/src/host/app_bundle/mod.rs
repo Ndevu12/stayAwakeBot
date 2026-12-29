@@ -73,7 +73,7 @@ fn read_tree(root: &JsRoot, scanner: Option<FolderScanner<'_>>, walked: &mut Has
             if root.max_depth.is_some_and(|most| depth(&root.path, folder) >= most) {
                 folders.clear();
             }
-            read_modules(folder, others, scanner, &mut examined, tally);
+            read_modules(folder, others, root.is_npm_client, scanner, &mut examined, tally);
             if examined >= MAX_FILES_PER_ROOT {
                 tally.truncated = tally.truncated.max(1);
                 return ControlFlow::Break(());
@@ -90,9 +90,9 @@ fn read_tree(root: &JsRoot, scanner: Option<FolderScanner<'_>>, walked: &mut Has
 }
 
 /// Read the modules in one folder, in name order, up to the tree's limit. Takes the folder, the
-/// names of what is in it besides folders, the scanner, the count read in this tree until now and the
-/// tally to add to.
-fn read_modules(folder: &Path, mut names: Vec<OsString>, scanner: Option<FolderScanner<'_>>, examined: &mut usize, tally: &mut Tally) {
+/// names of what is in it besides folders, whether it is npm's own client, the scanner, the count
+/// read in this tree until now and the tally to add to.
+fn read_modules(folder: &Path, mut names: Vec<OsString>, is_npm_client: bool, scanner: Option<FolderScanner<'_>>, examined: &mut usize, tally: &mut Tally) {
     names.sort();
     for name in names {
         let lowered = lowercase_text(&name.to_string_lossy());
@@ -123,7 +123,7 @@ fn read_modules(folder: &Path, mut names: Vec<OsString>, scanner: Option<FolderS
         if let Some(reason) = scan.stopped_by.as_ref().filter(|reason| !tally.unscanned.contains(reason)) {
             tally.unscanned.push(reason.clone());
         }
-        tally.issues.push(modified_module(&module, &scan));
+        tally.issues.push(modified_module(&module, &scan, is_npm_client));
     }
 }
 

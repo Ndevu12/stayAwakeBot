@@ -35,6 +35,7 @@ fn bases_from(value: &Value) -> BundleBases {
         bundles: paths(&value["bundles"]),
         packaged: packaged.map(|item| (PathBuf::from(text(&item[0])), item[1].as_array().into_iter().flatten().map(text).collect())).collect(),
         data: paths(&value["data"]),
+        npm_clients: Vec::new(),
     }
 }
 
