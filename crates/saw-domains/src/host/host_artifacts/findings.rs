@@ -11,6 +11,8 @@ pub const NOT_CLEARED: &str = "The program that used them can be the harmful par
 pub const CONTENT_INFECTED_ID: &str = "host-artifact-content-infected";
 const STAGING_ID: &str = "host-drop-artifacts-staging";
 const STAGING_TITLE: &str = "The same staging artifact is in more than one place on this host";
+const PROJECT_TITLE: &str = "A project is installed where Node loads global modules from";
+const PROJECT_DETAIL: &str = "A folder Node loads global modules from holds a project with its own node_modules folder. Node keeps global modules there directly, not inside a project.";
 const WEAK_ID: &str = "host-drop-artifact-weak";
 const WEAK_TITLE: &str = "Something unusual is on this host (weak indicator)";
 
@@ -59,6 +61,33 @@ pub fn staging_not_read_in_full(count: usize) -> HygieneIssue {
 
 fn staging(detail: &str, remediation: &str) -> HygieneIssue {
     HygieneIssue::new(STAGING_ID, "warning", STAGING_TITLE, detail, remediation)
+}
+
+/// The staging finding for a project installed in a folder Node loads global modules from.
+pub fn project_in_global_folder() -> HygieneIssue {
+    HygieneIssue::new(STAGING_ID, "warning", PROJECT_TITLE, PROJECT_DETAIL, "Run `saw audit --verify`, and do NOT rotate any credential yet.")
+}
+
+/// The same, once a scan read it in full and found no markers.
+pub fn project_in_global_folder_found_clean() -> HygieneIssue {
+    HygieneIssue::new(
+        STAGING_ID,
+        "warning",
+        PROJECT_TITLE,
+        format!("{PROJECT_DETAIL} A scan of what it holds found no worm markers. {NOT_CLEARED}"),
+        "Confirm you put it there. If you did not, run `saw harden`. Either way, do NOT rotate any credential yet.",
+    )
+}
+
+/// The same, once a scan could not finish reading it.
+pub fn project_in_global_folder_not_read_in_full() -> HygieneIssue {
+    HygieneIssue::new(
+        STAGING_ID,
+        "warning",
+        PROJECT_TITLE,
+        format!("{PROJECT_DETAIL} The scan could not finish reading it, so what it holds is not known to be clean."),
+        "Inspect it yourself, or run `saw harden`. Either way, do NOT rotate any credential yet.",
+    )
 }
 
 /// A lone indicator left outside a control that covers a sibling location.

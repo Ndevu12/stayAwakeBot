@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Changed
+- `saw audit` reports a project installed in a folder Node loads global modules from as a staging finding. Node
+  keeps global modules there directly, and the audit counted that folder only as a weak indicator.
+
 ## [1.2.2] - 2026-12-29
 
 ### Changed
