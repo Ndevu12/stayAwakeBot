@@ -13,8 +13,14 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Changed
+
+- When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed.
+
 ### Fixed
 
+- `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
+- A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
 
 ## [1.3.0] - 2026-12-30

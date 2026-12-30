@@ -39,7 +39,7 @@ saw hook status [--json] [--no-stream]
 - **Scans are quick and bounded, and agree with `saw scan`.** A pull, a switch, a rebase, an amend or
   a file checkout scans what changed, and what it says about the project as a whole is what
   [`saw scan`](scan.md) says. Each scan has a time
-  budget (`SAW_HOOK_TIMEOUT`: 60s, 20s for a push). What could not be checked in time reads as not
+  budget (`SAW_HOOK_TIMEOUT`: 60s, 20s for a push, `0` for no limit). What could not be checked in time reads as not
   verified, never clean.
 - **A push goes through.** A worm it would publish is named with the commit that carries it and
   pointed at [`saw fix amend`](amend.md). Your own pre-push hook and Git LFS keep their say.

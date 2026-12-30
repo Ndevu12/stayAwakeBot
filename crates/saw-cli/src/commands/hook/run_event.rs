@@ -90,7 +90,8 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         write!(err, "{}", unnamed_report(needs).did_not_finish())?;
         return Ok(2);
     };
-    let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
+    let budget = needs.environment.hook_timeout(Some(event));
+    let deadline = if budget > 0.0 { Deadline::after_seconds(budget) } else { Deadline::none() };
     let session = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
     let named = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty());

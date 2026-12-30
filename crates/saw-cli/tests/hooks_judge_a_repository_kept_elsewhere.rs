@@ -202,6 +202,16 @@ fn a_hook_whose_time_ran_out_says_so_for_every_repository() {
 }
 
 #[test]
+fn a_hook_given_no_time_limit_judges_what_arrives_in_full() {
+    let home = Home::new("hook-no-time-limit");
+    let clone = home.clone();
+    commit_the_payload(&home.sandbox, &home.origin);
+    home.run_hooks("", "SAW_HOOK_TIMEOUT=0");
+    let said = home.git(&clone, &["pull", "-q"]).said();
+    assert!(said.contains(WORM) && !said.contains(NOT_FULLY), "{said}");
+}
+
+#[test]
 fn a_hook_typed_in_a_folder_of_no_repository_says_nothing() {
     let hooked = Hooked::with_config(Isolated::new("hook-typed-by-hand").unwrap(), "allowlist: []\n");
     let folder = hooked.sandbox.folder("no-repository").unwrap();
