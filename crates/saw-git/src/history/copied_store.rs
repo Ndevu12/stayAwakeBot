@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use flate2::Compression;
-use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 
 use crate::Request;
@@ -16,6 +15,7 @@ use crate::history::object_hash::ObjectHasher;
 use crate::history::duplicated_copies::copies_agree;
 use crate::history::store_census::census;
 use saw_platform::files::storage_reads::StorageReads;
+use saw_utils::compression::zlib::ZlibReader;
 use saw_utils::encodings::hex::lower_hex;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
@@ -276,7 +276,7 @@ impl Copy {
         let mut file = File::create(folder.join(&oid[2..])).map_err(failed)?;
         let mut source = self.pack.try_clone().map_err(failed)?;
         source.seek(SeekFrom::Start(at)).map_err(failed)?;
-        let mut content = ZlibDecoder::new(BufReader::new(source)).take(size);
+        let mut content = ZlibReader::new(source).take(size);
         let sink = Copy::limited(&mut file, &mut self.written, self.limits, self.started);
         let mut encoder = ZlibEncoder::new(sink, Compression::new(COMPRESSION_LEVEL));
         encoder.write_all(format!("{kind} {size}\0").as_bytes()).map_err(failed)?;
