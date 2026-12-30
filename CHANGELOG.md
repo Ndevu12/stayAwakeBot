@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
 ### Added
 - `saw audit` checks npm's own client in every Node.js version installed here, the way it checks an application's
   own JavaScript. When the client looks modified, the audit says not to run npm until you have compared it with
@@ -2840,7 +2842,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v1.1.0...v1.2.0

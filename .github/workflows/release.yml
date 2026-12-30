@@ -315,7 +315,7 @@ jobs:
           # Pin the scanner to a known-good SHA, NEVER the commit under test: a compromised
           # release commit must not be able to certify itself. Bump after an intentional
           # scanner/signature update (kept in sync with saw-guard.yml).
-          sentinel-ref: 35f979eece5cfeb426512a76573679a541af11c3   # 35f979eece5c — kept identical to saw-guard.yml
+          sentinel-ref: b7fa7555b513a17ee8273eeab6e8b909b7bc5177   # b7fa7555b513 — kept identical to saw-guard.yml
           fail-on-findings: 'true'
           # Pure exit-code gate: the job conclusion is the scan verdict, nothing else. This
           # commit is also scanned (and, when enabled, uploaded) by SAW Guard + security-sentinel,

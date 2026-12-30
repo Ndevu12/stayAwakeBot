@@ -37,7 +37,7 @@ jobs:
           # in-band pin-freshness gate (#1172) fails an engine PR that doesn't bump this, both pin
           # copies must AGREE (pin_tools.py synced, #1210), and scanner-pin-drift opens an issue if
           # it falls behind.
-          sentinel-ref: 35f979eece5cfeb426512a76573679a541af11c3   # 35f979eece5c — the engine that scans 1.2.2
+          sentinel-ref: b7fa7555b513a17ee8273eeab6e8b909b7bc5177   # b7fa7555b513 — the engine that scans 1.3.0
           fail-on-findings: 'true'
           # This gate never uploads SARIF — the job conclusion is the scan's exit code, nothing
           # else. Code-scanning delivery is owned solely by security-sentinel.yml.
