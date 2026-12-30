@@ -1,0 +1,107 @@
+//! Reads the code seal of each installed application that holds JavaScript, on macOS: the files its
+//! publisher signed, and which of them changed after.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use saw_platform::programs::{Asker, Finished};
+
+use super::findings::{changed_seal, unread_seals};
+use crate::host::models::HygieneIssue;
+
+/// The system's own code-signing tool, by its full path.
+const CODESIGN: &str = "/usr/bin/codesign";
+/// How many folders down an application bundle is looked for.
+const BUNDLE_DEPTH: usize = 4;
+/// Where a bundle keeps the JavaScript it loads, unpacked or packed.
+const JAVASCRIPT_HOMES: [&str; 2] = ["Contents/Resources/app", "Contents/Resources/app.asar"];
+/// What the code-signing tool says before each file that differs from the seal.
+const CHANGE_LEADS: [(&str, SealedChange); 3] =
+    [("file added: ", SealedChange::Added), ("file modified: ", SealedChange::Modified), ("file missing: ", SealedChange::Missing)];
+/// What the code-signing tool says of a bundle that carries no signature.
+const NOT_SIGNED: &str = "code object is not signed at all";
+
+/// How a file differs from its bundle's seal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SealedChange {
+    Added,
+    Modified,
+    Missing,
+}
+
+/// What an application's code seal says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Seal {
+    /// Every sealed file is as its publisher signed it.
+    Intact,
+    /// Files that differ from the seal, each with how.
+    Changed(Vec<(SealedChange, PathBuf)>),
+    /// The application carries no signature.
+    Unsigned,
+    /// The tool gave no answer about the files, with the first line it wrote.
+    Unread(String),
+}
+
+impl Seal {
+    /// Read what the code-signing tool wrote, to either stream, when it verified a bundle.
+    pub fn from_verification(done: &Finished) -> Seal {
+        if done.succeeded() {
+            return Seal::Intact;
+        }
+        let written = [&done.stderr, &done.stdout].map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+        let lines = || written.iter().flat_map(|text| text.lines());
+        let changes: Vec<(SealedChange, PathBuf)> = lines().filter_map(change_named).collect();
+        if !changes.is_empty() {
+            Seal::Changed(changes)
+        } else if lines().any(|line| line.contains(NOT_SIGNED)) {
+            Seal::Unsigned
+        } else {
+            Seal::Unread(lines().next().unwrap_or_default().to_string())
+        }
+    }
+}
+
+fn change_named(line: &str) -> Option<(SealedChange, PathBuf)> {
+    CHANGE_LEADS.into_iter().find_map(|(lead, change)| line.strip_prefix(lead).map(|path| (change, PathBuf::from(path))))
+}
+
+/// Find each application bundle that holds JavaScript, up to four folders below each folder given.
+pub fn bundles_holding_javascript(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for folder in folders {
+        bundles_below(folder, BUNDLE_DEPTH, &mut found);
+    }
+    found
+}
+
+fn bundles_below(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(folder) else { return };
+    let mut below: Vec<PathBuf> = entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path()).collect();
+    below.sort();
+    for path in below {
+        if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("app")) {
+            if JAVASCRIPT_HOMES.iter().any(|home| path.join(home).exists()) {
+                found.push(path);
+            }
+        } else if depth > 1 {
+            bundles_below(&path, depth - 1, found);
+        }
+    }
+}
+
+/// Report each application holding JavaScript whose signed files changed after its publisher signed
+/// them, then the applications whose seal gave no answer.
+pub fn check_app_seals(folders: &[PathBuf], programs: &dyn Asker) -> Vec<HygieneIssue> {
+    let mut issues = Vec::new();
+    let mut unread = Vec::new();
+    for bundle in bundles_holding_javascript(folders) {
+        let argv = [CODESIGN.to_string(), "--verify".to_string(), "-v".to_string(), bundle.to_string_lossy().into_owned()];
+        match programs.ask(&argv).map(|done| Seal::from_verification(&done)) {
+            Some(Seal::Changed(changes)) => issues.push(changed_seal(&bundle, &changes)),
+            Some(Seal::Intact | Seal::Unsigned) => {}
+            Some(Seal::Unread(_)) | None => unread.push(bundle),
+        }
+    }
+    issues.extend(unread_seals(&unread));
+    issues
+}

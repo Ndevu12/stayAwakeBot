@@ -81,4 +81,6 @@ Three results not to over-read:
 - **A clean editor result covers settings only.** An application's own code is checked separately;
   neither result stands in for the other.
 - **A clean result over an application's own code, or over npm's own client, is not proof it is
-  untouched.** Treat it as one signal among several.
+  untouched.** On macOS, an application holding JavaScript that its publisher signed is reported
+  when its signed files differ from what was signed. Elsewhere, and for an unsigned application,
+  treat a clean result as one signal among several.
