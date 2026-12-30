@@ -155,7 +155,7 @@ fn finding(confidence: Confidence) -> Finding {
         reference: None,
         also_reads: Vec::new(),
         went_in: None,
-        pre_existing: None,
+        pre_existing: None, outside_checked_out_history: false,
         matched_text: None,
         test: false,
         dated_with: Vec::new(),

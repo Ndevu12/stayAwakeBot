@@ -21,7 +21,7 @@ features = ["raw_value"]
 [direct.roxmltree]
 review = "M5"
 [direct.flate2]
-review = "M8"
+review = "kept for tests only: the independent reader and writer saw's own compression is checked against"
 [direct.sha2]
 review = "kept: cryptography is never hand-written"
 [direct.libc]
