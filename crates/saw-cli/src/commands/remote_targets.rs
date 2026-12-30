@@ -63,6 +63,10 @@ pub(crate) struct Resolved {
 
 /// Resolve the repositories a remote run scans, each listing that fails named on the error stream.
 pub(crate) fn resolved_repositories(named: &NamedOnLine<'_>, accounts: &GithubAccounts, sign_in: &SignIn, fetch: Fetch<'_>, err: &mut dyn Write) -> io::Result<Resolved> {
+    if let Some(unusable) = accounts.unusable.as_ref().filter(|_| !named.any()) {
+        writeln!(err, "{unusable}")?;
+        return Ok(Resolved { slugs: Vec::new(), complete: false });
+    }
     let token = sign_in.token.as_deref().filter(|token| !token.is_empty());
     let included = Included { forks: accounts.include_forks, archived: accounts.include_archived };
     let (mut resolved, mut complete) = (Vec::new(), true);
