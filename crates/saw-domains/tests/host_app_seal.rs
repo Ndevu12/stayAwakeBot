@@ -88,8 +88,6 @@ fn each_bundle_holding_javascript_is_verified_and_a_changed_or_unanswered_one_is
 
 #[cfg(target_os = "macos")]
 mod with_the_system_tool {
-    use std::process::Command;
-
     use saw_platform::programs::SystemAsker;
 
     use super::*;
@@ -102,16 +100,23 @@ mod with_the_system_tool {
         let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>t</string><key>CFBundleIdentifier</key><string>test.seal</string></dict></plist>\n";
         fs::write(app.join("Contents/Info.plist"), plist).unwrap();
         holding(&app.join("Contents/Resources/app/main.js"));
-        assert!(Command::new("/usr/bin/codesign").args(["--remove-signature"]).arg(app.join("Contents/MacOS/t")).status().unwrap().success());
+        let codesign = |args: &[&str], path: &Path| {
+            let argv: Vec<String> = ["/usr/bin/codesign"].iter().chain(args).map(|part| part.to_string()).chain([path.to_string_lossy().into_owned()]).collect();
+            assert!(SYSTEM.ask(&argv).is_some_and(|done| done.succeeded()), "{argv:?}");
+        };
+        codesign(&["--remove-signature"], &app.join("Contents/MacOS/t"));
         if signed {
-            assert!(Command::new("/usr/bin/codesign").args(["-s", "-", "--force"]).arg(&app).status().unwrap().success());
+            codesign(&["-s", "-", "--force"], &app);
         }
         app
     }
 
+    /// Runs the system's programs for these tests.
+    const SYSTEM: SystemAsker = SystemAsker { timeout: std::time::Duration::from_secs(60) };
+
     #[test]
     fn a_signed_bundle_is_clean_until_its_javascript_changes_and_an_unsigned_one_is_not_reported() {
-        let asker = SystemAsker { timeout: std::time::Duration::from_secs(60) };
+        let asker = SYSTEM;
         let sandbox = Isolated::new("app-seal-system").unwrap();
         let apps = sandbox.folder("signed").unwrap();
         let app = bundle(&apps, true);
