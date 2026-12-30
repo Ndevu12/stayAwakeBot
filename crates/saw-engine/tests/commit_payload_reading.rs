@@ -4,7 +4,9 @@
 
 #[allow(dead_code)]
 mod support {
+    pub mod judged_scans;
     pub mod planner_folders;
+    pub mod real_repositories;
 }
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +33,7 @@ use saw_git::{Pass, real_git};
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
+use support::judged_scans::loader_line;
 use support::planner_folders::{git_for, options, pattern};
 
 /// The signatures: a payload whose pattern holds a CRLF line ending, and the evil-merge signature the commits' check needs.
@@ -71,6 +74,11 @@ fn signatures_policy(isolated: &Isolated, text: &str) -> Policy {
 
 /// The judgement of a scan of a repository, its history read when asked, held to the signatures given.
 fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: bool, deadline: Deadline) -> Judgement {
+    scanned_within(isolated, repo, signatures, history, deadline, Limits::default())
+}
+
+/// The judgement of a scan of a repository, the history matcher held to the limits given.
+fn scanned_within(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: bool, deadline: Deadline, limits: Limits) -> Judgement {
     let git_runner = git_for(isolated);
     let pass = Pass::default();
     let options = ScanOptions { history, ..options(&[]) };
@@ -81,7 +89,7 @@ fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: b
     let corroborators = || Corroborators::new(Box::new(|_| Ok(false)));
     let matchers = MatcherSet::new(vec![
         Box::new(ContentMatcher::new(corroborators())) as Box<dyn Matcher>,
-        Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every, Limits::default())),
+        Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every, limits)),
     ]);
     let home = isolated.sandbox().env().home();
     let planner = LocalPlanner::new(&git_runner, Some(&pass), home.clone(), &options);
@@ -254,4 +262,38 @@ fn a_deadline_reached_in_the_commits_check_keeps_the_stored_payload_the_history_
         seconds = if too_long.is_finite() { (too_short + too_long) / 2.0 } else { seconds * 2.0 };
     }
     panic!("no deadline from {too_short}s to {too_long}s came inside the commits' check");
+}
+
+#[test]
+fn a_payload_a_merge_adds_is_confirmed_when_its_parents_changed_more_files_than_one_read_takes() {
+    let isolated = Isolated::new("merge-payload-large").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("README"), "base\n").unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "base"]);
+    git(&isolated, &repo, &["checkout", "-q", "-b", "feature"]);
+    fs::create_dir_all(repo.join("files")).unwrap();
+    for file in 0..5 {
+        fs::write(repo.join(format!("files/f{file}.js")), format!("export const v{file} = {file};\n")).unwrap();
+    }
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "files"]);
+    git(&isolated, &repo, &["checkout", "-q", "main"]);
+    fs::write(repo.join("README2"), "more\n").unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "main"]);
+    git(&isolated, &repo, &["merge", "-q", "--no-ff", "--no-commit", "feature"]);
+    fs::write(repo.join("c.js"), loader_line()).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "merge"]);
+    git(&isolated, &repo, &["rm", "-q", "c.js"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "removed"]);
+    let signatures = packaged_signatures().unwrap();
+    for limits in [Limits::default(), Limits { parent_files: 3, ..Limits::default() }] {
+        let files = limits.parent_files;
+        let judged = scanned_within(&isolated, &repo, &signatures, false, Deadline::none(), limits);
+        let merge = judged.findings().iter().find(|finding| finding.signature_id.starts_with("evil-merge")).map(graded);
+        assert_eq!(merge.map(|(id, _, confidence)| (id, confidence)), Some(("evil-merge-payload".to_string(), Confidence::Confirmed)), "one read takes {files} files: {:?}", judged.findings());
+    }
 }

@@ -26,6 +26,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 
+- A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
