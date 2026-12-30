@@ -101,7 +101,7 @@ fn an_archive_that_writes_runs_or_fetches_and_a_bundle_create_are_checked_with_t
         assert!(answer.reason.is_some(), "{args:?}: {answer:?}");
     }
     let bundled = asked(&isolated, &top, &["bundle", "create", "../saved.bundle", "--all"]);
-    assert_eq!(bundled.reason.as_deref(), Some("the command writes a file saw does not check"));
+    assert_eq!(bundled.reason.as_deref(), Some("the command writes a file saw does not check; have git write it to standard output instead"));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_bundle_whose_revisions_write_a_file_or_that_names_one_is_checked_with_the_r
     for args in writes {
         let answer = asked(&isolated, &top, args);
         assert!(answer.checked && answer.run_with.is_none(), "{args:?}: {answer:?}");
-        assert_eq!(answer.reason.as_deref(), Some("the command writes a file saw does not check"), "{args:?}");
+        assert_eq!(answer.reason.as_deref(), Some("the command writes a file saw does not check; have git write it to standard output instead"), "{args:?}");
     }
     let unlisted = asked(&isolated, &top, &["bundle", "create", "-", "--an-option-git-does-not-list", "--all"]);
     assert!(unlisted.checked && unlisted.run_with.is_none() && unlisted.reason.is_some(), "{unlisted:?}");

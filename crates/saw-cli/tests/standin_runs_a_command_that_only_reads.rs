@@ -37,9 +37,9 @@ fn a_bundle_create_and_an_archive_to_a_file_are_left_undone_with_the_reason() {
     let archive_text = archive.display().to_string();
     let opened_option = format!("--output={}", opened.display());
     let written: [(&[&str], &std::path::Path, &str); 3] = [
-        (&["bundle", "create", "-q", &bundle_text, "--all"], &bundle, "writes a file"),
-        (&["bundle", "create", "-q", "-", &opened_option, "--all"], &opened, "writes a file"),
-        (&["archive", "-o", &archive_text, "HEAD"], &archive, "writes a file"),
+        (&["bundle", "create", "-q", &bundle_text, "--all"], &bundle, "writes a file saw does not check; have git write it to standard output instead"),
+        (&["bundle", "create", "-q", "-", &opened_option, "--all"], &opened, "writes a file saw does not check; have git write it to standard output instead"),
+        (&["archive", "-o", &archive_text, "HEAD"], &archive, "writes a file saw does not check; have git write it to standard output instead"),
     ];
     for (args, file, reason) in written {
         let done = home.standin(&repo, args);
