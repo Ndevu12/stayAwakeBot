@@ -31,8 +31,8 @@ that repository.
 
 | Version | Supported |
 | --- | --- |
-| 1.2.2 | Yes |
-| Below 1.2.2 | No |
+| 1.3.0 | Yes |
+| Below 1.3.0 | No |
 
 Only the latest release is supported. Versions below it are not supported or maintained and get no
 fixes; upgrade to the latest release to pick up a fix.
