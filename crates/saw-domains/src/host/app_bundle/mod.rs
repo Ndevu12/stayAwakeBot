@@ -5,6 +5,7 @@
 pub mod findings;
 pub mod marker_scan;
 pub mod module_tail;
+pub mod packed_archive;
 pub mod roots;
 pub mod seal;
 
@@ -14,14 +15,15 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::{canonical_id, CanonicalId};
-use saw_platform::files::walk_tree;
+use saw_platform::files::{open_regular, walk_tree, Follow};
 use saw_utils::characters::lowercase_text;
 
 use crate::host::models::HygieneIssue;
-use findings::{modified_module, unexamined_note, unreadable_note, unscanned_note};
+use findings::{modified_module, modified_packed_module, unexamined_note, unreadable_note, unscanned_note};
 use marker_scan::{scan_markers, FolderScanner};
-use module_tail::{appended_line, tail_lines, ModuleTail};
-use roots::{app_bundle_js_roots, BundleBases, JsRoot};
+use module_tail::{abruptly_padded_line, appended_line, packed_tail, tail_lines, ModuleTail};
+use packed_archive::packed_modules;
+use roots::{app_bundle_js_roots, packed_archives, BundleBases, JsRoot};
 
 /// How many modules of one tree are read before the rest of it is left.
 pub const MAX_FILES_PER_ROOT: usize = 20_000;
@@ -50,6 +52,9 @@ pub fn check_app_bundles(bases: &BundleBases, scanner: Option<FolderScanner<'_>>
     let mut walked = HashSet::new();
     for root in roots {
         read_tree(&root, scanner, &mut walked, &mut tally);
+    }
+    for archive in packed_archives(bases) {
+        read_archive(&archive, &mut tally);
     }
     let notes = [
         unexamined_note(tally.unbounded, tally.truncated, &tally.never_entered),
@@ -125,6 +130,30 @@ fn read_modules(folder: &Path, mut names: Vec<OsString>, is_npm_client: bool, sc
             tally.unscanned.push(reason.clone());
         }
         tally.issues.push(modified_module(&module, &scan, is_npm_client));
+    }
+}
+
+/// Read every module packed in one archive into the tally, each the way a module on disk is read.
+fn read_archive(archive: &Path, tally: &mut Tally) {
+    let Some((mut file, length, modules)) = open_regular(archive, Follow::Links, None).ok().and_then(|(mut file, length)| {
+        let modules = packed_modules(&mut file)?;
+        Some((file, length, modules))
+    }) else {
+        tally.unreadable.push(archive.to_path_buf());
+        return;
+    };
+    for module in modules {
+        let shown = archive.join(&module.inner);
+        if module.start.checked_add(module.size).is_none_or(|end| end > length) {
+            tally.unreadable.push(shown);
+            continue;
+        }
+        match packed_tail(&mut file, module.start, module.size) {
+            ModuleTail::Unreadable => tally.unreadable.push(shown),
+            ModuleTail::TooFarBack => tally.unbounded += 1,
+            ModuleTail::Read(lines) if abruptly_padded_line(&lines).is_some() => tally.issues.push(modified_packed_module(&shown)),
+            ModuleTail::Read(_) => {}
+        }
     }
 }
 
