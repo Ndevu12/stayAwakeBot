@@ -2318,7 +2318,9 @@ surfaces this build examines — not your images, not your registries, not the a
 is enrolled in, and not whether an installed file is the one its publisher released. Where a check
 could not run, a location it needed could not be read, or a check is not available on your
 platform, the run says so and treats credential rotation as unsafe rather than reporting a clean
-machine.</p>
+machine.
+Container storage and mounted drives on the machine are named beside the result, with the command
+to scan a drive.</p>
 <p>Three results not to over-read:</p>
 <ul>
 <li><strong>A green <code>saw guard</code> in CI says nothing about this machine.</strong> <code>guard</code> gates a repository; run
