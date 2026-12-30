@@ -133,10 +133,11 @@ impl<'a> MergePayloadCheck<'a> {
         Ok(run)
     }
 
-    /// Tell whether the text a signature matched was written elsewhere, in a file of the kind the signature reads.
-    fn written_by(written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>, matched: &SurrogateText, scope: Scope<'_>, key: &str) -> Result<bool, Unread> {
+    /// Tell whether the text a signature matched was written elsewhere, in a file of the kind the signature
+    /// reads: not when what was written elsewhere could not be read in full.
+    fn written_by(written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>, matched: &SurrogateText, scope: Scope<'_>, key: &str) -> bool {
         let blank = matched.code_points().iter().all(|point| char::from_u32(*point).is_some_and(is_space));
-        Ok(!blank && written_elsewhere(matched, scope, key)?)
+        !blank && written_elsewhere(matched, scope, key).unwrap_or(false)
     }
 
     /// Name the known payload a version of a file holds that no earlier version holds and that was not written elsewhere.
@@ -163,7 +164,7 @@ impl<'a> MergePayloadCheck<'a> {
             let accepts = |relative: &str| globs_ok(relative, signature);
             let scope: Scope<'_> = if signature.get("file_globs").is_some_and(Value::is_truthy) { Some(&accepts) } else { None };
             let matched = SurrogateText::Text(found.as_str().to_string());
-            if !held_before.contains(&signature.id()) && !Self::written_by(written_elsewhere, &matched, scope, &signature.id())? {
+            if !held_before.contains(&signature.id()) && !Self::written_by(written_elsewhere, &matched, scope, &signature.id()) {
                 return Ok(Some((*signature).clone()));
             }
         }
@@ -176,7 +177,7 @@ impl<'a> MergePayloadCheck<'a> {
             }
         }
         for (command, signature, matched) in &run {
-            if !ran_before.contains(&command.code_points()) && !Self::written_by(written_elsewhere, matched, Some(&a_manifest), "package.json")? {
+            if !ran_before.contains(&command.code_points()) && !Self::written_by(written_elsewhere, matched, Some(&a_manifest), "package.json") {
                 return Ok(Some((*signature).clone()));
             }
         }
