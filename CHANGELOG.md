@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+
+- GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

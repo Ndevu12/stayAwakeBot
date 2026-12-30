@@ -113,7 +113,7 @@ fn swept(value: &Value) -> Value {
     let scratch = Scratch::new(work.join("tmp"), work.join("kept"));
     let environment = Environment::from_variables(BTreeMap::new());
     let (users, orgs) = (texts(&value["configured_users"]), texts(&value["configured_orgs"]));
-    let accounts = GithubAccounts { named: !(users.is_empty() && orgs.is_empty()), users, orgs, include_forks: false, include_archived: false };
+    let accounts = GithubAccounts { named: !(users.is_empty() && orgs.is_empty()), users, orgs, include_forks: false, include_archived: false, unusable: None };
     let sign_in = SignIn { token: value["token"].as_str().map(str::to_string), source: Some(TokenSource::Variable("GH_SECURITY_TOKEN")), reported: Vec::new() };
     let reach = SweepReach { fetch: &fetch, git: &git, scratch: &scratch, environment: &environment, accounts: &accounts, sign_in };
     let (slugs, users, orgs) = (texts(&value["slugs"]), texts(&value["users"]), texts(&value["orgs"]));
