@@ -34,19 +34,14 @@ pub(super) fn github_accounts(contents: Option<&Value>, config: &Option<PathBuf>
         return cannot_use("targets.github");
     }
     let truthy = |field: &str| github.get(field).is_some_and(|value| value.is_truthy());
+    let (include_forks, include_archived) = (truthy("include_forks"), truthy("include_archived"));
     let names = |field: &str| -> Option<Vec<String>> {
         let Some(named) = github.get(field).filter(Value::is_truthy) else { return Some(Vec::new()) };
         named.as_list()?.iter().map(|item| item.as_text().map(String::from)).collect()
     };
     let (Some(users), Some(orgs)) = (names("users"), names("orgs")) else {
-        return cannot_use(if names("users").is_none() { "targets.github.users" } else { "targets.github.orgs" });
+        let setting = if names("users").is_none() { "targets.github.users" } else { "targets.github.orgs" };
+        return GithubAccounts { include_forks, include_archived, ..cannot_use(setting) };
     };
-    GithubAccounts {
-        named: truthy("users") || truthy("orgs"),
-        users,
-        orgs,
-        include_forks: truthy("include_forks"),
-        include_archived: truthy("include_archived"),
-        unusable: None,
-    }
+    GithubAccounts { named: truthy("users") || truthy("orgs"), users, orgs, include_forks, include_archived, unusable: None }
 }

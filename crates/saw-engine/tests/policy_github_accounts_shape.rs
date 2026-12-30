@@ -36,6 +36,15 @@ fn accounts_of_a_shape_no_listing_can_use_name_the_setting() {
 }
 
 #[test]
+fn accounts_of_an_unusable_shape_keep_what_their_listings_include() {
+    for (at, contents) in ["targets:\n  github:\n    users: someone\n", "targets:\n  github:\n    orgs: 7\n"].into_iter().enumerate() {
+        let read = accounts(&format!("github-accounts-kept-{at}"), &format!("{contents}    include_forks: true\n    include_archived: true\n"));
+        assert!(read.unusable.is_some(), "{contents}");
+        assert_eq!((read.include_forks, read.include_archived), (true, true), "{contents}");
+    }
+}
+
+#[test]
 fn accounts_of_a_usable_shape_are_each_listed() {
     let read = accounts("github-accounts-usable", "targets:\n  github:\n    users: [one, two]\n    orgs: [an-org]\n    include_forks: true\n");
     assert_eq!((read.unusable, read.users, read.orgs, read.include_forks), (None, vec!["one".to_string(), "two".to_string()], vec!["an-org".to_string()], true));
