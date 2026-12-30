@@ -59,7 +59,9 @@ did not bring it. `--base` says which findings the change brings:
 saw scan . --base refs/remotes/origin/main --json > report.json
 ```
 
-A finding with `"pre_existing": false` is brought by the change. Fail the check for a result with an
+A finding with `"pre_existing": false` is brought by the change, unless it holds
+`"outside_checked_out_history": true`: its commit is on another branch, in neither the base nor the
+checkout, and no pull request removes it. Fail the check for a result with an
 `error`, or with no `commit` in `base`, too. The verdict stays that of the whole repository. See [what a change brings](../reference/cli/scan.md#what-a-change-brings).
 
 ## Prove the gate is enforced
