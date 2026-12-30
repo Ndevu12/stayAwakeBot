@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use saw_domains::host::audit::report::audit_report;
 use saw_domains::host::audit::{audit_ending, run_check, AuditEnding, AuditSession, BranchToCheck, HostAudit};
-use saw_domains::host::document::as_document;
+use saw_domains::host::document::{as_a_sentence, as_document};
+use saw_domains::host::coverage::storage::UnexaminedStorage;
 use saw_domains::host::live_processes::live_process_scope_note;
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_domains::host::models::HygieneIssue;
@@ -121,13 +122,13 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
     for warning in session.take_warnings() {
         writeln!(stream.writer(), "{warning}")?;
     }
-    let processes_note = live_process_scope_note(&snapshot());
+    let also_noted = [as_a_sentence(&live_process_scope_note(&snapshot())), UnexaminedStorage::under(&env.home(), &PathBuf::from("/")).note()];
     if as_json {
-        let document = to_string(&as_document(&outcomes, &processes_note), Style::INDENTED).map_err(io::Error::other)?;
+        let document = to_string(&as_document(&outcomes, &also_noted), Style::INDENTED).map_err(io::Error::other)?;
         writeln!(out, "{document}")?;
     } else {
         let issues: Vec<HygieneIssue> = outcomes.iter().flat_map(|outcome| outcome.issues.iter().cloned()).collect();
-        let report = render_audit_report(&audit_report(&issues, &processes_note, verify), supports_color(env, needs.output_is_terminal), columns(env));
+        let report = render_audit_report(&audit_report(&issues, &also_noted, verify), supports_color(env, needs.output_is_terminal), columns(env));
         Typewriter::new(out, live(needs.output_is_terminal)).line(&report)?;
     }
     for reason in session.release() {

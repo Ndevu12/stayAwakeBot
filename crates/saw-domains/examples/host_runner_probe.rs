@@ -115,7 +115,7 @@ fn answer(request: &Value) -> Value {
             let candidates: Vec<PathBuf> = request["candidates"].as_array().map(|items| items.iter().map(path_from).collect()).unwrap_or_default();
             let issues = check_runner_persistence(&candidates, &read);
             let outcome = run_probe("runner", || Ok(issues.clone()), None, true);
-            let document = to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON");
+            let document = to_string(&as_document(&[outcome], &[]), Style::INDENTED).expect("the document is JSON");
             json!([written(&issues), services_predicate(&read), runner_services(&read), document])
         }
         "fields" => {

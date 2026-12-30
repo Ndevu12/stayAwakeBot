@@ -124,7 +124,7 @@ fn graded(request: &Value) -> Value {
     let issue = grade(&entry, &attribution, found, &signal, request["correlated"].as_bool().unwrap_or(false));
     if request["ask"] == "grade_document" {
         let outcome = CheckOutcome { label: "autorun".to_string(), state: CheckState::Found, issues: issue.into_iter().collect(), reason: None };
-        return json!(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"));
+        return json!(to_string(&as_document(&[outcome], &[]), Style::INDENTED).expect("the document is JSON"));
     }
     json!({"hit": signal.hit, "reasons": signal.reasons, "novel": found.name(), "issue": issue})
 }
