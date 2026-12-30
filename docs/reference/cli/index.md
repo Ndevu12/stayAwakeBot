@@ -94,6 +94,6 @@ Accepted anywhere the full verb is: `scan` → `s`, `sc`; `audit` → `au`;
 | `STAYAWAKE_STREAM=1` | As `--stream`. `0`, `false`, `no` or `off` does not ask. |
 | `STAYAWAKE_NO_STREAM=1` | As `--no-stream`. This wins over `STAYAWAKE_STREAM`. |
 | `SAW_HOOK_DISABLED=1` | Skip the clone/pull hook for one command. |
-| `SAW_HOOK_TIMEOUT` | Wall-clock budget for a hook scan (default 60s). |
+| `SAW_HOOK_TIMEOUT` | Wall-clock budget for a hook scan (default 60s, `0` for no limit). |
 | `SAW_NO_HISTORY=1` | Add no line to the [run history](../configuration.md#run-history). |
 | `NO_COLOR`, `CLICOLOR_FORCE` | Force colour off / on. |
