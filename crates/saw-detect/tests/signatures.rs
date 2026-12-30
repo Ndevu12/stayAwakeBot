@@ -15,3 +15,17 @@ fn a_duplicate_id_is_refused() {
     let refused = signatures_from_text(&format!("signatures:\n{entry}{entry}"), "test").expect_err("refused");
     assert_eq!(refused.0, "Duplicate signature id: a");
 }
+
+#[test]
+fn a_committed_credential_in_a_configuration_default_is_a_weakness() {
+    let signatures = load_signatures(None).expect("the packaged database loads");
+    let every = signatures.every_signature();
+    let credential = every.iter().find(|signature| signature.id() == "config-credential-default").expect("the signature is packaged");
+    assert_eq!(credential.text("claim"), Some("weakness"));
+}
+
+#[test]
+fn a_claim_other_than_a_weakness_is_refused() {
+    let text = "signatures:\n  - id: x\n    category: c\n    severity: high\n    matcher: content\n    description: d\n    confidence: heuristic\n    claim: harmless\n";
+    assert!(signatures_from_text(text, "test").is_err());
+}

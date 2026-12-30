@@ -642,6 +642,7 @@ signatures:
     shown_as: "what looks like a committed credential in a configuration default"
     remediation: manual
     confidence: heuristic
+    claim: weakness
 
   # ── GitHub Actions workflow persistence / camouflage (.github/workflows/*.yml) ───
   - id: workflow-injection-run

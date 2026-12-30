@@ -1,7 +1,7 @@
-//! Grades each finding by what its signature states and routes it: an advisory apart, an
-//! informational finding apart, every other finding into the findings that decide the verdict.
+//! Grades each finding by what its signature states and routes it: an advisory, a weakness and an
+//! informational finding each apart, every other finding into the findings that decide the verdict.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use saw_detect::signatures::Signature;
 use saw_model::finding::{Confidence, Finding};
@@ -12,6 +12,7 @@ use super::Judgement;
 /// The grade each signature states, keyed by the written signature id.
 pub(super) struct Grades<'s> {
     stated: HashMap<String, Confidence>,
+    weaknesses: HashSet<String>,
     when_installed: HashMap<String, &'s Signature>,
 }
 
@@ -19,10 +20,15 @@ impl<'s> Grades<'s> {
     /// Read the grades the signatures state. Takes every signature. Returns the grades, a later
     /// signature's in place of an earlier one with the same id.
     pub(super) fn of(signatures: &[&'s Signature]) -> Grades<'s> {
-        let mut grades = Grades { stated: HashMap::new(), when_installed: HashMap::new() };
+        let mut grades = Grades { stated: HashMap::new(), weaknesses: HashSet::new(), when_installed: HashMap::new() };
         for signature in signatures {
             let id = signature.id();
             grades.stated.insert(id.clone(), grade(signature.get("confidence")));
+            if signature.text("claim") == Some("weakness") {
+                grades.weaknesses.insert(id.clone());
+            } else {
+                grades.weaknesses.remove(&id);
+            }
             if signature.get("confidence_when_installed").is_some() {
                 grades.when_installed.insert(id, signature);
             }
@@ -35,6 +41,8 @@ impl<'s> Grades<'s> {
         let finding = self.graded(finding);
         if finding.advisory_only {
             judgement.advisories.push(finding);
+        } else if self.weaknesses.contains(finding.signature_id.as_str()) {
+            judgement.weaknesses.push(finding);
         } else if self.states_informational(&finding) {
             judgement.informational.push(finding);
         } else {

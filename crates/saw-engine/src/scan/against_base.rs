@@ -140,7 +140,7 @@ impl Base<'_> {
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
         let accepted = self.found.accepted.iter().map(|accepted| &accepted.finding);
-        let mut found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).filter(|there| same(there));
+        let mut found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(&self.found.weaknesses).chain(accepted).filter(|there| same(there));
         let unchanged = |finding: &Finding| files_read(finding).all(|name| self.has_the_same(root, &name));
         found.any(|there| finding.package.is_some() || unchanged(finding) && unchanged(there))
     }
@@ -186,9 +186,9 @@ impl Base<'_> {
     }
 }
 
-/// Give each finding of a target, its advisories, its informational findings and those the allowlist accepts included.
+/// Give each finding of a target, its advisories, its informational findings, its weaknesses and those the allowlist accepts.
 fn every_finding(result: &mut ScanResult) -> impl Iterator<Item = &mut Finding> {
-    result.findings.iter_mut().chain(&mut result.advisories).chain(&mut result.informational).chain(result.accepted.iter_mut().map(|accepted| &mut accepted.finding))
+    result.findings.iter_mut().chain(&mut result.advisories).chain(&mut result.informational).chain(&mut result.weaknesses).chain(result.accepted.iter_mut().map(|accepted| &mut accepted.finding))
 }
 
 fn names_a_commit(finding: &Finding) -> Option<&str> {

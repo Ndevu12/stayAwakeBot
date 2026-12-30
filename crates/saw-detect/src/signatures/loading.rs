@@ -18,6 +18,7 @@ use super::{Signature, SignatureError, Signatures};
 const PACKAGED: &str = saw_data::SIGNATURES;
 const REQUIRED: [&str; 6] = ["id", "category", "severity", "matcher", "description", "confidence"];
 const CONFIDENCE_LEVELS: [&str; 4] = ["confirmed", "heuristic", "residue", "informational"];
+const CLAIMS: [&str; 1] = ["weakness"];
 const REMEDIATION_VERBS: [&str; 7] =
     ["manual", "recover", "remove-file", "remove-foreign-vscode", "strip-gitignore-markers", "remove-git-exec-payload", "report"];
 
@@ -92,6 +93,12 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
                 "Signature {id}: invalid confidence '{confidence}' (use one of {})",
                 tuple_text(&CONFIDENCE_LEVELS)
             )));
+        }
+        if signature.get("claim").is_some() {
+            let claim = signature.written("claim");
+            if !CLAIMS.contains(&claim.as_str()) {
+                return Err(SignatureError(format!("Signature {id}: invalid claim '{claim}' (use one of {})", tuple_text(&CLAIMS))));
+            }
         }
         match groups.iter_mut().find(|(name, _)| *name == matcher) {
             Some((_, group)) => group.push(signature),

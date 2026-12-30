@@ -22,6 +22,7 @@ impl From<&Judgement> for ScanResult {
             accepted: judgement.accepted.clone(),
             notes: judgement.notes.clone(),
             informational: judgement.informational.clone(),
+            weaknesses: judgement.weaknesses.clone(),
             stored_payload: judgement.stored_payload.clone(),
             merges_left_unchecked: judgement.merges_left_unchecked.clone(),
             base: None,
