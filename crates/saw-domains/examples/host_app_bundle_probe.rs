@@ -64,7 +64,7 @@ fn checked(request: &Value) -> Vec<HygieneIssue> {
 /// indent of two writes it. Takes the issues. Returns the text.
 fn document(issues: Vec<HygieneIssue>) -> Value {
     let outcome = CheckOutcome { label: "application bundles".to_string(), state: CheckState::Found, issues, reason: None };
-    Value::String(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"))
+    Value::String(to_string(&as_document(&[outcome], &[]), Style::INDENTED).expect("the document is JSON"))
 }
 
 fn answer(request: &Value) -> Value {

@@ -139,7 +139,7 @@ fn main() {
             let folders: Vec<String> = global_folders(&host).iter().map(|folder| folder.display().to_string()).collect();
             to_string(&folders, Style::LINE)
         }
-        Some("document") => to_string(&to_string(&as_document(&[host_drop_files_outcome(&host, &PreparedJudges, verify)], ""), Style::INDENTED).expect("the document is JSON"), Style::LINE),
+        Some("document") => to_string(&to_string(&as_document(&[host_drop_files_outcome(&host, &PreparedJudges, verify)], &[]), Style::INDENTED).expect("the document is JSON"), Style::LINE),
         _ => {
             let found = check_host_artifacts(&host, &PreparedJudges, verify);
             to_string(&found.iter().map(Shown::from).collect::<Vec<_>>(), Style::LINE)

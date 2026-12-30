@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+
+- `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
+
 ### Changed
 
 - When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed.

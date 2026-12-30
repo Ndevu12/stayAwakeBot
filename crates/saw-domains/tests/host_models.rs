@@ -54,11 +54,11 @@ fn a_check_that_fails_or_goes_half_blind_is_blocked() {
 fn a_blocked_check_makes_the_document_incomplete() {
     let blocked = run_probe("remote", || Err(CheckStopped { kind: "E".into(), message: "m".into() }), None, false);
     let found = run_probe("autorun", || Ok(vec![could_not_read(&["/a"])]), None, false);
-    let document = as_document(std::slice::from_ref(&blocked), "");
+    let document = as_document(std::slice::from_ref(&blocked), &[]);
     assert_eq!(document.rotation.verdict, RotationVerdict::Incomplete);
     assert!(document.findings.is_empty());
     assert_eq!(document.incomplete[0].probe, "remote");
-    assert_eq!(as_document(&[blocked, found], "").rotation.verdict, RotationVerdict::Unsafe);
+    assert_eq!(as_document(&[blocked, found], &[]).rotation.verdict, RotationVerdict::Unsafe);
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn a_finding_keeps_lone_surrogates_and_the_document_writes_them_as_main_does() {
     let path = SurrogateText::from_code_points(vec![0x2f, 0x61, 0xdcff]);
     let found = HygieneIssue::new("editor-auto-run", "warning", path.clone(), "Detail", "Fix").with_command(path.clone()).with_reference("r");
     let outcome = run_probe("editors", || Ok(vec![found]), None, false);
-    let document = to_string(&as_document(&[outcome], ""), Style::LINE).unwrap();
+    let document = to_string(&as_document(&[outcome], &[]), Style::LINE).unwrap();
     assert!(document.contains(r#""title": "/a", "#));
     assert!(document.contains(r#""command": "/a\udcff", "reference": "r""#));
     assert_eq!(could_not_read(&[path]).detail.code_points().iter().filter(|point| **point == 0xdcff).count(), 1);
