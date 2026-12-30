@@ -3,7 +3,7 @@
 
 use std::io::{self, BufRead};
 
-use saw_domains::host::document::{as_document, finding_groups, rotation_sentence, scope_notes, shown};
+use saw_domains::host::document::{as_a_sentence, as_document, finding_groups, rotation_sentence, scope_notes, shown};
 use saw_domains::host::models::{self, HygieneIssue};
 use saw_domains::host::outcome::{blocked_issue, run_probe, CheckOutcome, CheckState, CheckStopped};
 use saw_domains::host::live_processes::{check_live_processes, fingerprint, LiveCode, LiveCodeFindings};
@@ -192,10 +192,10 @@ fn answer(request: &Value) -> Value {
             let issues: Vec<HygieneIssue> = outcomes.iter().flat_map(|outcome| outcome.issues.clone()).collect();
             let groups = finding_groups(&issues);
             json!({
-                "document": to_string(&as_document(&outcomes, &note), Style::INDENTED).expect("the document is JSON"),
+                "document": to_string(&as_document(&outcomes, &[as_a_sentence(&note)]), Style::INDENTED).expect("the document is JSON"),
                 "sentence": rotation_sentence(&issues),
                 "groups": written(&(groups.critical, groups.warning, groups.review)),
-                "scope_notes": scope_notes(&issues, &note),
+                "scope_notes": scope_notes(&issues, &[as_a_sentence(&note)]),
             })
         }
         "shown" => json!(shown(&surrogate_text(&request["text"]))),

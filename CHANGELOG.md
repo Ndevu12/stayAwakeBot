@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+
+- `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

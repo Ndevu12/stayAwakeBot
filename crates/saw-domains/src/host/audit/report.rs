@@ -9,9 +9,9 @@ use crate::host::models::{
     unconfirmed_staging_note, HygieneIssue, IncidentTier, RotationSafety, BLOCKED_ID, BLOCKED_SURFACE_ID, SURFACE_ABSENT_ID, UNVERIFIED_PERSISTENCE_IDS,
 };
 
-/// Lay out the report of an audit's findings, given what the process table did not yield and
+/// Lay out the report of an audit's findings, given the sentences on what its result does not cover and
 /// whether the audit already content-scanned what it found.
-pub fn audit_report(issues: &[HygieneIssue], processes_note: &str, content_scanned: bool) -> AuditReport {
+pub fn audit_report(issues: &[HygieneIssue], also_noted: &[String], content_scanned: bool) -> AuditReport {
     let ids = ids_of(issues);
     let safety = rotation_safety(&ids);
     let rotation_mark = match safety {
@@ -44,7 +44,7 @@ pub fn audit_report(issues: &[HygieneIssue], processes_note: &str, content_scann
         incident: if groups.is_empty() { None } else { incident_note(&ids, content_scanned) },
         not_checked: issues.iter().filter(|issue| not_checked(issue)).map(item).collect(),
         groups,
-        scope_notes: scope_notes(issues, processes_note),
+        scope_notes: scope_notes(issues, also_noted),
     }
 }
 

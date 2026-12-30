@@ -2,6 +2,7 @@
 //! not enumerate the surface reports unknown. Changes no detection finding.
 
 pub mod locations;
+pub mod storage;
 
 use std::collections::BTreeSet;
 

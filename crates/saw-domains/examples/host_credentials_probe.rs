@@ -139,7 +139,7 @@ fn plaintext_document(home: &Value) -> Value {
         issues: vec![plaintext_finding(&home.join(".git-credentials"))],
         reason: None,
     };
-    json!(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"))
+    json!(to_string(&as_document(&[outcome], &[]), Style::INDENTED).expect("the document is JSON"))
 }
 
 fn main() {
