@@ -33,7 +33,7 @@ fn audit_document(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool, working_
     });
     let audit = global_tree_audit(Corroborators::new(Box::new(|_| Ok(false))), policy.signatures(), stores, path_text(&host.home));
     let parts = GlobalTreeParts { audit: &audit, signatures: policy.signatures(), held_by_us };
-    to_string(&as_document(&[global_install_tree_outcome(host, &parts)], ""), Style::INDENTED).map_err(|error| error.to_string())
+    to_string(&as_document(&[global_install_tree_outcome(host, &parts)], &[]), Style::INDENTED).map_err(|error| error.to_string())
 }
 
 fn main() -> Result<(), String> {

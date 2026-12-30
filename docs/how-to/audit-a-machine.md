@@ -71,6 +71,8 @@ is enrolled in, and not whether an installed file is the one its publisher relea
 could not run, a location it needed could not be read, or a check is not available on your
 platform, the run says so and treats credential rotation as unsafe rather than reporting a clean
 machine.
+Container storage and mounted drives on the machine are named beside the result, with the command
+to scan a drive.
 
 Three results not to over-read:
 
@@ -80,4 +82,6 @@ Three results not to over-read:
   ships packed and the extensions an editor loads, is checked separately; neither result stands in
   for the other.
 - **A clean result over an application's own code, or over npm's own client, is not proof it is
-  untouched.** Treat it as one signal among several.
+  untouched.** On macOS, an application holding JavaScript that its publisher signed is reported
+  when its signed files differ from what was signed. Elsewhere, and for an unsigned application,
+  treat a clean result as one signal among several.

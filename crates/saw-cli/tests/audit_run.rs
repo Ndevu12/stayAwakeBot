@@ -88,8 +88,9 @@ fn an_empty_home_withholds_the_all_clear_under_progress_events() {
     let about_the_home: Vec<&str> = ids_of(&document).into_iter().filter(|id| about_the_home(id)).collect();
     assert_eq!(about_the_home, ["persistence-surface-not-established"]);
     let events: Vec<Json> = err.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
-    assert_eq!(events[0], serde_json::json!({"event": "start", "command": "audit", "steps": 16}));
-    assert_eq!(events.iter().filter(|event| event["event"] == "step").count(), 16);
+    let steps = if cfg!(target_os = "macos") { 17 } else { 16 };
+    assert_eq!(events[0], serde_json::json!({"event": "start", "command": "audit", "steps": steps}));
+    assert_eq!(events.iter().filter(|event| event["event"] == "step").count(), steps);
     assert_eq!(events[1]["label"], "checking running processes");
     assert_eq!(events.last().unwrap(), &serde_json::json!({"event": "done", "exit": 3}));
 }

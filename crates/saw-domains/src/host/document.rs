@@ -86,9 +86,9 @@ fn grouped_positions(issues: &[HygieneIssue]) -> [Vec<usize>; 3] {
     [worst_first(ranked("critical")), worst_first(ranked("warning")), worst_first(review)]
 }
 
-/// State what the audit's result covers. Takes the findings and what the process table did not
-/// yield, or an empty text. Returns each note, in report order.
-pub fn scope_notes(issues: &[HygieneIssue], processes_note: &str) -> Vec<String> {
+/// State what the audit's result covers, in report order, from its findings and the sentences on what
+/// it does not cover, each possibly empty.
+pub fn scope_notes(issues: &[HygieneIssue], also_noted: &[String]) -> Vec<String> {
     let ids = ids_of(issues);
     let mut parts = Vec::new();
     if !persistence_surface_is_enumerable() {
@@ -102,10 +102,13 @@ pub fn scope_notes(issues: &[HygieneIssue], processes_note: &str) -> Vec<String>
     let means = if parts.is_empty() { ".".to_string() } else { format!(" — {}.", parts.join("; ")) };
     let mut notes =
         vec![format!("Scope: this machine, not your online accounts. Not exhaustive{means} {WHAT_A_CLEAN_AUDIT_MEANS}")];
-    if !processes_note.is_empty() {
-        notes.push(capitalize(processes_note) + ".");
-    }
+    notes.extend(also_noted.iter().filter(|note| !note.is_empty()).map(|note| shown(note.as_str())));
     notes
+}
+
+/// Write the process table's note in the report's sentence form, empty for none.
+pub fn as_a_sentence(note: &str) -> String {
+    if note.is_empty() { String::new() } else { capitalize(note) + "." }
 }
 
 fn confidence(issue: &HygieneIssue, rank: &str) -> &'static str {
@@ -149,9 +152,9 @@ fn is_blocked_check(id: &str) -> bool {
     id == BLOCKED_ID || id == BLOCKED_SURFACE_ID
 }
 
-/// Describe an audit for a program to read. Takes each check's outcome and what the process table
-/// did not yield, or an empty text. Returns the document.
-pub fn as_document(outcomes: &[CheckOutcome], processes_note: &str) -> AuditDocument {
+/// Describe an audit for a program to read, from each check's outcome and the sentences on what its
+/// result does not cover, each possibly empty.
+pub fn as_document(outcomes: &[CheckOutcome], also_noted: &[String]) -> AuditDocument {
     let issues: Vec<HygieneIssue> = outcomes.iter().flat_map(|outcome| outcome.issues.iter().cloned()).collect();
     let groups = grouped_positions(&issues);
     let mut findings = Vec::new();
@@ -190,6 +193,6 @@ pub fn as_document(outcomes: &[CheckOutcome], processes_note: &str) -> AuditDocu
         },
         findings,
         incomplete,
-        scope_notes: scope_notes(&issues, processes_note),
+        scope_notes: scope_notes(&issues, also_noted),
     }
 }

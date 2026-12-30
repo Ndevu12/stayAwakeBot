@@ -6,8 +6,6 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 use std::time::Instant;
 
-use flate2::read::ZlibDecoder;
-
 use crate::calls::{INIT_BARE, STORED_OBJECTS};
 use crate::history::GitRepo;
 use crate::history::copied_store::CopyLimits;
@@ -15,6 +13,7 @@ use crate::history::object_hash::ObjectHasher;
 use crate::history::store_census::StoredCopy;
 use crate::object_batch::batch_header;
 use crate::{self as git, Request};
+use saw_utils::compression::zlib::ZlibReader;
 use saw_utils::encodings::hex::lower_hex;
 
 const CHUNK_BYTES: usize = 1 << 16;
@@ -55,7 +54,7 @@ pub fn copies_agree(
 /// Check a loose copy hashes to its id, read by saw from the file itself.
 fn loose_agrees(file: &Path, oid: &str, format: &str, limits: CopyLimits, started: Instant) -> Result<(), String> {
     let unread = |error: io::Error| format!("the copy of {oid} in {} could not be read: {error}", file.display());
-    let mut inflated = BufReader::new(ZlibDecoder::new(File::open(file).map_err(unread)?));
+    let mut inflated = BufReader::new(ZlibReader::new(File::open(file).map_err(unread)?));
     let mut header = Vec::new();
     (&mut inflated).take(MOST_LOOSE_HEADER_BYTES).read_until(0, &mut header).map_err(unread)?;
     let named = header.strip_suffix(b"\0").and_then(|named| std::str::from_utf8(named).ok()).and_then(|named| named.split_once(' '));

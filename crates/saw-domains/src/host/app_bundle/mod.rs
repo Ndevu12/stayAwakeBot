@@ -7,6 +7,7 @@ pub mod marker_scan;
 pub mod module_tail;
 pub mod packed_archive;
 pub mod roots;
+pub mod seal;
 
 use std::collections::HashSet;
 use std::ffi::OsString;
