@@ -97,7 +97,7 @@ struct Swept<T> {
 }
 
 fn accounts(orgs: &[&str]) -> GithubAccounts {
-    GithubAccounts { named: !orgs.is_empty(), users: Vec::new(), orgs: orgs.iter().map(|org| org.to_string()).collect(), include_forks: false, include_archived: false }
+    GithubAccounts { named: !orgs.is_empty(), users: Vec::new(), orgs: orgs.iter().map(|org| org.to_string()).collect(), include_forks: false, include_archived: false, unusable: None }
 }
 
 fn signed_in() -> SignIn {
@@ -203,6 +203,15 @@ fn a_sweep_that_resolves_no_repository_says_how_to_name_one() {
     assert_eq!(done.outcomes, Discarded::nothing(true));
     assert!(done.said.starts_with("No GitHub repositories resolved."), "{}", done.said);
     assert_eq!(done.asked[0], "GET /users/your-user/repos?per_page=100&page=1&type=all");
+}
+
+#[test]
+fn a_sweep_of_accounts_of_an_unusable_shape_names_the_setting_and_lists_nothing() {
+    let served = Served::new("sweep-accounts-unusable");
+    let unusable = GithubAccounts { unusable: Some("error: the config setting `targets.github.users` cannot be used.".to_string()), ..accounts(&[]) };
+    let done = swept(&served, sign_in_accepted(), &unusable, |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &[], orgs: &[] }, true, false, err).unwrap());
+    assert!(done.said.contains("`targets.github.users` cannot be used") && !done.said.contains("No GitHub repositories resolved."), "{}", done.said);
+    assert!(!done.asked.iter().any(|asked| asked.contains("/repos")), "{:?}", done.asked);
 }
 
 /// A full page of an account's repositories, every one a fork but the first when a slug is given.

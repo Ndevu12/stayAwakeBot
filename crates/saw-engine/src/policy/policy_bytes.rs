@@ -90,6 +90,7 @@ impl PolicyBytes {
             Some(count) => Some(count),
             None => worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?,
         };
+        let accounts = github_accounts(read.contents.as_ref(), &read.path);
         Some(Policy {
             jobs,
             requires_advisory_db: switch(setting("require_db").as_ref(), false),
@@ -98,7 +99,7 @@ impl PolicyBytes {
             options,
             signatures,
             configured_local_targets,
-            github_accounts: github_accounts(read.contents.as_ref()),
+            github_accounts: accounts,
             reports_dir,
             bytes: self,
         })
