@@ -132,6 +132,21 @@ signatures:
     remediation: remove-file
     confidence: confirmed
 
+  # ── A file known byte for byte from a real compromise ──────────────────────────
+  - id: known-payload-file
+    category: code-loader
+    severity: critical
+    matcher: known-file
+    description: "A file is, byte for byte, a payload file found in a real compromise"
+    shown_as: "a file identical to a known payload file"
+    remediation: remove-file
+    confidence: confirmed
+    files:
+      - size: 32680
+        sha256: "155f30004d6ce9e92950bc6d11dd16c1d75154b6e5375f6af063c61f466c6081"
+      - size: 30933
+        sha256: "748cd8ad3fbde64647ef71982860f4b898b9591c2bd7de0d571755da3e0658d5"
+
   # ── Fake font payload (filename + content cross-check via heuristic) ─────────
   - id: fake-font-fa-solid-400
     category: fake-font
