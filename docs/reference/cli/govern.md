@@ -265,6 +265,7 @@ acts on, whether it may bring files in (`brings_files`), and whether saw checks 
 stand-in runs as typed answers `checked: false`; every other one, such as `git reset --hard` to a
 fetched commit or an alias, answers `checked: true`. One the stand-in leaves undone without a
 terminal, such as `git worktree add` or a `git bundle create` to a file, also carries the `reason`.
+The same command written to standard output, such as `git bundle create - --all > saved.bundle`, runs as typed.
 An unreadable line, such as one with an unfamiliar option or an alias that runs a shell command, answers
 `readable: false` with the `reason`, and is checked. An editor uses it instead of reading git's options itself.
 
