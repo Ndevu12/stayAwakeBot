@@ -78,8 +78,9 @@ Three results not to over-read:
 
 - **A green `saw guard` in CI says nothing about this machine.** `guard` gates a repository; run
   `saw audit` on the machine itself.
-- **A clean editor result covers settings only.** An application's own code is checked separately;
-  neither result stands in for the other.
+- **A clean editor result covers settings only.** An application's own code, including the code it
+  ships packed and the extensions an editor loads, is checked separately; neither result stands in
+  for the other.
 - **A clean result over an application's own code, or over npm's own client, is not proof it is
   untouched.** On macOS, an application holding JavaScript that its publisher signed is reported
   when its signed files differ from what was signed. Elsewhere, and for an unsigned application,

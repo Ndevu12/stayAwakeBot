@@ -17,11 +17,22 @@ pub const MAX_DATA_DIRECTORY_DEPTH: usize = 7;
 
 const BUNDLE_LEAVES: [&str; 4] =
     ["resources/app", "resources/app.asar.unpacked", "Contents/Resources/app", "Contents/Resources/app.asar.unpacked"];
+const ARCHIVE_LEAVES: [&str; 2] = ["resources/app.asar", "Contents/Resources/app.asar"];
 const BUNDLE_WILDCARD_DEPTHS: [&str; 4] = ["", "*/", "*/*/", "*/*/*/"];
 const FLATPAK_LEAVES: [&str; 2] = ["*/*/*/*/files/resources/app", "*/*/*/*/files/*/resources/app"];
 const SNAP_LEAVES: [&str; 2] = ["*/current/resources/app", "*/current/usr/lib/*/resources/app"];
 const APPIMAGE_LEAVES: [&str; 2] = ["*/squashfs-root/resources/app", "squashfs-root/resources/app"];
 const WINDOWS_BUNDLE_VARIABLES: [&str; 4] = ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMW6432", "APPDATA"];
+const EDITOR_EXTENSION_FOLDERS: [&str; 8] = [
+    ".vscode/extensions",
+    ".vscode-insiders/extensions",
+    ".vscode-oss/extensions",
+    ".vscode-server/extensions",
+    ".cursor/extensions",
+    ".cursor-server/extensions",
+    ".windsurf/extensions",
+    ".windsurf-server/extensions",
+];
 
 /// The folders applications are installed under, and where they keep data, on one host.
 #[derive(Debug, Clone, Default)]
@@ -34,6 +45,8 @@ pub struct BundleBases {
     pub data: Vec<PathBuf>,
     /// npm's own package folders, one in each folder global packages are installed in, each read whole.
     pub npm_clients: Vec<PathBuf>,
+    /// Folders an editor loads its extensions from, each extension read to a depth.
+    pub extensions: Vec<PathBuf>,
 }
 
 impl BundleBases {
@@ -47,6 +60,7 @@ impl BundleBases {
                 packaged: Vec::new(),
                 data: user_data_folders(env),
                 npm_clients: Vec::new(),
+                extensions: editor_extension_folders(&home),
             };
         }
         if cfg!(windows) {
@@ -55,6 +69,7 @@ impl BundleBases {
                 packaged: Vec::new(),
                 data: user_data_folders(env),
                 npm_clients: Vec::new(),
+                extensions: editor_extension_folders(&home),
             };
         }
         let leaves = |patterns: &[&str]| patterns.iter().map(|pattern| pattern.to_string()).collect::<Vec<_>>();
@@ -71,8 +86,14 @@ impl BundleBases {
             ],
             data: user_data_folders(env),
             npm_clients: Vec::new(),
+            extensions: editor_extension_folders(&home),
         }
     }
+}
+
+/// Name the folders editors load extensions from under a home folder.
+fn editor_extension_folders(home: &Path) -> Vec<PathBuf> {
+    EDITOR_EXTENSION_FOLDERS.iter().map(|folder| home.join(folder)).collect()
 }
 
 /// One tree to read, and what is known about it.
@@ -99,6 +120,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
     candidates.extend(bases.packaged.iter().map(|(base, patterns)| (base.as_path(), patterns.as_slice(), None, true)));
     let everything = ["*".to_string()];
     candidates.extend(bases.data.iter().map(|base| (base.as_path(), everything.as_slice(), Some(MAX_DATA_DIRECTORY_DEPTH), false)));
+    candidates.extend(bases.extensions.iter().map(|base| (base.as_path(), everything.as_slice(), Some(MAX_DATA_DIRECTORY_DEPTH), false)));
     let mut roots: Vec<JsRoot> = Vec::new();
     let mut seen = HashSet::new();
     for client in &bases.npm_clients {
@@ -115,7 +137,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
         }
         for pattern in patterns {
             let mut matches = glob_under(base, pattern);
-            sort_as_python_paths(&mut matches);
+            sort_name_by_name(&mut matches);
             for found in matches {
                 if !found.is_dir() {
                     continue;
@@ -131,6 +153,26 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
     roots
 }
 
+/// Find each packed application archive under the folders applications are installed under, each
+/// once.
+pub fn packed_archives(bases: &BundleBases) -> Vec<PathBuf> {
+    let bundle_patterns: Vec<String> =
+        BUNDLE_WILDCARD_DEPTHS.iter().flat_map(|depth| ARCHIVE_LEAVES.iter().map(move |leaf| format!("{depth}{leaf}"))).collect();
+    let packaged = bases.packaged.iter().map(|(base, patterns)| {
+        (base, patterns.iter().filter(|pattern| pattern.ends_with("resources/app")).map(|pattern| format!("{pattern}.asar")).collect::<Vec<_>>())
+    });
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    for (base, patterns) in bases.bundles.iter().map(|base| (base, bundle_patterns.clone())).chain(packaged) {
+        for pattern in &patterns {
+            let mut matches = glob_under(base, pattern);
+            sort_name_by_name(&mut matches);
+            found.extend(matches.into_iter().filter(|archive| archive.is_file() && seen.insert(canonical_id(archive))));
+        }
+    }
+    found
+}
+
 /// Tell whether a folder is there but will not open: one that is not there is no hole. Takes the
 /// folder. Returns the answer.
 fn exists_but_cannot_be_listed(base: &Path) -> bool {
@@ -140,8 +182,8 @@ fn exists_but_cannot_be_listed(base: &Path) -> bool {
     }
 }
 
-/// Sort paths as Python sorts `Path` values: name by name, case folded on Windows. Takes them.
-fn sort_as_python_paths(paths: &mut [PathBuf]) {
+/// Sort paths name by name, case folded on Windows.
+fn sort_name_by_name(paths: &mut [PathBuf]) {
     if cfg!(windows) {
         paths.sort_by_cached_key(|path| {
             path.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>()
