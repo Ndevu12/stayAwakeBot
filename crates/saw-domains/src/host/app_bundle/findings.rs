@@ -85,7 +85,7 @@ pub fn unread_seals(bundles: &[PathBuf]) -> Option<HygieneIssue> {
         "unknown",
         "An application's code seal gave no answer",
         joined(["Whether these applications' signed files changed is UNKNOWN: ".into(), named(bundles).view(), ".".into()], ""),
-        "Run `codesign --verify -v <application>` yourself, or reinstall the application from its publisher.",
+        format!("Run `codesign --verify --deep -v <application>` yourself, or reinstall the application from its publisher. Do not rotate credentials yet: {WIPER_NOTE}."),
     ))
 }
 

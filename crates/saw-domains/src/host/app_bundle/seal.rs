@@ -18,6 +18,10 @@ const JAVASCRIPT_HOMES: [&str; 2] = ["Contents/Resources/app", "Contents/Resourc
 /// What the code-signing tool says before each file that differs from the seal.
 const CHANGE_LEADS: [(&str, SealedChange); 3] =
     [("file added: ", SealedChange::Added), ("file modified: ", SealedChange::Modified), ("file missing: ", SealedChange::Missing)];
+/// What the code-signing tool says after a code object's path when its signed code changed.
+const CODE_CHANGES: [&str; 2] = [": invalid signature (code or signature have been modified)", ": main executable failed strict validation"];
+/// What the code-signing tool says before the nested code object it was verifying.
+const NESTED_LEAD: &str = "In subcomponent: ";
 /// What the code-signing tool says of a bundle that carries no signature.
 const NOT_SIGNED: &str = "code object is not signed at all";
 
@@ -50,7 +54,13 @@ impl Seal {
         }
         let written = [&done.stderr, &done.stdout].map(|bytes| String::from_utf8_lossy(bytes).into_owned());
         let lines = || written.iter().flat_map(|text| text.lines());
-        let changes: Vec<(SealedChange, PathBuf)> = lines().filter_map(change_named).collect();
+        let mut changes: Vec<(SealedChange, PathBuf)> = lines().filter_map(change_named).collect();
+        if changes.is_empty() {
+            if let Some(code) = lines().find_map(changed_code) {
+                let nested = lines().find_map(|line| line.strip_prefix(NESTED_LEAD));
+                changes.push((SealedChange::Modified, PathBuf::from(nested.unwrap_or(code))));
+            }
+        }
         if !changes.is_empty() {
             Seal::Changed(changes)
         } else if lines().any(|line| line.contains(NOT_SIGNED)) {
@@ -63,6 +73,10 @@ impl Seal {
 
 fn change_named(line: &str) -> Option<(SealedChange, PathBuf)> {
     CHANGE_LEADS.into_iter().find_map(|(lead, change)| line.strip_prefix(lead).map(|path| (change, PathBuf::from(path))))
+}
+
+fn changed_code(line: &str) -> Option<&str> {
+    CODE_CHANGES.into_iter().find_map(|said| line.strip_suffix(said))
 }
 
 /// Find each application bundle that holds JavaScript, up to four folders below each folder given.
@@ -79,10 +93,9 @@ fn bundles_below(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     let mut below: Vec<PathBuf> = entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path()).collect();
     below.sort();
     for path in below {
-        if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("app")) {
-            if JAVASCRIPT_HOMES.iter().any(|home| path.join(home).exists()) {
-                found.push(path);
-            }
+        let is_a_bundle = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
+        if is_a_bundle && JAVASCRIPT_HOMES.iter().any(|home| path.join(home).exists()) {
+            found.push(path);
         } else if depth > 1 {
             bundles_below(&path, depth - 1, found);
         }
@@ -95,7 +108,7 @@ pub fn check_app_seals(folders: &[PathBuf], programs: &dyn Asker) -> Vec<Hygiene
     let mut issues = Vec::new();
     let mut unread = Vec::new();
     for bundle in bundles_holding_javascript(folders) {
-        let argv = [CODESIGN.to_string(), "--verify".to_string(), "-v".to_string(), bundle.to_string_lossy().into_owned()];
+        let argv = [CODESIGN.to_string(), "--verify".to_string(), "--deep".to_string(), "-v".to_string(), bundle.to_string_lossy().into_owned()];
         match programs.ask(&argv).map(|done| Seal::from_verification(&done)) {
             Some(Seal::Changed(changes)) => issues.push(changed_seal(&bundle, &changes)),
             Some(Seal::Intact | Seal::Unsigned) => {}
