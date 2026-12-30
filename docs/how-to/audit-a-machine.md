@@ -78,5 +78,5 @@ Three results not to over-read:
   `saw audit` on the machine itself.
 - **A clean editor result covers settings only.** An application's own code is checked separately;
   neither result stands in for the other.
-- **A clean result over an application's own code is not proof the application is untouched.** Treat
-  it as one signal among several.
+- **A clean result over an application's own code, or over npm's own client, is not proof it is
+  untouched.** Treat it as one signal among several.

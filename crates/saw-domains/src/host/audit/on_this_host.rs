@@ -25,7 +25,7 @@ use crate::host::coverage::locations::CertifiedPlaces;
 use crate::host::credentials::{check_credentials, keychain_predicate, CredentialHost, HostSystem};
 use crate::host::editor::check_editors;
 use crate::host::editors;
-use crate::host::global_install_tree::check_global_install_tree;
+use crate::host::global_install_tree::{check_global_install_tree, global_module_roots};
 use crate::host::host_artifacts::{check_host_artifacts, HostFacts};
 use crate::host::live_code::LiveCodeFinder;
 use crate::host::live_processes::check_live_processes;
@@ -91,7 +91,7 @@ impl<'a> HostAudit<'a> {
             check("OS-service persistence", Box::new(|| check_persistence(&ServiceFolders::of_this_host(&self.env.home())))),
             check("persistence surface coverage", Box::new(|| Ok(check_persistence_coverage(&self.certified_places())))),
             check("host drop-files", Box::new(|| Ok(check_host_artifacts(&self.host_facts(), &self.judges(), self.verifier.is_some())))),
-            check("application bundles", Box::new(|| Ok(self.application_bundles()))),
+            check("application bundles", Box::new(|| self.application_bundles())),
             check("global install tree", Box::new(|| self.global_install_tree())),
             check("SSH authorized_keys", Box::new(|| check_ssh_authorized_keys(&self.env.home()))),
             check("shell startup files", Box::new(|| check_shell_profile(&shell_startup_locations(self.env, on_macos())))),
@@ -142,9 +142,13 @@ impl<'a> HostAudit<'a> {
         ContentJudgesHere { env: self.env, verifier: self.verifier }
     }
 
-    fn application_bundles(&self) -> Vec<HygieneIssue> {
+    fn application_bundles(&self) -> Result<Vec<HygieneIssue>, CheckStopped> {
         let scanner = |module: &Path| -> Result<FolderVerdict, CheckStopped> { Ok(self.verifier.map(|verifier| verifier.verify(module)).unwrap_or_default()) };
-        check_app_bundles(&BundleBases::of_this_host(self.env), self.verifier.is_some().then_some(&scanner as _))
+        let held = |location: &Path| held_by_us(location, self.env);
+        let global_roots = global_module_roots(&self.host_facts(), &held).map_err(|error| CheckStopped { kind: "Error".to_string(), message: error.to_string() })?;
+        let mut bases = BundleBases::of_this_host(self.env);
+        bases.npm_clients = global_roots.iter().map(|root| root.join("npm")).collect();
+        Ok(check_app_bundles(&bases, self.verifier.is_some().then_some(&scanner as _)))
     }
 
     fn global_install_tree(&self) -> Result<Vec<HygieneIssue>, CheckStopped> {

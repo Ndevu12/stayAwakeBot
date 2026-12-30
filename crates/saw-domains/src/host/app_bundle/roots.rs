@@ -32,6 +32,8 @@ pub struct BundleBases {
     pub packaged: Vec<(PathBuf, Vec<String>)>,
     /// Folders an application keeps a per-version copy of its own modules in, outside its bundle.
     pub data: Vec<PathBuf>,
+    /// npm's own package folders, one in each folder global packages are installed in, each read whole.
+    pub npm_clients: Vec<PathBuf>,
 }
 
 impl BundleBases {
@@ -44,6 +46,7 @@ impl BundleBases {
                 bundles: vec![PathBuf::from("/Applications"), home.join("Applications")],
                 packaged: Vec::new(),
                 data: user_data_folders(env),
+                npm_clients: Vec::new(),
             };
         }
         if cfg!(windows) {
@@ -51,6 +54,7 @@ impl BundleBases {
                 bundles: WINDOWS_BUNDLE_VARIABLES.iter().filter_map(|name| env.untrimmed_path(name)).collect(),
                 packaged: Vec::new(),
                 data: user_data_folders(env),
+                npm_clients: Vec::new(),
             };
         }
         let leaves = |patterns: &[&str]| patterns.iter().map(|pattern| pattern.to_string()).collect::<Vec<_>>();
@@ -66,6 +70,7 @@ impl BundleBases {
                 (home.join("Apps"), leaves(&APPIMAGE_LEAVES)),
             ],
             data: user_data_folders(env),
+            npm_clients: Vec::new(),
         }
     }
 }
@@ -78,6 +83,8 @@ pub struct JsRoot {
     pub max_depth: Option<usize>,
     /// Whether it is an application's own bundle, not a data folder.
     pub is_a_bundle: bool,
+    /// Whether it is npm's own client, not an application.
+    pub is_npm_client: bool,
 }
 
 /// Find every tree that holds an installed application's own JavaScript, each object once however
@@ -94,6 +101,13 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
     candidates.extend(bases.data.iter().map(|base| (base.as_path(), everything.as_slice(), Some(MAX_DATA_DIRECTORY_DEPTH), false)));
     let mut roots: Vec<JsRoot> = Vec::new();
     let mut seen = HashSet::new();
+    for client in &bases.npm_clients {
+        if exists_but_cannot_be_listed(client) {
+            unlistable.push(client.clone());
+        } else if client.is_dir() && seen.insert(canonical_id(client)) {
+            roots.push(JsRoot { path: client.clone(), max_depth: None, is_a_bundle: true, is_npm_client: true });
+        }
+    }
     for (base, patterns, max_depth, is_a_bundle) in candidates {
         if exists_but_cannot_be_listed(base) {
             unlistable.push(base.to_path_buf());
@@ -109,7 +123,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
                 let identity = canonical_id(&found);
                 if !seen.contains(&identity) && !roots.iter().any(|root| found.starts_with(&root.path)) {
                     seen.insert(identity);
-                    roots.push(JsRoot { path: found, max_depth, is_a_bundle });
+                    roots.push(JsRoot { path: found, max_depth, is_a_bundle, is_npm_client: false });
                 }
             }
         }

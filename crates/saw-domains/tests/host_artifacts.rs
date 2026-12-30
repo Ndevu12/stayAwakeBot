@@ -79,6 +79,24 @@ fn a_scan_that_does_not_run_is_reported_beside_the_weak_indicator() {
 }
 
 #[test]
+fn a_project_in_a_global_folder_is_staging_and_a_flat_store_stays_weak() {
+    let isolated = Isolated::new("host-artifacts-project").expect("sandbox");
+    isolated.folder("home/.node_modules/left-pad").expect("folder");
+    let host = host_in(&isolated);
+    assert_eq!(ids(&check_host_artifacts(&host, &SetJudges::default(), false)), ["host-drop-artifact-weak"]);
+    isolated.folder("home/.node_modules/node_modules/left-pad").expect("folder");
+    let found = check_host_artifacts(&host, &SetJudges::default(), false);
+    assert_eq!(ids(&found), ["host-drop-artifacts-staging"]);
+    assert_eq!(found[0].title.with_surrogates_replaced(), "A project is installed where Node loads global modules from");
+    let scanned = check_host_artifacts(&host, &SetJudges::default(), true);
+    assert!(scanned[0].detail.with_surrogates_replaced().ends_with("A scan of what it holds found no worm markers. The program that used them can be the harmful part."));
+    let infected = SetJudges { scan: Some(Ok(FolderScan { files: 3, markers: vec!["m".into()], ..FolderScan::default() })), ..SetJudges::default() };
+    assert_eq!(ids(&check_host_artifacts(&host, &infected, true)), ["host-artifact-content-infected"]);
+    let controlled = SetJudges { controlled: vec![host.home.join(".node_libraries")], ..SetJudges::default() };
+    assert_eq!(ids(&check_host_artifacts(&host, &controlled, false)), ["host-drop-artifact-outside-a-control"]);
+}
+
+#[test]
 fn two_places_of_one_toolchain_are_staging_and_markers_raise_them() {
     let isolated = Isolated::new("host-artifacts-staging").expect("sandbox");
     isolated.folder("home/.node_modules").expect("folder");
