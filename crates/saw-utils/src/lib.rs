@@ -6,6 +6,7 @@
 
 pub mod archive;
 pub mod characters;
+pub mod compression;
 pub mod csv;
 pub mod data_value;
 pub mod encodings;

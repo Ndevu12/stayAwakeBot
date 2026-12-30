@@ -3,8 +3,8 @@
 
 use std::io::{self, Read, Take};
 
-use flate2::Crc;
-use flate2::read::DeflateDecoder;
+use crate::compression::crc32::Crc32;
+use crate::compression::inflate::Inflater;
 
 use super::entry::{ArchiveEntry, Compression};
 use super::error::ArchiveError;
@@ -12,7 +12,7 @@ use super::error::ArchiveError;
 /// The entry's held bytes, read as they are or through the inflater.
 enum HeldBytes<'a, R> {
     Stored(Take<&'a mut R>),
-    Deflated(DeflateDecoder<Take<&'a mut R>>),
+    Deflated(Inflater<Take<&'a mut R>>),
 }
 
 /// Reads one entry's bytes. A read fails with an I/O error carrying an [`ArchiveError`] when the
@@ -24,7 +24,7 @@ pub struct EntryReader<'a, R> {
     expected_size: u64,
     expected_checksum: u32,
     produced: u64,
-    checksum: Crc,
+    checksum: Crc32,
     ended: bool,
     refusal: Option<ArchiveError>,
 }
@@ -36,7 +36,7 @@ impl<'a, R: Read> EntryReader<'a, R> {
         let raw = source.take(entry.compressed_size);
         let held = match entry.compression {
             Compression::Stored => HeldBytes::Stored(raw),
-            Compression::Deflated => HeldBytes::Deflated(DeflateDecoder::new(raw)),
+            Compression::Deflated => HeldBytes::Deflated(Inflater::new(raw)),
         };
         EntryReader {
             held,
@@ -44,7 +44,7 @@ impl<'a, R: Read> EntryReader<'a, R> {
             expected_size: entry.uncompressed_size,
             expected_checksum: entry.checksum,
             produced: 0,
-            checksum: Crc::new(),
+            checksum: Crc32::new(),
             ended: false,
             refusal: None,
         }
