@@ -17,6 +17,15 @@ reader, not the mechanism or the weakness it closed.
 
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
 
+### Changed
+
+- When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed.
+
+### Fixed
+
+- `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
+- A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

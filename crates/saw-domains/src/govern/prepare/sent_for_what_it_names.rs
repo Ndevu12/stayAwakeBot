@@ -15,7 +15,7 @@ use super::before_replay::{BRINGS_NOTHING, Before, FETCHES, lets_a_push_write, r
 use super::push_and_ls_remote::{NAMES_AN_UNLISTED_OPTION, ls_remote, push};
 
 pub const RUNS_A_PROGRAM: &str = "a command that runs a program it names cannot be checked";
-pub const WRITES_A_FILE: &str = "the command writes a file saw does not check";
+pub const WRITES_A_FILE: &str = "the command writes a file saw does not check; have git write it to standard output instead";
 pub const LETS_A_PUSH_WRITE: &str = "the command lets a push change this folder's files; check it first";
 const SCHEDULES_FETCHES: [&str; 2] = ["start", "register"];
 const TASK_OPTION: &str = "--task";
