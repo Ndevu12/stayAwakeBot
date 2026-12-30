@@ -29,7 +29,7 @@ fn texts(value: &Value) -> Vec<String> {
 
 fn bases_from(value: &Value) -> BundleBases {
     let packaged = value["packaged"].as_array().map(|items| items.iter().map(|item| (PathBuf::from(text(&item[0])), texts(&item[1]))).collect());
-    BundleBases { bundles: paths(&value["bundles"]), packaged: packaged.unwrap_or_default(), data: paths(&value["data"]), npm_clients: Vec::new() }
+    BundleBases { bundles: paths(&value["bundles"]), packaged: packaged.unwrap_or_default(), data: paths(&value["data"]), npm_clients: Vec::new(), extensions: Vec::new() }
 }
 
 fn verdict_from(value: &Value) -> FolderVerdict {

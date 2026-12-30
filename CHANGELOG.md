@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+
+- `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added
