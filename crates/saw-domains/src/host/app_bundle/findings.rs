@@ -63,6 +63,17 @@ fn modified_npm_client(module: &Path, scan: &MarkerScan) -> HygieneIssue {
     )
 }
 
+/// Build the finding for a module packed in an application's archive that looks modified.
+pub fn modified_packed_module(module: &Path) -> HygieneIssue {
+    HygieneIssue::new(
+        "app-bundle-appended-module",
+        "info",
+        "An application module looks modified",
+        joined([path_text(module).view(), " carries content its build would not have produced.".into()], ""),
+        "Compare the application against the vendor's published copy, or reinstall it. If it is not theirs, run `saw harden`.",
+    )
+}
+
 /// Build the finding for an application whose signed files differ from what its publisher signed.
 pub fn changed_seal(bundle: &Path, changes: &[(SealedChange, PathBuf)]) -> HygieneIssue {
     let files: Vec<PathBuf> = changes.iter().map(|(_, file)| file.clone()).collect();
