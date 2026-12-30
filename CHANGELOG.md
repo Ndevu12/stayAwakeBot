@@ -18,6 +18,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 - `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
+- `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
 
 ### Changed
 
