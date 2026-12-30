@@ -55,6 +55,10 @@ fn went_in_and_pre_existing_are_written_only_when_set() {
     finding.pre_existing = Some(true);
     let written = to_string(&finding, Style::LINE).unwrap();
     assert!(written.ends_with(r#""also_reads": [], "pre_existing": true}"#), "{written}");
+    finding.pre_existing = Some(false);
+    finding.outside_checked_out_history = true;
+    let written = to_string(&finding, Style::LINE).unwrap();
+    assert!(written.ends_with(r#""pre_existing": false, "outside_checked_out_history": true}"#), "{written}");
 }
 
 #[test]

@@ -66,7 +66,7 @@ fn finding(value: &Value) -> Finding {
         remediation: Remediation::Manual, line: value["line"].as_u64(), evidence: None, vector: None, confidence, related_paths: Vec::new(), payload_paths: Vec::new(),
         commit_sha: None, refs: Vec::new(), composed_evidence: false, advisory_only: false, fix_advice: None, fixed_version: None,
         dependency_state: optional(value, "dependency_state"), fix_command: optional(value, "fix_command"), package: optional(value, "package"), package_name: None,
-        reference: None, also_reads: Vec::new(), went_in: None, pre_existing: None, matched_text: None,
+        reference: None, also_reads: Vec::new(), went_in: None, pre_existing: None, outside_checked_out_history: false, matched_text: None,
         test: false,
         dated_with: Vec::new(),
         only_in_git: false,

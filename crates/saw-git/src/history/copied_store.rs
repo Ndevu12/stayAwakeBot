@@ -5,8 +5,6 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use flate2::Compression;
-use flate2::write::ZlibEncoder;
 
 use crate::Request;
 use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_PACK_COPY};
@@ -15,7 +13,7 @@ use crate::history::object_hash::ObjectHasher;
 use crate::history::duplicated_copies::copies_agree;
 use crate::history::store_census::census;
 use saw_platform::files::storage_reads::StorageReads;
-use saw_utils::compression::zlib::ZlibReader;
+use saw_utils::compression::zlib::{ZlibReader, ZlibWriter};
 use saw_utils::encodings::hex::lower_hex;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
@@ -25,7 +23,6 @@ const STORE_SIZE_MARGIN_BYTES: u64 = 64 << 20;
 const MOST_SHARE_OF_FREE_SPACE: u64 = 4;
 const MOST_SHARE_OF_AVAILABLE_MEMORY: u64 = 8;
 const CHUNK_BYTES: usize = 1 << 16;
-const COMPRESSION_LEVEL: u32 = 1;
 const PACK_HEADER_BYTES: u64 = 12;
 
 /// The most a copy may write and the longest it may take.
@@ -241,7 +238,7 @@ impl Copy {
         self.pack.seek(SeekFrom::Start(start)).map_err(failed)?;
         let mut sink = Copy::limited(&mut self.pack, &mut self.written, self.limits, self.started);
         sink.write_all(&entry_header(code, size)).map_err(failed)?;
-        let mut encoder = ZlibEncoder::new(sink, Compression::new(COMPRESSION_LEVEL));
+        let mut encoder = ZlibWriter::new(sink);
         let mut chunk = vec![0; CHUNK_BYTES];
         let mut left = size;
         while left > 0 {
@@ -278,7 +275,7 @@ impl Copy {
         source.seek(SeekFrom::Start(at)).map_err(failed)?;
         let mut content = ZlibReader::new(source).take(size);
         let sink = Copy::limited(&mut file, &mut self.written, self.limits, self.started);
-        let mut encoder = ZlibEncoder::new(sink, Compression::new(COMPRESSION_LEVEL));
+        let mut encoder = ZlibWriter::new(sink);
         encoder.write_all(format!("{kind} {size}\0").as_bytes()).map_err(failed)?;
         if io::copy(&mut content, &mut encoder).map_err(failed)? != size {
             return Err(format!("{oid} could not be read back"));

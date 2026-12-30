@@ -123,6 +123,11 @@ does not hold `REF`, and each finding in a commit when the clone is shallow: che
 history (`fetch-depth: 0` on GitHub Actions). A repository inside yours that your own commits hold,
 such as a submodule, counts as brought too: its branches are not your base.
 
+A finding in a commit that only another branch holds, in neither the base nor the history checked
+out, says `in history this checkout does not hold` and holds `"outside_checked_out_history": true`.
+The change did not bring it and cannot remove it. In a shallow clone, or when git gives no answer,
+it counts as brought by this change.
+
 A payload the base already has stays `already in the base` when the change starts to run it. Clean
 your default branch first, so that nothing there is left to run. In a check, treat a result with an
 `error`, or with no `commit` in `base`, as one that brings something.

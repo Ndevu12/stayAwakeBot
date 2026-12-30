@@ -10,6 +10,7 @@ use crate::characters::{decimal_value, is_decimal};
 use crate::data_value::{Date, DateTime, Value};
 use crate::encodings::base64::decode_base64;
 use crate::numbers::{float_from_text, int_from_text};
+use crate::xml::{Document, Node, XmlError};
 
 /// What is being built: a dictionary or an array, with its place among the values read.
 enum Open {
@@ -36,7 +37,7 @@ struct Reader {
 impl Reader {
     /// Place a value where the open container takes it. Takes the value and the line it ends on.
     /// Returns its place, or why it is out of place.
-    fn add(&mut self, value: Read, line: u32) -> Result<usize, String> {
+    fn add(&mut self, value: Read, line: usize) -> Result<usize, String> {
         let place = self.values.len();
         self.values.push(value);
         match (self.key.take(), self.open.last()) {
@@ -128,11 +129,6 @@ fn plain_value(name: &str, data: &mut String) -> Result<Option<Value>, String> {
     }))
 }
 
-/// The options every parse takes: a document type allowed.
-fn parsing_options<'a>() -> roxmltree::ParsingOptions<'a> {
-    roxmltree::ParsingOptions { allow_dtd: true, ..roxmltree::ParsingOptions::default() }
-}
-
 /// What the document type holds that expat refuses.
 #[derive(Debug, PartialEq, Eq)]
 enum RefusedDeclaration {
@@ -201,14 +197,11 @@ fn passes_over_unknown_entities(text: &str) -> bool {
     named.starts_with("SYSTEM") || named.starts_with("PUBLIC")
 }
 
-/// Find where a reference roxmltree did not know sits. Takes the text, the reference's name and its
-/// line and column. Returns the range the reference takes, or None for a reference not found there.
-fn reference_at(text: &str, name: &str, at: roxmltree::TextPos) -> Option<std::ops::Range<usize>> {
-    let line_start: usize = text.split_inclusive('\n').take(at.row as usize - 1).map(str::len).sum();
-    let column = text[line_start..].char_indices().nth(at.col as usize - 1).map(|(offset, _)| offset)?;
-    let start = line_start + column;
+/// Find the range of the reference to an entity no one defines that sits at a position. Gives None
+/// for none there.
+fn reference_at(text: &str, name: &str, offset: usize) -> Option<std::ops::Range<usize>> {
     let reference = format!("&{name};");
-    text[start..].starts_with(&reference).then(|| start..start + reference.len())
+    text.get(offset..)?.starts_with(&reference).then(|| offset..offset + reference.len())
 }
 
 /// Drop each reference to an entity no one defines, where expat passes over them. Takes the text.
@@ -219,8 +212,8 @@ fn without_unknown_references(text: &str) -> String {
         return text;
     }
     for _ in 0..text.matches('&').count() {
-        let unknown = match roxmltree::Document::parse_with_options(&text, parsing_options()) {
-            Err(roxmltree::Error::UnknownEntityReference(name, at)) => reference_at(&text, &name, at),
+        let unknown = match Document::parse(&text) {
+            Err(XmlError::UnknownEntity { name, offset }) => reference_at(&text, &name, offset),
             _ => None,
         };
         let Some(range) = unknown else { break };
@@ -232,7 +225,7 @@ fn without_unknown_references(text: &str) -> String {
 /// Read an XML property list. Takes its text. Returns the document's value, or why it cannot be read.
 pub fn read_xml_plist(text: &str) -> Result<Value, String> {
     let text = without_unknown_references(text);
-    let document = roxmltree::Document::parse_with_options(&text, parsing_options()).map_err(|error| error.to_string())?;
+    let document = Document::parse(&text).map_err(|error| error.to_string())?;
     match refused_declaration(&text[..document.root_element().range().start]) {
         Some(RefusedDeclaration::Entity) => return Err("XML entity declarations are not supported in plist files".to_string()),
         Some(RefusedDeclaration::TagInAttributeDefault) => return Err("not well-formed (invalid token)".to_string()),
@@ -240,15 +233,15 @@ pub fn read_xml_plist(text: &str) -> Result<Value, String> {
     }
     let mut reader = Reader { values: Vec::new(), open: Vec::new(), key: None, root: None };
     let mut data = String::new();
-    let mut pending: Vec<(roxmltree::Node, bool)> = document.root().children().rev().map(|child| (child, false)).collect();
+    let mut pending: Vec<(Node, bool)> = document.root().children().rev().map(|child| (child, false)).collect();
     while let Some((node, closing)) = pending.pop() {
         match (node, closing) {
             (node, false) if node.is_element() => {
                 pending.push((node, true));
                 pending.extend(node.children().rev().map(|child| (child, false)));
                 data.clear();
-                let line = document.text_pos_at(node.range().start).row;
-                match node.tag_name().name() {
+                let line = document.line_at(node.range().start);
+                match node.local_name() {
                     "dict" => {
                         let place = reader.add(Read::Dictionary(Vec::new()), line)?;
                         reader.open.push(Open::Dictionary(place));
@@ -262,8 +255,8 @@ pub fn read_xml_plist(text: &str) -> Result<Value, String> {
             }
             (node, false) if node.is_text() => data.push_str(node.text().unwrap_or_default()),
             (node, true) => {
-                let line = document.text_pos_at(node.range().end).row;
-                match node.tag_name().name() {
+                let line = document.line_at(node.range().end);
+                match node.local_name() {
                     "dict" => {
                         if let Some(key) = reader.key.as_deref().filter(|key| !key.is_empty()) {
                             return Err(format!("missing value for key '{key}' at line {line}"));

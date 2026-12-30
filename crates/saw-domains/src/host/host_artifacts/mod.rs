@@ -18,7 +18,7 @@ mod locations;
 mod probe;
 mod staging_kits;
 
-pub use locations::{global_folders, npm_prefix_roots, posix_install_prefixes, shared_temp_folder, temp_folders, usable_prefix};
+pub use locations::{global_folders, npm_prefix_roots, other_shared_temp_folders, posix_install_prefixes, shared_temp_folder, temp_folders, usable_prefix};
 
 /// What this check needs to know about the host it runs on.
 pub struct HostFacts {
@@ -30,6 +30,8 @@ pub struct HostFacts {
     pub temp_folder: PathBuf,
     /// The machine-wide temporary folder every account shares.
     pub shared_temp_folder: PathBuf,
+    /// The other machine-wide temporary folders every account shares.
+    pub other_shared_temp_folders: Vec<PathBuf>,
     /// The folders Node is installed under on a host that is not Windows.
     pub posix_install_prefixes: Vec<PathBuf>,
     /// The folder saw runs in.
@@ -50,6 +52,7 @@ impl HostFacts {
             home: environment.home(),
             temp_folder: temp_folder(&environment),
             shared_temp_folder: shared_temp_folder(),
+            other_shared_temp_folders: other_shared_temp_folders(),
             posix_install_prefixes: posix_install_prefixes(),
             working_folder,
             host_name: host_names::host_name(),
