@@ -2164,7 +2164,7 @@ git command, and never stop a push. See <a href="../../../how-to/scan-on-clone/"
 <li><strong>Scans are quick and bounded, and agree with <code>saw scan</code>.</strong> A pull, a switch, a rebase, an amend or
   a file checkout scans what changed, and what it says about the project as a whole is what
   <a href="../scan/"><code>saw scan</code></a> says. Each scan has a time
-  budget (<code>SAW_HOOK_TIMEOUT</code>: 60s, 20s for a push). What could not be checked in time reads as not
+  budget (<code>SAW_HOOK_TIMEOUT</code>: 60s, 20s for a push, <code>0</code> for no limit). What could not be checked in time reads as not
   verified, never clean.</li>
 <li><strong>A push goes through.</strong> A worm it would publish is named with the commit that carries it and
   pointed at <a href="../amend/"><code>saw fix amend</code></a>. Your own pre-push hook and Git LFS keep their say.</li>
