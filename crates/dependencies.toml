@@ -19,7 +19,7 @@ review = "after the YAML review"
 review = "after the YAML review"
 features = ["raw_value"]
 [direct.roxmltree]
-review = "M5"
+review = "kept for tests only: the independent reader saw's own XML reader is checked against"
 [direct.flate2]
 review = "kept for tests only: the independent reader and writer saw's own compression is checked against"
 [direct.sha2]
