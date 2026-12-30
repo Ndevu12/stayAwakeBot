@@ -71,6 +71,8 @@ is enrolled in, and not whether an installed file is the one its publisher relea
 could not run, a location it needed could not be read, or a check is not available on your
 platform, the run says so and treats credential rotation as unsafe rather than reporting a clean
 machine.
+Container storage and mounted drives on the machine are named beside the result, with the command
+to scan a drive.
 
 Three results not to over-read:
 
