@@ -1,5 +1,5 @@
-//! The findings the application-bundle check reports: a modified module, and what it could not
-//! read or clear.
+//! The findings the application-bundle checks report: a modified module, an application whose signed
+//! files changed, and what they could not read or clear.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,10 @@ use saw_platform::files::path_text;
 use saw_utils::encodings::surrogate_text::{joined, SurrogateText};
 
 use super::marker_scan::MarkerScan;
-use crate::host::models::{HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUNDLE_SCAN_BLOCKED_ID, WIPER_NOTE};
+use super::seal::SealedChange;
+use crate::host::models::{
+    HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUNDLE_SCAN_BLOCKED_ID, APP_BUNDLE_SEAL_CHANGED_ID, APP_BUNDLE_SEAL_UNREAD_ID, WIPER_NOTE,
+};
 
 const LONGEST_SHOWN: usize = 160;
 const MOST_NAMED: usize = 10;
@@ -58,6 +61,32 @@ fn modified_npm_client(module: &Path, scan: &MarkerScan) -> HygieneIssue {
         joined([path_text(module).view(), format!(" carries content npm's release would not have produced. {}", corroboration(scan)).as_str().into()], ""),
         "Do not run npm until you have compared it against npm's published copy, or reinstalled Node.js from its installer or your version manager. If it is not theirs, run `saw harden`.",
     )
+}
+
+/// Build the finding for an application whose signed files differ from what its publisher signed.
+pub fn changed_seal(bundle: &Path, changes: &[(SealedChange, PathBuf)]) -> HygieneIssue {
+    let files: Vec<PathBuf> = changes.iter().map(|(_, file)| file.clone()).collect();
+    HygieneIssue::new(
+        APP_BUNDLE_SEAL_CHANGED_ID,
+        "warning",
+        "An application's signed files were changed",
+        joined([path_text(bundle).view(), " differs from what its publisher signed: ".into(), named(&files).view(), ".".into()], ""),
+        "Confirm you changed it yourself. If not, reinstall it from its publisher, run `saw harden` and rotate credentials LAST.",
+    )
+}
+
+/// Build the note that the code seal of some applications gave no answer, none when every seal answered.
+pub fn unread_seals(bundles: &[PathBuf]) -> Option<HygieneIssue> {
+    if bundles.is_empty() {
+        return None;
+    }
+    Some(HygieneIssue::new(
+        APP_BUNDLE_SEAL_UNREAD_ID,
+        "unknown",
+        "An application's code seal gave no answer",
+        joined(["Whether these applications' signed files changed is UNKNOWN: ".into(), named(bundles).view(), ".".into()], ""),
+        "Run `codesign --verify -v <application>` yourself, or reinstall the application from its publisher.",
+    ))
 }
 
 fn corroboration(scan: &MarkerScan) -> &'static str {

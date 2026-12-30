@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+
+- On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

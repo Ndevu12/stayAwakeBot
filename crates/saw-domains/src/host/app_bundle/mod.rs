@@ -6,6 +6,7 @@ pub mod findings;
 pub mod marker_scan;
 pub mod module_tail;
 pub mod roots;
+pub mod seal;
 
 use std::collections::HashSet;
 use std::ffi::OsString;
