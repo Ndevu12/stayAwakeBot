@@ -2286,7 +2286,9 @@ pass <code>--require-db</code> when the job must not lose advisory coverage sile
 did not bring it. <code>--base</code> says which findings the change brings:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>saw<span class="w"> </span>scan<span class="w"> </span>.<span class="w"> </span>--base<span class="w"> </span>refs/remotes/origin/main<span class="w"> </span>--json<span class="w"> </span>&gt;<span class="w"> </span>report.json
 </code></pre></div>
-<p>A finding with <code>"pre_existing": false</code> is brought by the change. Fail the check for a result with an
+<p>A finding with <code>"pre_existing": false</code> is brought by the change, unless it holds
+<code>"outside_checked_out_history": true</code>: its commit is on another branch, in neither the base nor the
+checkout, and no pull request removes it. Fail the check for a result with an
 <code>error</code>, or with no <code>commit</code> in <code>base</code>, too. The verdict stays that of the whole repository. See <a href="../../reference/cli/scan/#what-a-change-brings">what a change brings</a>.</p>
 <h2 id="prove-the-gate-is-enforced">Prove the gate is enforced<a class="headerlink" href="#prove-the-gate-is-enforced" title="Permanent link">&para;</a></h2>
 <p>A gate that neither branch protection nor a ruleset <strong>requires</strong> is decoration. <code>saw guard check</code> checks the

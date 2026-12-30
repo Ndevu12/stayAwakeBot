@@ -2329,6 +2329,10 @@ Each result in <code>--json</code> also holds <code>base</code>: the <code>ref</
 does not hold <code>REF</code>, and each finding in a commit when the clone is shallow: check out the full
 history (<code>fetch-depth: 0</code> on GitHub Actions). A repository inside yours that your own commits hold,
 such as a submodule, counts as brought too: its branches are not your base.</p>
+<p>A finding in a commit that only another branch holds, in neither the base nor the history checked
+out, says <code>in history this checkout does not hold</code> and holds <code>"outside_checked_out_history": true</code>.
+The change did not bring it and cannot remove it. In a shallow clone, or when git gives no answer,
+it counts as brought by this change.</p>
 <p>A payload the base already has stays <code>already in the base</code> when the change starts to run it. Clean
 your default branch first, so that nothing there is left to run. In a check, treat a result with an
 <code>error</code>, or with no <code>commit</code> in <code>base</code>, as one that brings something.</p>
