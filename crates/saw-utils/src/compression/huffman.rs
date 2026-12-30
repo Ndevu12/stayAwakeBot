@@ -4,8 +4,8 @@
 use std::io::{self, Read};
 
 use super::bits::{corrupt, BitReader};
+use super::format::MAX_CODE_BITS;
 
-const MAX_CODE_BITS: usize = 15;
 const FAST_BITS: u32 = 10;
 const FAST_MASK: u64 = (1 << FAST_BITS) - 1;
 
