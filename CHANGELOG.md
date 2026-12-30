@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+
+- A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added
