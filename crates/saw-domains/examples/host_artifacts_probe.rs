@@ -127,6 +127,7 @@ fn main() {
         environment: Environment::from_variables(variables),
         temp_folder: path("temp_folder_bytes"),
         shared_temp_folder: case["shared_temp_folder_bytes"].as_str().map_or_else(shared_temp_folder, |hex| path_of_bytes(bytes_of_hex(hex))),
+        other_shared_temp_folders: Vec::new(),
         posix_install_prefixes: case["posix_install_prefixes_bytes"].as_array().map_or_else(posix_install_prefixes, |prefixes| prefixes.iter().map(|hex| path_of_bytes(bytes_of_hex(hex.as_str().unwrap_or_default()))).collect()),
         working_folder: path("working_folder_bytes"),
         host_name: case["host_name_bytes"].as_str().map(|hex| decoded(&bytes_of_hex(hex))),

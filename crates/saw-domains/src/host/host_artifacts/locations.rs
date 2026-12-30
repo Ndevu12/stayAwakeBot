@@ -11,6 +11,7 @@ use saw_utils::posix_paths::normalised;
 use saw_utils::windows_paths;
 
 use super::HostFacts;
+use crate::host::models::SCRATCH_ROOTS;
 
 const DECLARED_PREFIXES: [&str; 3] = ["PREFIX", "NODE_PREFIX", "npm_config_prefix"];
 const WINDOWS_PREFIX_ROOTS: [&str; 4] = ["APPDATA", "ProgramFiles", "ProgramW6432", "LOCALAPPDATA"];
@@ -28,12 +29,21 @@ pub fn global_folders(host: &HostFacts) -> Vec<PathBuf> {
 /// List this host's temporary folders. Takes the host's facts. Returns them, each place once, in
 /// the order of their names.
 pub fn temp_folders(host: &HostFacts) -> Vec<PathBuf> {
-    distinct_folders(vec![host.shared_temp_folder.clone(), host.temp_folder.clone()])
+    let mut folders = vec![host.shared_temp_folder.clone(), host.temp_folder.clone()];
+    folders.extend(host.other_shared_temp_folders.iter().cloned());
+    distinct_folders(folders)
 }
 
 /// Name the machine-wide temporary folder every account shares on a real host.
 pub fn shared_temp_folder() -> PathBuf {
     PathBuf::from(format!("{MAIN_SEPARATOR_STR}tmp"))
+}
+
+/// Name the other machine-wide temporary folders on a real host that is not Windows: the one kept
+/// past a restart and the one held in memory.
+pub fn other_shared_temp_folders() -> Vec<PathBuf> {
+    let others = SCRATCH_ROOTS.iter().filter(|root| **root != "/tmp" && !cfg!(windows));
+    others.map(PathBuf::from).collect()
 }
 
 /// Name the folders Node is installed under on a real host that is not Windows.

@@ -44,6 +44,7 @@ fn host_in(isolated: &Isolated) -> HostFacts {
         environment: Environment::from_variables(Default::default()),
         temp_folder: isolated.root().join("tmp"),
         shared_temp_folder: isolated.root().join("shared-tmp"),
+        other_shared_temp_folders: vec![isolated.root().join("var-tmp")],
         posix_install_prefixes: vec![isolated.root().join("usr-local")],
         working_folder: isolated.root().to_path_buf(),
         host_name: Some(SurrogateText::Text("box.example".into())),
@@ -114,6 +115,15 @@ fn two_places_of_one_toolchain_are_staging_and_markers_raise_them() {
 fn a_named_exfil_archive_is_a_live_compromise() {
     let isolated = Isolated::new("host-artifacts-archive").expect("sandbox");
     isolated.file("home/box$dev.tgz", b"x").expect("file");
+    let found = check_host_artifacts(&host_in(&isolated), &SetJudges::default(), false);
+    assert_eq!(ids(&found), ["host-drop-artifacts"]);
+    assert_eq!(found[0].detail.with_surrogates_replaced(), "1 of them. Treat as a possible live compromise.");
+}
+
+#[test]
+fn a_named_exfil_archive_in_the_temporary_folder_kept_past_a_restart_is_a_live_compromise() {
+    let isolated = Isolated::new("host-artifacts-lasting-temp").expect("sandbox");
+    isolated.file("var-tmp/box$dev.tgz", b"x").expect("file");
     let found = check_host_artifacts(&host_in(&isolated), &SetJudges::default(), false);
     assert_eq!(ids(&found), ["host-drop-artifacts"]);
     assert_eq!(found[0].detail.with_surrogates_replaced(), "1 of them. Treat as a possible live compromise.");
@@ -200,6 +210,8 @@ fn a_real_host_shares_slash_tmp_and_installs_node_under_the_usual_prefixes() {
     let isolated = Isolated::new("host-artifacts-real-places").expect("sandbox");
     let facts = HostFacts::of_this_host(isolated.sandbox().env().clone(), isolated.root().to_path_buf());
     assert_eq!(facts.shared_temp_folder, PathBuf::from(format!("{MAIN_SEPARATOR_STR}tmp")));
+    let others: Vec<PathBuf> = if cfg!(windows) { Vec::new() } else { ["/var/tmp", "/private/tmp", "/dev/shm"].iter().map(PathBuf::from).collect() };
+    assert_eq!(facts.other_shared_temp_folders, others);
     let prefixes: Vec<PathBuf> = ["/usr/local", "/usr", "/opt/homebrew", "/opt/local"].iter().map(PathBuf::from).collect();
     assert_eq!(facts.posix_install_prefixes, prefixes);
 }
