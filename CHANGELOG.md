@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+
+- `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added
