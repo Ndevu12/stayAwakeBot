@@ -44,3 +44,28 @@ fn an_environment_section_that_ignores_env_after_blank_lines_is_whole() {
     }
     assert!(!is_unignored("\n\n.env"));
 }
+
+#[test]
+fn an_environment_section_that_names_only_other_env_files_is_unignored() {
+    let is_unignored = |text: &str| names("gitignore-unignored-env", text);
+    for ending in ["\n", "\r\n"] {
+        let file = |lines: &[&str]| lines.join(ending);
+        for lines in [
+            &["# environment", ".env.local", "dist", ""][..],
+            &["# Environment", ".env.*", "!.env.example", ""],
+            &["# environment", ".env.local", "# more", "x", ""],
+            &["# environment", ".env.local"],
+        ] {
+            assert!(is_unignored(&file(lines)), "{lines:?}");
+        }
+        for lines in [
+            &["# environment files", ".env.local", ".env", ""][..],
+            &["# environment", ".env.local", "# more", ".env", ""],
+            &["# Virtual environments", ".venv/", "venv/", "ENV/", ""],
+            &["# environment", ".env", ""],
+            &["# environment", "**/.env", ".env.local", ""],
+        ] {
+            assert!(!is_unignored(&file(lines)), "{lines:?}");
+        }
+    }
+}
