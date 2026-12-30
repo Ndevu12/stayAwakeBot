@@ -97,11 +97,15 @@ impl<'a> HostAudit<'a> {
             check("persistence surface coverage", Box::new(|| Ok(check_persistence_coverage(&self.certified_places())))),
             check("host drop-files", Box::new(|| Ok(check_host_artifacts(&self.host_facts(), &self.judges(), self.verifier.is_some())))),
             check("application bundles", Box::new(|| self.application_bundles())),
-            check("application seals", Box::new(|| Ok(self.application_seals()))),
+        ];
+        if on_macos() {
+            checks.push(check("application seals", Box::new(|| Ok(self.application_seals()))));
+        }
+        checks.extend([
             check("global install tree", Box::new(|| self.global_install_tree())),
             check("SSH authorized_keys", Box::new(|| check_ssh_authorized_keys(&self.env.home()))),
             check("shell startup files", Box::new(|| check_shell_profile(&shell_startup_locations(self.env, on_macos())))),
-        ];
+        ]);
         checks.push(self.git_exec_config());
         checks.push(check("autorun surface", Box::new(|| self.autorun_surface())));
         let BranchToCheck { slug, token, branch, fetch } = &self.branch;
@@ -158,9 +162,6 @@ impl<'a> HostAudit<'a> {
     }
 
     fn application_seals(&self) -> Vec<HygieneIssue> {
-        if !on_macos() {
-            return Vec::new();
-        }
         check_app_seals(&BundleBases::of_this_host(self.env).bundles, &SystemAsker { timeout: SEAL_TIME_LIMIT })
     }
 
