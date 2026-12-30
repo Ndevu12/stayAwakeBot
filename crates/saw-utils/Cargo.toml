@@ -8,9 +8,11 @@ publish.workspace = true
 [dependencies]
 saw-data = { path = "../saw-data" }
 serde = { version = "1", features = ["derive"] }
-flate2 = "1"
 serde_json = { version = "1", features = ["raw_value"] }
 roxmltree = "0.21"
+
+[dev-dependencies]
+flate2 = "1"
 
 [lints]
 workspace = true
