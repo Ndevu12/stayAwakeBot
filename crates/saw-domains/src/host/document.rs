@@ -102,7 +102,7 @@ pub fn scope_notes(issues: &[HygieneIssue], also_noted: &[String]) -> Vec<String
     let means = if parts.is_empty() { ".".to_string() } else { format!(" — {}.", parts.join("; ")) };
     let mut notes =
         vec![format!("Scope: this machine, not your online accounts. Not exhaustive{means} {WHAT_A_CLEAN_AUDIT_MEANS}")];
-    notes.extend(also_noted.iter().filter(|note| !note.is_empty()).cloned());
+    notes.extend(also_noted.iter().filter(|note| !note.is_empty()).map(|note| shown(note.as_str())));
     notes
 }
 

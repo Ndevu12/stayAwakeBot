@@ -46,6 +46,10 @@ pub const SURFACE_NOT_IMPLEMENTED_ID: &str = "persistence-surface-not-implemente
 pub const PROCESSES_NOT_READABLE_ID: &str = "process-arguments-not-readable";
 /// The scan of installed application bundles did not finish.
 pub const APP_BUNDLE_SCAN_BLOCKED_ID: &str = "app-bundle-scan-blocked";
+/// An installed application's signed files differ from what its publisher signed.
+pub const APP_BUNDLE_SEAL_CHANGED_ID: &str = "app-bundle-seal-changed";
+/// The code seal of an installed application gave no answer.
+pub const APP_BUNDLE_SEAL_UNREAD_ID: &str = "app-bundle-seal-unread";
 /// A module an installed application loads could not be read.
 pub const APP_BUNDLE_MODULE_UNREADABLE_ID: &str = "app-bundle-module-unreadable";
 /// The content scan of host artifacts did not finish.
@@ -66,11 +70,12 @@ pub const UNVERIFIED_PERSISTENCE_IDS: &[&str] = &[
     PROCESSES_NOT_READABLE_ID,
     APP_BUNDLE_SCAN_BLOCKED_ID,
     APP_BUNDLE_MODULE_UNREADABLE_ID,
+    APP_BUNDLE_SEAL_UNREAD_ID,
     HOST_ARTIFACT_SCAN_BLOCKED_ID,
 ];
 
 /// Findings that are the operator's to confirm before rotating.
-pub const VERIFY_BEFORE_ROTATE_IDS: &[&str] = &["host-drop-artifact-weak", "autorun-entry-returned", "autorun-removals-dropped"];
+pub const VERIFY_BEFORE_ROTATE_IDS: &[&str] = &["host-drop-artifact-weak", "autorun-entry-returned", "autorun-removals-dropped", APP_BUNDLE_SEAL_CHANGED_ID];
 
 /// Tell whether any of the ids is in a group. Takes the ids and the group. Returns the answer.
 pub fn any_in<'a>(ids: impl IntoIterator<Item = &'a str>, group: &[&str]) -> bool {

@@ -16,6 +16,7 @@ reader, not the mechanism or the weakness it closed.
 ### Added
 
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
+- On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 
 ### Changed
 

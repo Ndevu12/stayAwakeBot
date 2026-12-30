@@ -1,6 +1,7 @@
 //! The audit's checks on this machine, each given the real places, programs and records it reads.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use saw_detect::signatures::Signatures;
 use saw_git::Git;
@@ -9,7 +10,7 @@ use saw_platform::env::Environment;
 use saw_platform::host_denial::held_by_us;
 use saw_platform::network::Fetch;
 use saw_platform::processes::snapshot;
-use saw_platform::programs::Runner;
+use saw_platform::programs::{Runner, SystemAsker};
 
 use super::content_judges::{ContentJudgesHere, GlobalTree};
 use super::AuditCheck;
@@ -17,6 +18,7 @@ use crate::host::agents::{check_agents, installed, KNOWN_AGENTS};
 use crate::host::app_bundle::check_app_bundles;
 use crate::host::app_bundle::marker_scan::FolderVerdict;
 use crate::host::app_bundle::roots::BundleBases;
+use crate::host::app_bundle::seal::check_app_seals;
 use crate::host::autorun::on_this_host::{check_autorun_on_this_host, SawsRecords};
 use crate::host::autorun::surface::git_hooks::SawHooks;
 use crate::host::autorun::surface::user_persistence_dirs;
@@ -42,6 +44,9 @@ use crate::host::saws_records::{hook_folders, seeded_repositories, SawsRecordsHe
 use crate::host::verify_folder::FolderVerifier;
 use crate::host::watch_on_this_machine::WatchOnThisMachine;
 use crate::host::watching::check_self_check;
+
+/// How long the code seal of one application is given.
+const SEAL_TIME_LIMIT: Duration = Duration::from_secs(120);
 
 /// The repository whose branch protection `--repo` asks for, and how GitHub is read.
 pub struct BranchToCheck<'a> {
@@ -92,10 +97,15 @@ impl<'a> HostAudit<'a> {
             check("persistence surface coverage", Box::new(|| Ok(check_persistence_coverage(&self.certified_places())))),
             check("host drop-files", Box::new(|| Ok(check_host_artifacts(&self.host_facts(), &self.judges(), self.verifier.is_some())))),
             check("application bundles", Box::new(|| self.application_bundles())),
+        ];
+        if on_macos() {
+            checks.push(check("application seals", Box::new(|| Ok(self.application_seals()))));
+        }
+        checks.extend([
             check("global install tree", Box::new(|| self.global_install_tree())),
             check("SSH authorized_keys", Box::new(|| check_ssh_authorized_keys(&self.env.home()))),
             check("shell startup files", Box::new(|| check_shell_profile(&shell_startup_locations(self.env, on_macos())))),
-        ];
+        ]);
         checks.push(self.git_exec_config());
         checks.push(check("autorun surface", Box::new(|| self.autorun_surface())));
         let BranchToCheck { slug, token, branch, fetch } = &self.branch;
@@ -149,6 +159,10 @@ impl<'a> HostAudit<'a> {
         let mut bases = BundleBases::of_this_host(self.env);
         bases.npm_clients = global_roots.iter().map(|root| root.join("npm")).collect();
         Ok(check_app_bundles(&bases, self.verifier.is_some().then_some(&scanner as _)))
+    }
+
+    fn application_seals(&self) -> Vec<HygieneIssue> {
+        check_app_seals(&BundleBases::of_this_host(self.env).bundles, &SystemAsker { timeout: SEAL_TIME_LIMIT })
     }
 
     fn global_install_tree(&self) -> Result<Vec<HygieneIssue>, CheckStopped> {

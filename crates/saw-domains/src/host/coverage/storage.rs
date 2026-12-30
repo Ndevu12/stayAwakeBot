@@ -64,7 +64,7 @@ impl UnexaminedStorage {
     }
 }
 
-/// Add each drive a number of folders below a mount folder: a folder of its own, not hidden, that holds something.
+/// Add each drive a number of folders below a mount folder: a folder of its own, not hidden, that holds something or cannot be read.
 fn drives_below(folder: &Path, depth: usize, drives: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(folder) else { return };
     let mut found: Vec<PathBuf> = entries
@@ -77,7 +77,7 @@ fn drives_below(folder: &Path, depth: usize, drives: &mut Vec<PathBuf>) {
     for below in found {
         if depth > 1 {
             drives_below(&below, depth - 1, drives);
-        } else if fs::read_dir(&below).is_ok_and(|mut held| held.next().is_some()) {
+        } else if fs::read_dir(&below).map_or(true, |mut held| held.next().is_some()) {
             drives.push(below);
         }
     }

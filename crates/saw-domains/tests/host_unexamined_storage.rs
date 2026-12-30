@@ -4,6 +4,7 @@
 #![cfg(unix)]
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use saw_domains::host::coverage::storage::UnexaminedStorage;
@@ -36,6 +37,18 @@ fn container_storage_and_mounted_drives_are_named_and_the_boot_volume_is_not() {
 }
 
 #[test]
+fn a_drive_that_cannot_be_read_is_named() {
+    let sandbox = Isolated::new("unexamined-storage-locked").unwrap();
+    let (root, home) = (sandbox.folder("root").unwrap(), sandbox.folder("home").unwrap());
+    let locked = root.join("Volumes/Locked");
+    holding(&locked);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let found = UnexaminedStorage::under(&home, &root);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(found.mounted_drives, [locked]);
+}
+
+#[test]
 fn one_kind_alone_is_worded_for_itself_and_nothing_found_says_nothing() {
     let drive = UnexaminedStorage { mounted_drives: vec!["/Volumes/Backup".into()], ..UnexaminedStorage::default() };
     assert_eq!(drive.note(), "This result does not cover the mounted drive /Volumes/Backup: scan a drive with `saw scan <folder>`.");
@@ -51,5 +64,7 @@ fn each_sentence_stands_beside_the_result_as_written() {
     let notes = scope_notes(&[], &[as_a_sentence(""), "This result does not cover the mounted drive /Volumes/Backup.".to_string()]);
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert_eq!(notes[1], "This result does not cover the mounted drive /Volumes/Backup.");
+    let hostile = scope_notes(&[], &["This result does not cover the mounted drive /Volumes/a\u{1b}[2Jb.".to_string()]);
+    assert_eq!(hostile[1], "This result does not cover the mounted drive /Volumes/a [2Jb.");
     assert_eq!(as_a_sentence("process arguments cannot be read"), "Process arguments cannot be read.");
 }
