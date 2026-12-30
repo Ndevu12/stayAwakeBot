@@ -2,6 +2,7 @@
 //! publisher signed, and which of them changed after.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::programs::{Asker, Finished};
@@ -79,25 +80,46 @@ fn changed_code(line: &str) -> Option<&str> {
     CODE_CHANGES.into_iter().find_map(|said| line.strip_suffix(said))
 }
 
-/// Find each application bundle that holds JavaScript, up to four folders below each folder given.
-pub fn bundles_holding_javascript(folders: &[PathBuf]) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for folder in folders {
-        bundles_below(folder, BUNDLE_DEPTH, &mut found);
-    }
-    found
+/// The application bundles holding JavaScript a search found, and the folders it could not list.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct BundleSearch {
+    pub found: Vec<PathBuf>,
+    pub unlistable: Vec<PathBuf>,
 }
 
-fn bundles_below(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
-    let mut below: Vec<PathBuf> = entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path()).collect();
+/// Find each application bundle that holds JavaScript, up to four folders below each folder given.
+pub fn bundles_holding_javascript(folders: &[PathBuf]) -> BundleSearch {
+    let mut search = BundleSearch::default();
+    for folder in folders {
+        bundles_below(folder, BUNDLE_DEPTH, &mut search);
+    }
+    search
+}
+
+fn bundles_below(folder: &Path, depth: usize, search: &mut BundleSearch) {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return,
+        Err(_) => return search.unlistable.push(folder.to_path_buf()),
+    };
+    let (mut below, mut listed_whole) = (Vec::new(), true);
+    for entry in entries {
+        match entry {
+            Ok(entry) if entry.file_type().is_ok_and(|kind| kind.is_dir()) => below.push(entry.path()),
+            Ok(_) => {}
+            Err(_) => listed_whole = false,
+        }
+    }
+    if !listed_whole {
+        search.unlistable.push(folder.to_path_buf());
+    }
     below.sort();
     for path in below {
         let is_a_bundle = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
         if is_a_bundle && JAVASCRIPT_HOMES.iter().any(|home| path.join(home).exists()) {
-            found.push(path);
+            search.found.push(path);
         } else if depth > 1 {
-            bundles_below(&path, depth - 1, found);
+            bundles_below(&path, depth - 1, search);
         }
     }
 }
@@ -107,7 +129,8 @@ fn bundles_below(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
 pub fn check_app_seals(folders: &[PathBuf], programs: &dyn Asker) -> Vec<HygieneIssue> {
     let mut issues = Vec::new();
     let mut unread = Vec::new();
-    for bundle in bundles_holding_javascript(folders) {
+    let search = bundles_holding_javascript(folders);
+    for bundle in search.found {
         let argv = [CODESIGN.to_string(), "--verify".to_string(), "--deep".to_string(), "-v".to_string(), bundle.to_string_lossy().into_owned()];
         match programs.ask(&argv).map(|done| Seal::from_verification(&done)) {
             Some(Seal::Changed(changes)) => issues.push(changed_seal(&bundle, &changes)),
@@ -115,6 +138,6 @@ pub fn check_app_seals(folders: &[PathBuf], programs: &dyn Asker) -> Vec<Hygiene
             Some(Seal::Unread(_)) | None => unread.push(bundle),
         }
     }
-    issues.extend(unread_seals(&unread));
+    issues.extend(unread_seals(&unread, &search.unlistable));
     issues
 }

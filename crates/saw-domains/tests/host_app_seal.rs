@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_domains::host::app_bundle::seal::{bundles_holding_javascript, check_app_seals, Seal, SealedChange};
+use saw_domains::host::app_bundle::seal::{bundles_holding_javascript, check_app_seals, BundleSearch, Seal, SealedChange};
 use saw_domains::host::models::{is_rotation_unsafe, APP_BUNDLE_SEAL_CHANGED_ID, APP_BUNDLE_SEAL_UNREAD_ID};
 use saw_platform::programs::{Asker, Finished};
 use saw_platform::sandbox::Isolated;
@@ -72,7 +72,7 @@ fn each_bundle_holding_javascript_is_verified_and_a_changed_or_unanswered_one_is
     holding(&apps.join("Suite.app/Contents/Applications/Child.app/Contents/Resources/app.asar"));
     #[cfg(unix)]
     std::os::unix::fs::symlink(&apps, apps.join("Applications")).unwrap();
-    let found = bundles_holding_javascript(std::slice::from_ref(&apps));
+    let found = bundles_holding_javascript(std::slice::from_ref(&apps)).found;
     let child = apps.join("Suite.app/Contents/Applications/Child.app");
     assert_eq!(found, [apps.join("Changed.app"), apps.join("Intact.app"), child.clone(), apps.join("Tools/Packed.app")]);
     let main = apps.join("Changed.app/Contents/Resources/app/main.js");
@@ -93,6 +93,29 @@ fn each_bundle_holding_javascript_is_verified_and_a_changed_or_unanswered_one_is
     assert!(changed.contains("Changed.app differs from what its publisher signed: ") && changed.contains("main.js"), "{changed}");
     assert!(issues[1].detail.with_surrogates_replaced().contains("Packed.app"), "{:?}", issues[1].detail);
     assert!(is_rotation_unsafe(APP_BUNDLE_SEAL_UNREAD_ID) && issues[1].remediation.with_surrogates_replaced().contains("Do not rotate credentials yet"), "{:?}", issues[1].remediation);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_the_search_cannot_list_is_named_with_the_seals_that_gave_no_answer() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Isolated::new("app-seal-locked").unwrap();
+    let apps = sandbox.folder("Applications").unwrap();
+    let locked = apps.join("Locked");
+    holding(&locked.join("Hidden.app/Contents/Resources/app.asar"));
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let listable = fs::read_dir(&locked).is_ok();
+    let search = bundles_holding_javascript(&[apps.clone(), sandbox.root().join("absent")]);
+    let codesign = Codesign { answers: HashMap::new(), asked: RefCell::new(Vec::new()) };
+    let issues = check_app_seals(&[apps.clone()], &codesign);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    if listable {
+        return;
+    }
+    assert_eq!(search, BundleSearch { found: Vec::new(), unlistable: vec![locked] });
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    let said = issues[0].detail.with_surrogates_replaced();
+    assert!(issues[0].id == APP_BUNDLE_SEAL_UNREAD_ID && said.starts_with("These folders could not be read") && said.contains("Locked"), "{said}");
 }
 
 #[cfg(target_os = "macos")]

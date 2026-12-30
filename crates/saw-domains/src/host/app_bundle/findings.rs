@@ -75,16 +75,23 @@ pub fn changed_seal(bundle: &Path, changes: &[(SealedChange, PathBuf)]) -> Hygie
     )
 }
 
-/// Build the note that the code seal of some applications gave no answer, none when every seal answered.
-pub fn unread_seals(bundles: &[PathBuf]) -> Option<HygieneIssue> {
-    if bundles.is_empty() {
+/// Build the note that some applications' code seals gave no answer or a folder holding them could not be listed, none when neither happened.
+pub fn unread_seals(bundles: &[PathBuf], unlistable: &[PathBuf]) -> Option<HygieneIssue> {
+    if bundles.is_empty() && unlistable.is_empty() {
         return None;
+    }
+    let mut said = Vec::new();
+    if !bundles.is_empty() {
+        said.push(joined(["Whether these applications' signed files changed is UNKNOWN: ".into(), named(bundles).view(), ".".into()], ""));
+    }
+    if !unlistable.is_empty() {
+        said.push(joined(["These folders could not be read, and the applications they hold are UNKNOWN rather than clean: ".into(), named(unlistable).view(), ".".into()], ""));
     }
     Some(HygieneIssue::new(
         APP_BUNDLE_SEAL_UNREAD_ID,
         "unknown",
         "An application's code seal gave no answer",
-        joined(["Whether these applications' signed files changed is UNKNOWN: ".into(), named(bundles).view(), ".".into()], ""),
+        joined(said.iter().map(SurrogateText::view), " "),
         format!("Run `codesign --verify --deep -v <application>` yourself, or reinstall the application from its publisher. Do not rotate credentials yet: {WIPER_NOTE}."),
     ))
 }
