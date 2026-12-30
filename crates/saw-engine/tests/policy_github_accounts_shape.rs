@@ -30,7 +30,7 @@ fn accounts_of_a_shape_no_listing_can_use_name_the_setting() {
     {
         let read = accounts(&format!("github-accounts-unusable-{at}"), contents);
         let said = read.unusable.unwrap_or_else(|| panic!("{contents}: no error"));
-        assert!(said.starts_with(&format!("error: the config setting `{setting}` in '")) && said.ends_with("cannot be used. Correct it, or pass another with --config <path>."), "{said}");
+        assert!(said.starts_with(&format!("error: the config setting `{setting}` in '")) && said.ends_with("cannot be used. Correct it, or pass another with --config <path>."), "{setting}");
         assert!(read.users.is_empty() && read.orgs.is_empty(), "{contents}");
     }
 }
