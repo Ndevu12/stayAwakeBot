@@ -93,11 +93,20 @@ fn each_kind_of_block_is_written_where_it_is_smallest() {
     assert_eq!(first_block(&text(10_000)), CODED);
 }
 
+/// Source files of the compression module, as text alike to what a copied store holds.
+const SOURCE_FILES: [&[u8]; 6] = [
+    include_bytes!("../src/compression/deflate.rs"),
+    include_bytes!("../src/compression/block_writing.rs"),
+    include_bytes!("../src/compression/code_lengths.rs"),
+    include_bytes!("../src/compression/inflate.rs"),
+    include_bytes!("../src/compression/huffman.rs"),
+    include_bytes!("../src/compression/zlib.rs"),
+];
+
 #[test]
 fn nothing_comes_out_larger_than_the_replaced_crate_gives_at_the_copied_store_s_level() {
-    let sources = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src/compression")).unwrap();
     let mut cases = inputs();
-    cases.extend(sources.map(|entry| ("a source file", std::fs::read(entry.unwrap().path()).unwrap())));
+    cases.extend(SOURCE_FILES.iter().map(|bytes| ("a source file", bytes.to_vec())));
     for (name, bytes) in cases {
         let (own, replaced) = (written(&bytes).len(), reference(&bytes).len());
         assert!(own <= replaced, "{name}: {own} bytes where the replaced crate gives {replaced}");
