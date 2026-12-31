@@ -15,11 +15,13 @@ reader, not the mechanism or the weakness it closed.
 
 ### Added
 
+- `saw scan` reports a file identical to a payload file found in a real compromise as infected, and names it when it is only in the repository's history.
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
 - `saw audit` looks for a worm's staged files in every temporary folder the accounts on a machine share, including the one kept past a restart.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 - `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
 - `saw scan --base` tells a finding in a commit that only another branch holds from one the change brings: it says `in history this checkout does not hold`, and `--json` marks it `outside_checked_out_history`.
+- `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
 
 ### Changed
 
