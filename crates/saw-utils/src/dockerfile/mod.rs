@@ -34,7 +34,7 @@ pub use mounts::{Mount, MountOption};
 pub use names::is_dockerfile_name;
 pub use notes::{ReadNote, ReadProblem};
 pub use reading::read_dockerfile;
-pub use variables::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, Variable, VariableSource, Variables};
+pub use variables::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, MOST_NAME_CHARACTERS, Variable, VariableSource, Variables};
 pub use stages::Stage;
 pub use words::{ArgDeclaration, KeyValue};
 
