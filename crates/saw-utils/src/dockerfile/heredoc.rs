@@ -56,6 +56,9 @@ pub(crate) fn marker_in(word: &str) -> Option<HeredocMarker> {
         return None;
     }
     let [delimiter] = <[String; 1]>::try_from(shell_words(written, Keeping { quotes: false, escapes: false })?).ok()?;
+    if delimiter.is_empty() {
+        return None;
+    }
     let [quoted] = <[String; 1]>::try_from(shell_words(written, Keeping { quotes: true, escapes: false })?).ok()?;
     let quote_count = |text: &str| text.chars().filter(|ch| matches!(ch, '\'' | '"')).count();
     let expands = quote_count(&delimiter) == quote_count(&quoted);

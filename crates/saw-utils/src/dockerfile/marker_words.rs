@@ -8,7 +8,8 @@ pub(crate) struct Keeping {
     pub escapes: bool,
 }
 
-/// Splits text into shell words at blanks outside quotes. Gives none for a quote left open.
+/// Splits text into shell words at blanks outside quotes, blanks right after `<<` kept in the word.
+/// Gives none for a quote left open.
 pub(crate) fn shell_words(text: &str, keeping: Keeping) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -32,6 +33,13 @@ pub(crate) fn shell_words(text: &str, keeping: Keeping) -> Option<Vec<String>> {
                 word.push(escaped);
             }
             '\'' | '"' => quoted(&mut chars, ch, &mut word, keeping)?,
+            '<' if chars.peek() == Some(&'<') => {
+                word.push_str("<<");
+                chars.next();
+                while let Some(blank) = chars.next_if(|next| matches!(next, ' ' | '\t' | '\r')) {
+                    word.push(blank);
+                }
+            }
             ch => word.push(ch),
         }
         in_word = true;

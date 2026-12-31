@@ -1,7 +1,7 @@
 //! Variables in effect at each instruction: declaration order, the last value set, stages built on
 //! one another, references not applied exactly, and the limits on expanded size and stage depth.
 
-use saw_utils::dockerfile::{MOST_HELD_CHARACTERS, MOST_SUBSTITUTED_CHARACTERS, ReadProblem, VariableSource, read_dockerfile};
+use saw_utils::dockerfile::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, MOST_SUBSTITUTED_CHARACTERS, ReadProblem, VariableSource, expand_word, read_dockerfile};
 
 #[test]
 fn an_arg_with_a_value_replaces_an_earlier_env_value() {
@@ -90,4 +90,34 @@ fn fifty_thousand_chained_stages_read_and_query_on_a_small_stack() {
         .join()
         .expect("the reader keeps within the stack");
     assert_eq!(answers, (50_000, Some(49_998), Some(2), String::from("kept")));
+}
+
+#[test]
+fn a_discarded_alternative_leaves_the_substitution_room_alone() {
+    let big = "b".repeat(MOST_SUBSTITUTED_CHARACTERS);
+    let lookup = |name: &str| match name {
+        "SET" => Some("v"),
+        "BIG" => Some(big.as_str()),
+        _ => None,
+    };
+    let kept = expand_word("${SET:-$BIG}$SET", '\\', &lookup);
+    assert_eq!((kept.text.as_str(), kept.cut_short), ("vv", false));
+    assert_eq!(expand_word("${SET:+x$BIG}", '\\', &|name| (name == "NONE").then_some("")).cut_short, false);
+    let used = expand_word("${NONE:-$BIG}$SET", '\\', &lookup);
+    assert_eq!((used.text.len(), used.cut_short), (MOST_SUBSTITUTED_CHARACTERS, true));
+}
+
+#[test]
+fn ten_thousand_chained_args_keep_a_bounded_list_of_names_each() {
+    let mut text = String::from("ARG A0=$X0\n");
+    for step in 1..10_000 {
+        text.push_str(&format!("ARG A{step}=$A{previous}$X{step}\n", previous = step - 1));
+    }
+    text.push_str("FROM alpine\n");
+    let read = read_dockerfile(&text);
+    let globals = read.global_variables();
+    let retained: usize = globals.entries().iter().map(|variable| variable.unresolved.len() + variable.inexact.len()).sum();
+    assert!(retained <= globals.entries().len() * MOST_LISTED_NAMES, "{retained}");
+    assert!(globals.get("A9999").is_some_and(|last| last.names_cut_short && last.unresolved.len() == MOST_LISTED_NAMES));
+    assert!(read.notes.iter().any(|note| matches!(&note.problem, ReadProblem::ValueCutShort(name) if name == "A9999")));
 }

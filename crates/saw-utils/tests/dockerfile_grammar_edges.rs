@@ -68,3 +68,22 @@ fn variable_names_end_at_characters_that_are_not_letters_or_decimal_digits() {
     assert_eq!((arabic_digit.text.as_str(), arabic_digit.unresolved.as_slice()), ("", &["SET\u{663}".to_string()][..]));
     assert_eq!(expand_word("$\u{663}9x", '\\', &|name| (name == "\u{663}9").then_some("n")).text, "nx");
 }
+
+#[test]
+fn an_empty_heredoc_delimiter_opens_no_heredoc() {
+    for line in ["RUN <<''", "RUN <<\"\"", "COPY <<'' /x"] {
+        let read = read_dockerfile(&format!("FROM alpine\n{line}\nUSER app\n"));
+        assert!(read.instructions[1].heredocs.is_empty(), "{line}");
+        assert_eq!(read.instructions[2].keyword, "USER", "{line}");
+    }
+}
+
+#[test]
+fn blanks_right_after_the_heredoc_operator_stay_in_the_marker() {
+    let read = read_dockerfile("FROM alpine\nRUN <<  EOF cat\nFROM scratch\nEOF\n");
+    assert_eq!(read.stages.len(), 1);
+    assert_eq!((read.instructions[1].heredocs[0].delimiter.as_str(), read.instructions[1].heredocs[0].body.as_str()), ("EOF", "FROM scratch\n"));
+    let dash_then_blank = read_dockerfile("FROM alpine\nRUN <<- EOF\nUSER app\n");
+    assert!(dash_then_blank.instructions[1].heredocs.is_empty());
+    assert_eq!(dash_then_blank.instructions[2].keyword, "USER");
+}
