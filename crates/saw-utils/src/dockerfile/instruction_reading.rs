@@ -27,7 +27,7 @@ pub(crate) fn read_instruction(text: &str, place: Place) -> (Instruction, Vec<Re
     let trimmed = text.trim();
     let (written_keyword, rest) = trimmed.split_once(char::is_whitespace).unwrap_or((trimmed, ""));
     let keyword = written_keyword.to_ascii_uppercase();
-    let (flags, after_flags) = split_flags(rest);
+    let (flags, after_flags) = split_flags(rest, place.escape);
     let raw_arguments = after_flags.trim().to_string();
     let mut problems = Vec::new();
     if !KNOWN_KEYWORDS.contains(&keyword.as_str()) {
@@ -71,18 +71,26 @@ fn arguments_of(keyword: &str, flags: &[Flag], raw: &str, place: Place, problems
         "RUN" => Arguments::Run(RunArguments { form: form_or_note(raw, problems), mounts: mounts(flags, problems) }),
         "CMD" | "ENTRYPOINT" | "SHELL" => Arguments::Command(form_or_note(raw, problems)),
         "COPY" | "ADD" => {
-            let (paths, exec_form) = path_list(raw).unwrap_or_else(|problem| {
-                problems.push(problem);
-                (Vec::new(), true)
-            });
-            if paths.len() == 1 {
-                missing(problems);
-            }
+            let (paths, exec_form) = match path_list(raw) {
+                Ok(read) => {
+                    if read.0.len() < 2 && !raw.is_empty() {
+                        missing(problems);
+                    }
+                    read
+                }
+                Err(problem) => {
+                    problems.push(problem);
+                    (Vec::new(), true)
+                }
+            };
             Arguments::Transfer(Transfer::from_paths(paths, exec_form, flags))
         }
         "USER" => Arguments::User(UserArguments::parse(raw)),
         "EXPOSE" => Arguments::List(blank_separated(raw)),
-        "VOLUME" => Arguments::List(path_list(raw).map(|(paths, _)| paths).unwrap_or_default()),
+        "VOLUME" => Arguments::List(path_list(raw).map(|(paths, _)| paths).unwrap_or_else(|problem| {
+            problems.push(problem);
+            Vec::new()
+        })),
         "ONBUILD" if raw.split_whitespace().next().is_some_and(|deferred| deferred.eq_ignore_ascii_case("ONBUILD")) => {
             problems.push(ReadProblem::ChainedOnBuild);
             Arguments::Text(raw.to_string())

@@ -1,6 +1,6 @@
 //! The heredocs an instruction opens with `<<NAME`, `<<-NAME` or `<<"NAME"`, and their bodies.
 
-use crate::shell_words::quote_keeping_words;
+use super::marker_words::{Keeping, shell_words};
 
 /// Holds one heredoc: its delimiter, whether its body expands variables, whether leading tabs are
 /// dropped, the file descriptor written before `<<`, its body as written and its first line.
@@ -37,7 +37,8 @@ pub(crate) fn heredoc_markers(line: &str) -> Vec<HeredocMarker> {
     if !line.contains("<<") {
         return Vec::new();
     }
-    quote_keeping_words(line).unwrap_or_default().iter().filter_map(|word| marker_in(word)).collect()
+    let words = shell_words(line, Keeping { quotes: true, escapes: true }).unwrap_or_default();
+    words.iter().filter_map(|word| marker_in(word)).collect()
 }
 
 /// Reads one word as `[digits]<<[-]delimiter`. Gives the marker, or none.
@@ -50,27 +51,13 @@ pub(crate) fn marker_in(word: &str) -> Option<HeredocMarker> {
         Some(rest) => (true, rest),
         None => (false, after),
     };
+    let written = written.trim_start();
     if written.is_empty() || written.contains('<') {
         return None;
     }
-    let delimiter: String = unquoted(written)?;
-    let expands = !written.contains(['\'', '"']);
+    let [delimiter] = <[String; 1]>::try_from(shell_words(written, Keeping { quotes: false, escapes: false })?).ok()?;
+    let [quoted] = <[String; 1]>::try_from(shell_words(written, Keeping { quotes: true, escapes: false })?).ok()?;
+    let quote_count = |text: &str| text.chars().filter(|ch| matches!(ch, '\'' | '"')).count();
+    let expands = quote_count(&delimiter) == quote_count(&quoted);
     Some(HeredocMarker { delimiter, expands, strips_tabs, descriptor: digits.parse().ok() })
-}
-
-/// Drops the quotes and backslashes of a delimiter word. Gives none when it holds blanks.
-fn unquoted(written: &str) -> Option<String> {
-    let mut delimiter = String::new();
-    let mut quote: Option<char> = None;
-    let mut chars = written.chars();
-    while let Some(ch) = chars.next() {
-        match (quote, ch) {
-            (None, '\'' | '"') => quote = Some(ch),
-            (Some(open), ch) if ch == open => quote = None,
-            (None, ch) if ch.is_whitespace() => return None,
-            (None, '\\') => delimiter.extend(chars.next()),
-            (_, ch) => delimiter.push(ch),
-        }
-    }
-    (quote.is_none() && !delimiter.is_empty()).then_some(delimiter)
 }

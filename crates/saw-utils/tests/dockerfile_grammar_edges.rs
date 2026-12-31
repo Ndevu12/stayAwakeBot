@@ -1,0 +1,70 @@
+//! Dockerfile grammar edges: escapes in flags and at line ends, quoting in heredoc markers, empty or
+//! unreadable path arrays, and the characters a variable name may hold.
+
+use saw_utils::dockerfile::{Arguments, Form, ReadProblem, expand_word, read_dockerfile};
+
+#[test]
+fn flags_read_with_the_backtick_escape() {
+    let read = read_dockerfile("# escape=`\nFROM alpine\nRUN --mount=type=cache,target=/cache/my` cache --mount=type=bind,source=c:\\src true\n");
+    let Arguments::Run(run) = &read.instructions[1].arguments else { panic!("RUN reads as a run") };
+    assert_eq!(run.mounts[0].option("target"), Some("/cache/my cache"));
+    assert_eq!(run.mounts[1].option("source"), Some("c:\\src"));
+    assert_eq!(run.form, Form::Shell("true".into()));
+}
+
+#[test]
+fn a_quote_inside_a_word_keeps_heredoc_markers_quoted() {
+    let read = read_dockerfile("FROM alpine\nRUN echo a\"b <<EOF c\"\nUSER app\nRUN cat <<E\"OF\"\nbody\nEOF\n");
+    assert!(read.instructions[1].heredocs.is_empty());
+    assert_eq!(read.instructions[2].keyword, "USER");
+    let marker = &read.instructions[3].heredocs[0];
+    assert_eq!((marker.delimiter.as_str(), marker.expands, marker.body.as_str()), ("EOF", false, "body\n"));
+}
+
+#[test]
+fn an_escaped_quote_belongs_to_the_delimiter() {
+    let read = read_dockerfile("FROM alpine\nRUN <<E\\\"OF\nbody\nE\"OF\n");
+    let marker = &read.instructions[1].heredocs[0];
+    assert_eq!((marker.delimiter.as_str(), marker.expands, marker.body.as_str()), ("E\"OF", true, "body\n"));
+    assert!(read.notes.is_empty());
+}
+
+#[test]
+fn an_escaped_quote_inside_a_double_quoted_delimiter_reads() {
+    let read = read_dockerfile("FROM alpine\nRUN <<\"E\\\"OF\"\nbody\nE\"OF\n");
+    let marker = &read.instructions[1].heredocs[0];
+    assert_eq!((marker.delimiter.as_str(), marker.expands, marker.body.as_str()), ("E\"OF", false, "body\n"));
+    assert!(read.notes.is_empty());
+}
+
+#[test]
+fn an_empty_transfer_array_is_noted_as_missing_arguments() {
+    let read = read_dockerfile("FROM alpine\nCOPY []\nADD [\"only\"]\n");
+    let found: Vec<&ReadProblem> = read.notes.iter().map(|note| &note.problem).collect();
+    assert_eq!(found, [&ReadProblem::MissingArguments("COPY".into()), &ReadProblem::MissingArguments("ADD".into())]);
+}
+
+#[test]
+fn an_unreadable_volume_array_is_noted() {
+    let read = read_dockerfile("FROM alpine\nVOLUME [\"/data\", 1]\n");
+    assert_eq!(read.notes.iter().map(|note| (note.line, &note.problem)).collect::<Vec<_>>(), [(2, &ReadProblem::ExecFormHoldsNonText)]);
+}
+
+#[test]
+fn a_doubled_escape_at_the_end_does_not_continue_the_line() {
+    let read = read_dockerfile("FROM alpine\nRUN echo value\\\\\nUSER root\n");
+    assert_eq!(read.instructions[1].raw_arguments, "echo value\\\\");
+    assert_eq!(read.instructions[2].keyword, "USER");
+    let backtick = read_dockerfile("# escape=`\nFROM alpine\nRUN echo ``\nUSER root\nRUN a `\n  b\n");
+    assert_eq!(backtick.instructions[2].keyword, "USER");
+    assert_eq!(backtick.instructions[3].raw_arguments, "a   b");
+}
+
+#[test]
+fn variable_names_end_at_characters_that_are_not_letters_or_decimal_digits() {
+    let lookup = |name: &str| (name == "SET").then_some("value");
+    assert_eq!(expand_word("$SET²", '\\', &lookup).text, "value²");
+    let arabic_digit = expand_word("$SET\u{663}", '\\', &lookup);
+    assert_eq!((arabic_digit.text.as_str(), arabic_digit.unresolved.as_slice()), ("", &["SET\u{663}".to_string()][..]));
+    assert_eq!(expand_word("$\u{663}9x", '\\', &|name| (name == "\u{663}9").then_some("n")).text, "nx");
+}

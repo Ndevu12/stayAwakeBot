@@ -58,24 +58,26 @@ fn env_reads_several_pairs_quoted_values_and_the_legacy_form() {
 }
 
 #[test]
-fn arg_declarations_keep_their_defaults_and_env_outlasts_a_later_arg() {
+fn arg_declarations_keep_their_defaults_and_the_last_value_set_wins() {
     let read = read_dockerfile("FROM alpine\nARG DB_PASSWORD API_KEY=${DB_PASSWORD}-x\nENV DB_PASSWORD=${DB_PASSWORD}\nARG DB_PASSWORD=other\nRUN true\n");
     let Arguments::Declarations(declarations) = arguments(&read.instructions[1]) else { panic!("ARG reads as declarations") };
     assert_eq!((declarations[0].name.as_str(), declarations[0].raw_default.as_deref()), ("DB_PASSWORD", None));
     assert_eq!((declarations[1].raw_default.as_deref(), declarations[1].references.as_slice()), (Some("${DB_PASSWORD}-x"), &["DB_PASSWORD".to_string()][..]));
+    let before_second_arg = read.variables_before(3);
+    assert_eq!(before_second_arg.get("DB_PASSWORD").map(|variable| variable.source), Some(VariableSource::Env));
+    assert_eq!(before_second_arg.value("DB_PASSWORD"), Some(""));
     let scope = read.variables_before(4);
-    assert_eq!(scope.get("DB_PASSWORD").map(|variable| variable.source), Some(VariableSource::Env));
-    assert_eq!(scope.value("DB_PASSWORD"), Some(""));
+    assert_eq!(scope.get("DB_PASSWORD").map(|variable| (variable.source, variable.value.as_deref())), Some((VariableSource::Arg, Some("other"))));
     assert_eq!(scope.value("API_KEY"), Some("-x"));
 }
 
 #[test]
-fn a_stage_built_on_another_inherits_its_env_but_not_its_args() {
+fn a_stage_built_on_another_inherits_its_args_and_env() {
     let read = read_dockerfile("FROM alpine AS base\nARG ONLY_ARG=a\nENV HOME_DIR=/srv\nFROM base\nUSER ${HOME_DIR:+app}:${GROUP:-staff}\n");
     let user = read.expand_at(4, &read.instructions[4].raw_arguments);
     assert_eq!(user.text, "app:staff");
     assert_eq!(user.unresolved, ["GROUP"]);
-    assert_eq!(read.variables_before(4).value("ONLY_ARG"), None);
+    assert_eq!(read.variables_before(4).value("ONLY_ARG"), Some("a"));
     let Arguments::User(written) = arguments(&read.instructions[4]) else { panic!("USER reads as a user") };
     assert_eq!((written.user.as_str(), written.group.as_deref()), ("${HOME_DIR:+app}", Some("${GROUP:-staff}")));
 }
@@ -107,7 +109,7 @@ fn run_reads_its_mounts_and_other_flags() {
 
 #[test]
 fn words_expand_with_defaults_alternatives_quotes_and_escapes() {
-    let lookup = |name: &str| (name == "SET").then(|| String::from("v")).or_else(|| (name == "EMPTY").then(String::new));
+    let lookup = |name: &str| (name == "SET").then_some("v").or_else(|| (name == "EMPTY").then_some(""));
     let read = |text: &str| expand_word(text, '\\', &lookup);
     assert_eq!(read("${SET:-d}/${EMPTY:-d}/${EMPTY-d}/${NONE-d}").text, "v/d//d");
     assert_eq!(read("${SET:+alt}|${NONE:+alt}|$SET|'$SET'|\"$SET\"|\\$SET").text, "alt||v|$SET|v|$SET");

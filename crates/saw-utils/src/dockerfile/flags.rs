@@ -18,13 +18,13 @@ impl Flag {
     }
 }
 
-/// Splits the leading flag words off an instruction's arguments, their quotes and backslashes
-/// read. Gives the flags and the text after them.
-pub(crate) fn split_flags(text: &str) -> (Vec<Flag>, &str) {
+/// Splits the leading flag words off an instruction's arguments, their quotes and escapes read.
+/// Gives the flags and the text after them.
+pub(crate) fn split_flags(text: &str, escape: char) -> (Vec<Flag>, &str) {
     let mut flags = Vec::new();
     let mut rest = text.trim_start();
     while rest.starts_with("--") {
-        let (word, after) = flag_word(rest);
+        let (word, after) = flag_word(rest, escape);
         rest = after.trim_start();
         if word == "--" {
             break;
@@ -35,7 +35,7 @@ pub(crate) fn split_flags(text: &str) -> (Vec<Flag>, &str) {
 }
 
 /// Reads one flag word up to the first blank outside quotes. Gives the word and the text after it.
-fn flag_word(text: &str) -> (String, &str) {
+fn flag_word(text: &str, escape: char) -> (String, &str) {
     let mut word = String::new();
     let mut quote: Option<char> = None;
     let mut chars = text.char_indices().peekable();
@@ -44,7 +44,7 @@ fn flag_word(text: &str) -> (String, &str) {
             (None, ch) if ch.is_whitespace() => return (word, &text[at..]),
             (None, '\'' | '"') => quote = Some(ch),
             (Some(open), ch) if ch == open => quote = None,
-            (_, '\\') => {
+            (_, ch) if ch == escape => {
                 if let Some((_, escaped)) = chars.next() {
                     word.push(escaped);
                 }

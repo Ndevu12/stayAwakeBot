@@ -1,6 +1,7 @@
 //! The build stages of a Dockerfile: each `FROM`, the instructions after it, and the earlier
 //! stage it builds on.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use super::arguments::Arguments;
@@ -8,7 +9,7 @@ use super::expansion::Expanded;
 use super::image_reference::ImageReference;
 use super::instruction::Instruction;
 use super::notes::{ReadNote, ReadProblem};
-use super::scope::global_variables;
+use super::scope::global_variables_noting;
 
 /// Holds one build stage: its place, name, platform, image as written, as read with the
 /// variables declared before the first `FROM`, the earlier stage it names, and its instructions.
@@ -26,16 +27,23 @@ pub struct Stage {
 
 /// Marks each instruction with its stage and builds the stages, noting instructions before any.
 pub(crate) fn assign_stages(instructions: &mut [Instruction], escape: char, notes: &mut Vec<ReadNote>) -> Vec<Stage> {
-    let globals = global_variables(instructions, escape);
+    let (globals, cut_short) = global_variables_noting(instructions, escape);
+    notes.extend(cut_short.into_iter().map(|(line, name)| ReadNote::at(line, ReadProblem::ValueCutShort(name))));
     let mut stages: Vec<Stage> = Vec::new();
+    let mut stages_by_name: HashMap<String, usize> = HashMap::new();
     for (place, instruction) in instructions.iter_mut().enumerate() {
         if let Arguments::From(from) = &instruction.arguments {
             if let Some(previous) = stages.last_mut() {
                 previous.instructions.end = place;
             }
             let image_read = globals.expand(&from.image, escape);
-            let named = image_read.text.to_ascii_lowercase();
-            let base_stage = stages.iter().position(|stage| stage.name.as_deref() == Some(named.as_str()));
+            if image_read.cut_short {
+                notes.push(ReadNote::at(instruction.line, ReadProblem::ValueCutShort(from.image.clone())));
+            }
+            let base_stage = stages_by_name.get(&image_read.text).copied();
+            if let Some(name) = &from.stage_name {
+                stages_by_name.insert(name.clone(), stages.len());
+            }
             stages.push(Stage {
                 index: stages.len(),
                 name: from.stage_name.clone(),

@@ -11,17 +11,19 @@ mod image_reference;
 mod instruction;
 mod instruction_reading;
 mod lines;
+mod marker_words;
 mod mounts;
 mod names;
 mod notes;
 mod reading;
 mod scope;
 mod stages;
+mod variables;
 mod words;
 
 pub use arguments::{Arguments, FromArguments, RunArguments, Transfer, UserArguments};
 pub use directives::ParserDirective;
-pub use expansion::{Expanded, expand_word, variable_references};
+pub use expansion::{Expanded, MOST_SUBSTITUTED_CHARACTERS, expand_word, variable_references};
 pub use flags::Flag;
 pub use forms::Form;
 pub use heredoc::Heredoc;
@@ -32,7 +34,7 @@ pub use mounts::{Mount, MountOption};
 pub use names::is_dockerfile_name;
 pub use notes::{ReadNote, ReadProblem};
 pub use reading::read_dockerfile;
-pub use scope::{Variable, VariableSource, Variables};
+pub use variables::{MOST_HELD_CHARACTERS, Variable, VariableSource, Variables};
 pub use stages::Stage;
 pub use words::{ArgDeclaration, KeyValue};
 
@@ -54,9 +56,9 @@ impl Dockerfile {
         self.stages.last()
     }
 
-    /// Gives the stage with this name, in any case.
+    /// Gives the last stage with this name, in any case.
     pub fn stage_named(&self, name: &str) -> Option<&Stage> {
-        self.stages.iter().find(|stage| stage.name.as_deref().is_some_and(|own| own.eq_ignore_ascii_case(name)))
+        self.stages.iter().rev().find(|stage| stage.name.as_deref().is_some_and(|own| own.eq_ignore_ascii_case(name)))
     }
 
     /// Gives a stage's instructions, its `FROM` first.
@@ -72,7 +74,13 @@ impl Dockerfile {
     /// Gives the last `USER` instruction in effect at the end of a stage, an earlier stage it builds
     /// on searched when it writes none.
     pub fn user_in_effect(&self, stage: &Stage) -> Option<&Instruction> {
-        let own = self.stage_instructions(stage).iter().rev().find(|instruction| instruction.is("USER"));
-        own.or_else(|| stage.base_stage.and_then(|base| self.user_in_effect(&self.stages[base])))
+        let mut next = self.stages.get(stage.index);
+        while let Some(found) = next {
+            if let Some(user) = self.stage_instructions(found).iter().rev().find(|instruction| instruction.is("USER")) {
+                return Some(user);
+            }
+            next = found.base_stage.and_then(|base| self.stages.get(base));
+        }
+        None
     }
 }

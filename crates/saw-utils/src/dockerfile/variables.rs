@@ -1,0 +1,151 @@
+//! The variables the builder expands words with at one point of a Dockerfile, each set by the last
+//! `ARG` or `ENV` that gave it a value.
+
+use std::collections::{HashMap, HashSet};
+
+use super::arguments::Arguments;
+use super::expansion::{Expanded, MOST_SUBSTITUTED_CHARACTERS, expand_word_within};
+use super::instruction::Instruction;
+
+/// The most characters all values together may hold before no more are taken from variables.
+pub const MOST_HELD_CHARACTERS: usize = 1 << 18;
+
+/// Names the instruction that last set a variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VariableSource {
+    Arg,
+    Env,
+}
+
+/// Holds one variable: its name, value (none for an `ARG` without one), source, and the variables
+/// with no value and the references not applied exactly that its value rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Variable {
+    pub name: String,
+    pub value: Option<String>,
+    pub source: VariableSource,
+    pub unresolved: Vec<String>,
+    pub inexact: Vec<String>,
+}
+
+/// Holds the variables in effect at one point of a Dockerfile, one entry per name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Variables {
+    entries: Vec<Variable>,
+    places: HashMap<String, usize>,
+    held: usize,
+}
+
+impl Variables {
+    /// Gives every variable, in the order first set.
+    pub fn entries(&self) -> &[Variable] {
+        &self.entries
+    }
+
+    /// Gives the variable with this name.
+    pub fn get(&self, name: &str) -> Option<&Variable> {
+        self.places.get(name).map(|place| &self.entries[*place])
+    }
+
+    /// Gives the value of the variable with this name.
+    pub fn value(&self, name: &str) -> Option<&str> {
+        self.get(name).and_then(|variable| variable.value.as_deref())
+    }
+
+    /// Reads a word with these variables, the way the builder reads `ENV`, `USER` or `FROM`.
+    pub fn expand(&self, text: &str, escape: char) -> Expanded {
+        self.expand_within(text, escape, MOST_SUBSTITUTED_CHARACTERS)
+    }
+
+    /// Reads a word taking at most `room` characters from variables, what each value rests on added.
+    fn expand_within(&self, text: &str, escape: char, room: usize) -> Expanded {
+        let mut read = expand_word_within(text, escape, &|name| self.value(name), room);
+        let mut unresolved: HashSet<String> = read.unresolved.iter().cloned().collect();
+        let mut inexact: HashSet<String> = read.inexact.iter().cloned().collect();
+        for variable in read.referenced.iter().filter_map(|name| self.get(name)) {
+            unresolved.extend(variable.unresolved.iter().cloned());
+            inexact.extend(variable.inexact.iter().cloned());
+        }
+        read.unresolved = unresolved.into_iter().collect();
+        read.inexact = inexact.into_iter().collect();
+        read.unresolved.sort();
+        read.inexact.sort();
+        read
+    }
+
+    /// Reads a value about to be held, within the room left after `taken` more characters. Gives
+    /// it with its own name marked inexact when it was cut short.
+    fn expand_for(&self, name: &str, text: &str, escape: char, taken: usize) -> Expanded {
+        let room = MOST_SUBSTITUTED_CHARACTERS.min(MOST_HELD_CHARACTERS.saturating_sub(self.held + taken));
+        let mut read = self.expand_within(text, escape, room);
+        if read.cut_short {
+            read.inexact.push(name.to_string());
+        }
+        read
+    }
+
+    /// Sets a variable from what its value read to, replacing any earlier entry of that name.
+    fn set(&mut self, name: &str, read: Option<Expanded>, source: VariableSource) {
+        let (value, unresolved, inexact) = match read {
+            Some(read) => (Some(read.text), read.unresolved, read.inexact),
+            None => (None, Vec::new(), Vec::new()),
+        };
+        self.held += name.len() + value.as_ref().map_or(0, String::len);
+        let variable = Variable { name: name.to_string(), value, source, unresolved, inexact };
+        match self.places.get(name) {
+            Some(place) => {
+                self.held -= name.len() + self.entries[*place].value.as_ref().map_or(0, String::len);
+                self.entries[*place] = variable;
+            }
+            None => {
+                self.places.insert(name.to_string(), self.entries.len());
+                self.entries.push(variable);
+            }
+        }
+    }
+
+    /// Applies an `ARG` or `ENV` instruction. Gives the names whose values were cut short.
+    pub(crate) fn apply(&mut self, instruction: &Instruction, escape: char, globals: Option<&Variables>) -> Vec<String> {
+        let mut cut_short = Vec::new();
+        match &instruction.arguments {
+            Arguments::Declarations(declarations) if instruction.is("ARG") => {
+                for declaration in declarations {
+                    let read = match &declaration.raw_default {
+                        Some(default) => Some(self.expand_for(&declaration.name, default, escape, declaration.name.len())),
+                        None => globals.and_then(|globals| globals.get(&declaration.name)).filter(|global| global.value.is_some()).map(held_again),
+                    };
+                    if read.as_ref().is_some_and(|read| read.cut_short) {
+                        cut_short.push(declaration.name.clone());
+                    }
+                    if read.is_some() || self.get(&declaration.name).is_none() {
+                        self.set(&declaration.name, read, VariableSource::Arg);
+                    }
+                }
+            }
+            Arguments::Pairs(pairs) if instruction.is("ENV") => {
+                let mut taken = 0;
+                let mut reads: Vec<(String, Expanded)> = Vec::new();
+                for pair in pairs {
+                    let key = self.expand_for(&pair.key, &pair.key, escape, taken).text;
+                    let read = self.expand_for(&key, &pair.raw_value, escape, taken + key.len());
+                    taken += key.len() + read.text.len();
+                    reads.push((key, read));
+                }
+                for (key, read) in reads {
+                    if read.cut_short {
+                        cut_short.push(key.clone());
+                    }
+                    self.set(&key, Some(read), VariableSource::Env);
+                }
+            }
+            _ => {}
+        }
+        cut_short
+    }
+}
+
+/// Gives a held variable's value back in the form a new assignment takes.
+fn held_again(variable: &Variable) -> Expanded {
+    let text = variable.value.clone().unwrap_or_default();
+    Expanded { text, unresolved: variable.unresolved.clone(), inexact: variable.inexact.clone(), ..Expanded::default() }
+}

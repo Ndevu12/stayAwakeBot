@@ -123,12 +123,12 @@ impl<'t> LineCursor<'t> {
         true
     }
 
-    /// Drops a trailing escape character and the blanks after it. Gives the text and whether it
-    /// continues on the next line.
+    /// Drops a trailing escape character and the blanks after it, an escape doubled at the end
+    /// left in place. Gives the text and whether it continues on the next line.
     fn without_continuation<'l>(&self, line: &'l str) -> (&'l str, bool) {
         match line.trim_end_matches([' ', '\t']).strip_suffix(self.escape) {
-            Some(text) => (text, true),
-            None => (line, false),
+            Some(text) if !text.ends_with(self.escape) => (text, true),
+            _ => (line, false),
         }
     }
 }

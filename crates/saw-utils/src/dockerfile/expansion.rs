@@ -1,22 +1,33 @@
 //! Reads one Dockerfile word into the text the builder makes of it: quotes and escapes removed,
 //! and `$NAME`, `${NAME}` and `${NAME:-word}`-style references replaced from the variables given.
 
+use crate::characters::{is_alpha, is_decimal};
+
 const SPECIAL_PARAMETERS: &str = "@*#?-$!0";
 const MOST_NESTED_REFERENCES: usize = 64;
 
-/// Holds the text the builder makes of a word, the variables it names, the ones with no value, and
-/// the references the reader could not apply exactly.
+/// The most characters one word may take from variables, the rest of a longer value cut off.
+pub const MOST_SUBSTITUTED_CHARACTERS: usize = 1 << 13;
+
+/// Holds the text the builder makes of a word, the variables it names, the ones with no value, the
+/// references not applied exactly, and whether substitution stopped at the size limit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expanded {
     pub text: String,
     pub referenced: Vec<String>,
     pub unresolved: Vec<String>,
     pub inexact: Vec<String>,
+    pub cut_short: bool,
 }
 
 /// Reads a word, each variable looked up in `lookup`. Gives the word and what its references found.
-pub fn expand_word(text: &str, escape: char, lookup: &dyn Fn(&str) -> Option<String>) -> Expanded {
-    let mut lexer = Lexer { chars: text.chars().collect(), at: 0, escape, lookup, nesting: 0, found: Expanded::default() };
+pub fn expand_word<'v>(text: &str, escape: char, lookup: &dyn Fn(&str) -> Option<&'v str>) -> Expanded {
+    expand_word_within(text, escape, lookup, MOST_SUBSTITUTED_CHARACTERS)
+}
+
+/// Reads a word, taking at most `room` characters from variables.
+pub(crate) fn expand_word_within<'v>(text: &str, escape: char, lookup: &dyn Fn(&str) -> Option<&'v str>, room: usize) -> Expanded {
+    let mut lexer = Lexer { chars: text.chars().collect(), at: 0, escape, lookup, nesting: 0, room, found: Expanded::default() };
     let word = lexer.until(None);
     Expanded { text: word, ..lexer.found }
 }
@@ -26,16 +37,17 @@ pub fn variable_references(text: &str, escape: char) -> Vec<String> {
     expand_word(text, escape, &|_| None).referenced
 }
 
-struct Lexer<'l> {
+struct Lexer<'l, 'v> {
     chars: Vec<char>,
     at: usize,
     escape: char,
-    lookup: &'l dyn Fn(&str) -> Option<String>,
+    lookup: &'l dyn Fn(&str) -> Option<&'v str>,
     nesting: usize,
+    room: usize,
     found: Expanded,
 }
 
-impl Lexer<'_> {
+impl<'v> Lexer<'_, 'v> {
     fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }
@@ -94,15 +106,15 @@ impl Lexer<'_> {
     fn name(&mut self) -> String {
         let mut name = String::new();
         match self.peek() {
-            Some(first) if first.is_ascii_digit() => {
-                while let Some(digit) = self.peek().filter(char::is_ascii_digit) {
+            Some(first) if is_decimal(first) => {
+                while let Some(digit) = self.peek().filter(|ch| is_decimal(*ch)) {
                     name.push(digit);
                     self.at += 1;
                 }
             }
             Some(first) if SPECIAL_PARAMETERS.contains(first) => name.extend(self.take()),
             _ => {
-                while let Some(ch) = self.peek().filter(|ch| ch.is_alphanumeric() || *ch == '_') {
+                while let Some(ch) = self.peek().filter(|ch| is_alpha(*ch) || is_decimal(*ch) || *ch == '_') {
                     name.push(ch);
                     self.at += 1;
                 }
@@ -111,7 +123,7 @@ impl Lexer<'_> {
         name
     }
 
-    fn value_of(&mut self, name: &str) -> Option<String> {
+    fn value_of(&mut self, name: &str) -> Option<&'v str> {
         self.found.referenced.push(name.to_string());
         let value = (self.lookup)(name);
         if value.is_none() {
@@ -120,12 +132,26 @@ impl Lexer<'_> {
         value
     }
 
+    /// Adds a variable's value to the word, cut at the characters left to substitute.
+    fn substitute(&mut self, word: &mut String, value: &str) {
+        let mut cut = value.len().min(self.room);
+        while !value.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        self.found.cut_short |= cut < value.len();
+        self.room -= cut;
+        word.push_str(&value[..cut]);
+    }
+
     fn dollar(&mut self, word: &mut String) {
         if self.peek() != Some('{') {
             let name = self.name();
             match name.is_empty() {
                 true => word.push('$'),
-                false => word.push_str(&self.value_of(&name).unwrap_or_default()),
+                false => {
+                    let value = self.value_of(&name).unwrap_or_default();
+                    self.substitute(word, value);
+                }
             }
             return;
         }
@@ -145,7 +171,7 @@ impl Lexer<'_> {
             if colon || operator.is_none() {
                 self.found.inexact.push(name);
             }
-            return word.push_str(&value.unwrap_or_default());
+            return self.substitute(word, value.unwrap_or_default());
         }
         if self.nesting == MOST_NESTED_REFERENCES {
             self.found.inexact.push(name);
@@ -156,14 +182,14 @@ impl Lexer<'_> {
         let alternative = self.until(Some('}'));
         self.nesting -= 1;
         let closed = self.take() == Some('}');
-        let set = value.as_deref().is_some_and(|text| !colon || !text.is_empty());
+        let set = value.is_some_and(|text| !colon || !text.is_empty());
         match (operator, closed, set) {
-            (Some('-' | '?'), true, true) => word.push_str(&value.unwrap_or_default()),
+            (Some('-' | '?'), true, true) => self.substitute(word, value.unwrap_or_default()),
             (Some('-'), true, false) | (Some('+'), true, true) => word.push_str(&alternative),
             (Some('+'), true, false) => {}
             _ => {
                 self.found.inexact.push(name);
-                word.push_str(&value.unwrap_or_default());
+                self.substitute(word, value.unwrap_or_default());
             }
         }
     }
