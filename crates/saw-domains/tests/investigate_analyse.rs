@@ -1,0 +1,66 @@
+//! Tests for analysing a whole evidence folder: two bundled repositories with a payload the engine
+//! confirms, and their push logs.
+
+#![cfg(unix)]
+
+#[allow(dead_code)]
+mod support {
+    pub mod evidence_folders;
+}
+
+use saw_domains::investigate::analyse::{Made, analyse};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryState};
+use saw_platform::sandbox::Isolated;
+use support::evidence_folders::{collected, committed, git, loader_line, logged, opened, repository};
+
+const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
+
+#[test]
+fn an_evidence_folder_gives_states_carrying_commits_effects_and_the_entry() {
+    let isolated = Isolated::new("investigate-analyse").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    let payload = loader_line();
+
+    let one = repository(&isolated, "one");
+    let one_root = committed(&isolated, &one, &[("README.md", Some("one\n"))], "start");
+    let one_infected = committed(&isolated, &one, &[("app/run.js", Some(&payload))], "update");
+    let one_log = format!("[{}, {}]", logged("push", "mallory", "2025-01-01T00:10:00Z", &one_root, &one_infected), logged("branch_creation", "dev", "2025-01-01T00:00:00Z", NO_COMMIT, &one_root));
+    collected(&isolated, &one, &evidence, "acct", "one", &one_log);
+
+    let two = repository(&isolated, "two");
+    let two_root = committed(&isolated, &two, &[("README.md", Some("two\n"))], "start");
+    let two_infected = committed(&isolated, &two, &[("app/run.js", Some(&payload))], "update");
+    let two_cleaned = committed(&isolated, &two, &[("app/run.js", None)], "clean");
+    let two_log = format!("[{}, {}]", logged("push", "bob", "2025-01-01T00:20:00Z", &two_infected, &two_cleaned), logged("push", "mallory", "2025-01-01T00:05:00Z", &two_root, &two_infected));
+    collected(&isolated, &two, &evidence, "acct", "two", &two_log);
+
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test" }).unwrap();
+
+    let blob = git(&isolated, &one, &["rev-parse", "HEAD:app/run.js"]);
+    assert_eq!(found.accounts, ["acct"]);
+    let [first, second] = &found.repositories[..] else { panic!("two repositories: {:?}", found.repositories) };
+    assert_eq!((first.name.as_str(), first.state), ("one", RepositoryState::InfectedNow));
+    assert_eq!((second.name.as_str(), second.state), ("two", RepositoryState::CompromisedHistory));
+    for (repository, commit) in [(first, &one_infected), (second, &two_infected)] {
+        assert_eq!(repository.payload_blobs.len(), 1, "{:?}", repository.payload_blobs);
+        let stored = &repository.payload_blobs[0];
+        assert!(stored.confirmed && stored.blob == blob && stored.paths == ["app/run.js"] && stored.bytes == payload.len() as u64, "{stored:?}");
+        assert_eq!(repository.carrying_commits.iter().map(|carrying| &carrying.commit).collect::<Vec<_>>(), [commit]);
+        assert!(!repository.carrying_commits[0].forged_merge);
+    }
+    assert_eq!(first.refs.iter().map(|state| (state.reference.as_str(), state.tip_blobs.clone())).collect::<Vec<_>>(), [("refs/heads/main", vec![blob.clone()])]);
+    assert_eq!(second.refs.iter().map(|state| (state.reference.as_str(), state.tip_blobs.is_empty(), state.history_carries)).collect::<Vec<_>>(), [("refs/heads/main", true, true)]);
+    let effects = |events: &[saw_model::documents::investigation::PushEvent]| events.iter().map(|event| event.effect).collect::<Vec<_>>();
+    assert_eq!(effects(&first.events), [PushEffect::None, PushEffect::NewPayload]);
+    assert_eq!(effects(&second.events), [PushEffect::NewPayload, PushEffect::RemovedFromTip]);
+    assert_eq!(first.push_log_from.as_deref(), Some("2025-01-01T00:00:00Z"));
+
+    let entry = found.entry.expect("an entry");
+    assert_eq!((entry.repository.as_str(), entry.actor.as_deref(), entry.commit.as_str(), entry.how), ("two", Some("mallory"), two_infected.as_str(), PushEffect::NewPayload));
+    assert_eq!(entry.blobs, [blob.clone()]);
+    assert!(found.bursts.is_empty());
+    let blob_indicator = found.indicators.iter().find(|indicator| indicator.kind == IndicatorKind::GitBlob).expect("a blob indicator");
+    assert_eq!((blob_indicator.value.as_str(), blob_indicator.repositories.clone()), (blob.as_str(), vec!["acct/one".to_string(), "acct/two".to_string()]));
+    assert_eq!(blob_indicator.first_seen.as_deref(), Some("2025-01-01T00:05:00Z"));
+}

@@ -749,4 +749,8 @@ registered! {
     BUNDLE_CREATE_IN_A_COPY = saw_owned("bundle", &[Fixed("create"), Fixed("--"), Value(AbsolutePath), Fixed("--stdin")]).fed(Feed::ObjectNames);
     /// Read a bundle at a whole path back against a copy saw owns.
     BUNDLE_VERIFY_IN_A_COPY = saw_owned("bundle", &[Fixed("verify"), Fixed("--"), Value(AbsolutePath)]);
+    /// Read a bundle at a whole path into a copy saw owns, listing each ref it holds with its tip.
+    BUNDLE_UNBUNDLE_IN_A_COPY = saw_owned("bundle", &[Fixed("unbundle"), Fixed("--"), Value(AbsolutePath)]);
+    /// List the names of the refs whose history holds any of the commits.
+    FOR_EACH_REF_NAMES_CONTAINING_ANY = untrusted("for-each-ref", &[Fixed("--format=%(refname)"), EachAfter("--contains", ObjectId)]);
 }

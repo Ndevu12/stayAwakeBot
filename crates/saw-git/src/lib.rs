@@ -10,6 +10,7 @@ pub mod changes_since;
 pub mod command_typing;
 pub mod commit_identity;
 pub mod contexts;
+pub mod evidence_repository;
 pub mod exec_paths;
 pub mod exec_surface;
 pub mod folder_guard;

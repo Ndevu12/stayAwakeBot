@@ -1,0 +1,98 @@
+//! Tests for the investigation rules across repositories: force-push bursts, the entry, the
+//! repositories at risk and the indicators.
+
+use std::collections::BTreeMap;
+
+use saw_domains::investigate::analyse::at_risk::at_risk;
+use saw_domains::investigate::analyse::indicators::indicators;
+use saw_domains::investigate::analyse::spread::{bursts, entry};
+use saw_model::documents::investigation::{CarryingCommit, IndicatorKind, PushEffect, PushEvent, RefState, RepositoryInvestigation, RepositoryState, StoredPayload};
+
+fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
+    PushEvent {
+        time: time.into(),
+        kind: kind.into(),
+        actor: Some(actor.into()),
+        reference: "main".into(),
+        before: "b".repeat(40),
+        after: "a".repeat(40),
+        brought_commits: Vec::new(),
+        first_arrival_of: if matches!(effect, PushEffect::NewPayload) { vec!["p".repeat(40)] } else { Vec::new() },
+        new_payload: matches!(effect, PushEffect::NewPayload),
+        before_tip_carries: None,
+        after_tip_carries: None,
+        unknown: None,
+        effect,
+    }
+}
+
+fn repository(name: &str, state: RepositoryState, events: Vec<PushEvent>) -> RepositoryInvestigation {
+    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), push_log_from: None }
+}
+
+fn carrying(commit: &str) -> CarryingCommit {
+    CarryingCommit { commit: commit.repeat(40), author: "x".into(), author_time: String::new(), committer_time: String::new(), blobs: vec!["p".repeat(40)], forged_merge: false }
+}
+
+#[test]
+fn three_force_pushes_by_one_account_within_two_minutes_are_a_burst() {
+    let force = |actor: &str, time: &str| event("force_push", actor, time, PushEffect::None);
+    let one = repository("one", RepositoryState::Clean, vec![force("m", "2025-01-01T00:00:00Z"), force("m", "2025-01-01T00:01:30Z"), force("n", "2025-01-01T00:00:10Z")]);
+    let two = repository("two", RepositoryState::Clean, vec![force("m", "2025-01-01T00:02:00Z"), force("m", "2025-01-01T00:05:00Z"), force("n", "2025-01-01T00:00:20Z")]);
+    let found = bursts(&[one, two]);
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].actor.as_str(), found[0].start.as_str(), found[0].count), ("m", "2025-01-01T00:00:00Z", 3));
+    assert_eq!(found[0].targets, ["acct/one:main", "acct/two:main"]);
+}
+
+#[test]
+fn the_entry_is_the_earliest_known_push_that_brought_new_content() {
+    let mut unknown = event("push", "early", "2025-01-01T00:00:00Z", PushEffect::NewPayload);
+    unknown.unknown = Some("pushed commit not retrievable".into());
+    let one = repository("one", RepositoryState::InfectedNow, vec![unknown, event("push", "late", "2025-01-03T00:00:00Z", PushEffect::NewPayload)]);
+    let two = repository("two", RepositoryState::InfectedNow, vec![event("push", "x", "2025-01-01T12:00:00Z", PushEffect::RePushed), event("pr_merge", "zero", "2025-01-02T00:00:00Z", PushEffect::NewContentViaMerge)]);
+    let found = entry(&[one, two]).expect("an entry");
+    assert_eq!((found.repository.as_str(), found.actor.as_deref(), found.how), ("two", Some("zero"), PushEffect::NewContentViaMerge));
+    assert_eq!(entry(&[repository("three", RepositoryState::Clean, Vec::new())]), None);
+}
+
+#[test]
+fn each_rule_puts_a_repository_at_risk_with_its_reason() {
+    let mut infected = repository("infected", RepositoryState::InfectedNow, vec![event("push", "mallory", "2025-01-01T00:00:00Z", PushEffect::NewPayload)]);
+    infected.carrying_commits = vec![carrying("c")];
+    let pushed_to = repository("pushed-to", RepositoryState::Clean, vec![event("push", "mallory", "2025-01-02T00:00:00Z", PushEffect::None)]);
+    let mut pulled = repository("pulled", RepositoryState::CompromisedHistory, Vec::new());
+    pulled.refs = vec![RefState { reference: "refs/pull/3/head".into(), commit: "d".repeat(40), tip_blobs: Vec::new(), history_carries: true }];
+    let workflows = repository("workflows", RepositoryState::Clean, Vec::new());
+    let mut sharing = repository("sharing", RepositoryState::ResidueOnly, Vec::new());
+    sharing.carrying_commits = vec![carrying("c")];
+    let weak = BTreeMap::from([("acct/workflows".to_string(), vec!["refs/heads/main".to_string()])]);
+    let found = at_risk(&[infected, pushed_to, pulled, workflows, sharing], &weak);
+    let reasons: BTreeMap<String, Vec<String>> = found.into_iter().map(|risk| (risk.repository, risk.reasons)).collect();
+    assert_eq!(reasons.keys().collect::<Vec<_>>(), ["pulled", "pushed-to", "sharing", "workflows"]);
+    assert_eq!(reasons["pushed-to"], ["mallory pushed a new payload to acct/infected and can push here"]);
+    assert_eq!(reasons["pulled"], ["pull request ref refs/pull/3/head carries a worm's blob while every branch tip is clean"]);
+    assert_eq!(reasons["workflows"], ["a workflow on refs/heads/main runs on outsiders' events with the repository's secrets"]);
+    assert_eq!(reasons["sharing"], [format!("shares carrying commit {} with acct/infected, which is infected now", "c".repeat(12))]);
+}
+
+#[test]
+fn indicators_name_blobs_files_commits_actors_and_file_names() {
+    let mut infected = repository("infected", RepositoryState::InfectedNow, vec![event("push", "mallory", "2025-01-01T00:00:00Z", PushEffect::NewPayload)]);
+    infected.payload_blobs = vec![StoredPayload { blob: "p".repeat(40), signature_ids: vec!["sig".into()], confirmed: true, paths: vec!["src/postcss.config.mjs".into()], bytes: 9 }];
+    infected.carrying_commits = vec![carrying("c")];
+    infected.events[0].brought_commits = vec!["c".repeat(40)];
+    let found = indicators(&[infected], &BTreeMap::from([("p".repeat(40), "f".repeat(64))]));
+    let kinds: Vec<(IndicatorKind, String)> = found.iter().map(|indicator| (indicator.kind, indicator.value.clone())).collect();
+    assert_eq!(
+        kinds,
+        [
+            (IndicatorKind::FileSha256, "f".repeat(64)),
+            (IndicatorKind::GitBlob, "p".repeat(40)),
+            (IndicatorKind::Commit, "c".repeat(40)),
+            (IndicatorKind::Actor, "mallory".into()),
+            (IndicatorKind::FileName, "postcss.config.mjs".into()),
+        ]
+    );
+    assert!(found.iter().all(|indicator| indicator.first_seen.as_deref() == Some("2025-01-01T00:00:00Z") && indicator.signature_ids == ["sig"] && indicator.repositories == ["acct/infected"]));
+}
