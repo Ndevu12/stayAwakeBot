@@ -25,6 +25,26 @@ fn a_committed_credential_in_a_configuration_default_is_a_weakness() {
 }
 
 #[test]
+fn each_weak_workflow_setting_is_a_weakness() {
+    let signatures = load_signatures(None).expect("the packaged database loads");
+    let every = signatures.every_signature();
+    for id in [
+        "workflow-unpinned-action",
+        "workflow-unpinned-github-action",
+        "workflow-registry-personal-token",
+        "workflow-setup-java-secret-value",
+        "workflow-checkout-keeps-token",
+        "workflow-no-permissions",
+        "workflow-publishes-from-pull-request",
+        "workflow-secret-build-argument",
+    ] {
+        let signature = every.iter().find(|signature| signature.id() == id).unwrap_or_else(|| panic!("{id} is packaged"));
+        assert_eq!(signature.text("claim"), Some("weakness"), "{id}");
+        assert_eq!(signature.matcher(), "workflow-yaml", "{id}");
+    }
+}
+
+#[test]
 fn a_claim_other_than_a_weakness_is_refused() {
     let text = "signatures:\n  - id: x\n    category: c\n    severity: high\n    matcher: content\n    description: d\n    confidence: heuristic\n    claim: harmless\n";
     assert!(signatures_from_text(text, "test").is_err());

@@ -18,6 +18,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 - `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
+- `saw scan` lists a repository's weak CI workflow settings under **Weaknesses**: actions not pinned to a commit, a personal token for GitHub's registry, a secret handed to `setup-java` or baked into an image, a checkout token left on disk in a workflow outsiders can start, no limit on what the token can do, and an image published from a pull request.
 
 ### Changed
 
