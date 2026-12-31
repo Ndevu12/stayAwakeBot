@@ -876,6 +876,30 @@ signatures:
     confidence: heuristic
     claim: weakness
 
+  - id: kubernetes-capabilities-not-dropped
+    category: container-hardening
+    severity: low
+    matcher: kubernetes-yaml
+    kind: capabilities-not-dropped
+    capabilities_to_drop: [ALL]
+    description: "A Kubernetes container does not drop ALL capabilities in its securityContext, so it keeps every capability its runtime grants by default"
+    shown_as: "a Kubernetes container that keeps capabilities it may not need"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-no-seccomp-profile
+    category: container-hardening
+    severity: low
+    matcher: kubernetes-yaml
+    kind: no-seccomp-profile
+    confining_seccomp_types: [RuntimeDefault, Localhost]
+    description: "Neither a Kubernetes container nor its pod sets a seccomp profile of type RuntimeDefault or Localhost, so the container's system calls are not limited"
+    shown_as: "a Kubernetes container with no seccomp profile"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
   # ── Symlink escaping the repo root (traversal / scan-evasion anomaly) ─────────
   - id: symlink-escapes-repo
     category: symlink-escape

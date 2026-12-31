@@ -56,6 +56,8 @@ fn each_weak_container_setting_is_a_weakness() {
         ("kubernetes-privileged-container", "kubernetes-yaml"),
         ("kubernetes-privilege-escalation", "kubernetes-yaml"),
         ("kubernetes-mutable-image", "kubernetes-yaml"),
+        ("kubernetes-capabilities-not-dropped", "kubernetes-yaml"),
+        ("kubernetes-no-seccomp-profile", "kubernetes-yaml"),
     ] {
         let signature = every.iter().find(|signature| signature.id() == id).unwrap_or_else(|| panic!("{id} is packaged"));
         assert_eq!(signature.text("claim"), Some("weakness"), "{id}");

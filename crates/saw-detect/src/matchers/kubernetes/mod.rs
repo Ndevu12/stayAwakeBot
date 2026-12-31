@@ -1,6 +1,7 @@
 //! Matches Kubernetes workload manifests for the weak settings their containers run with: root,
-//! privilege, and an image pulled by a tag that can change.
+//! privilege, missing confinement, and an image pulled by a tag that can change.
 
+mod confinement;
 mod images;
 mod privileges;
 mod workloads;
@@ -36,6 +37,8 @@ impl Matcher for KubernetesMatcher {
         let privileged = by_kind("privileged-container");
         let escalation = by_kind("container-can-gain-privileges");
         let mutable_image = by_kind("image-pulled-by-a-tag-that-can-change");
+        let capabilities_kept = by_kind("capabilities-not-dropped");
+        let no_seccomp = by_kind("no-seccomp-profile");
         let mut findings = Vec::new();
         for path in target.files().into_iter().filter(is_yaml_file) {
             let Some(text) = target.read_text(&path).filter(|text| may_hold_a_workload(text)) else { continue };
@@ -47,6 +50,8 @@ impl Matcher for KubernetesMatcher {
                 findings.extend(privileged.and_then(|signature| privileges::privileged_finding(signature, &path, &container, line)));
                 findings.extend(escalation.and_then(|signature| privileges::escalation_finding(signature, &path, &container, line)));
                 findings.extend(mutable_image.and_then(|signature| images::mutable_image_finding(signature, &path, &container, line)));
+                findings.extend(capabilities_kept.and_then(|signature| confinement::capabilities_finding(signature, &path, &container, line)));
+                findings.extend(no_seccomp.and_then(|signature| confinement::seccomp_finding(signature, &path, &container, line)));
             }
         }
         Ok(findings)

@@ -134,3 +134,63 @@ fn a_template_a_compose_file_or_another_kind_is_left_alone() {
         assert!(found_in(id, &files).is_empty(), "{id}");
     }
 }
+
+/// Gives a container's lines that set these settings in its own `securityContext`.
+fn own_security(settings: &str) -> String {
+    format!("        securityContext:\n{settings}")
+}
+
+#[test]
+fn capabilities_not_dropping_all_or_with_no_drop_are_found() {
+    let absent = found("kubernetes-capabilities-not-dropped", &deployment("", "web:1.4", HARDENED));
+    assert_eq!(absent, [("Deployment web, container app: capabilities.drop is absent, so it keeps the capabilities its runtime grants by default".to_string(), Some(10))]);
+    let others = found("kubernetes-capabilities-not-dropped", &deployment("", "web:1.4", &own_security("          capabilities:\n            drop: [NET_RAW]\n")));
+    assert_eq!(others[0].0, "Deployment web, container app: capabilities.drop does not hold ALL, so it keeps the capabilities its runtime grants by default");
+}
+
+#[test]
+fn capabilities_dropping_all_in_any_case_are_left_alone() {
+    for drop in ["[ALL]", "[all, NET_RAW]"] {
+        let lines = own_security(&format!("          capabilities:\n            drop: {drop}\n            add: [NET_BIND_SERVICE]\n"));
+        assert!(found("kubernetes-capabilities-not-dropped", &deployment("", "web:1.4", &lines)).is_empty(), "{drop}");
+    }
+}
+
+#[test]
+fn no_seccomp_profile_in_the_container_or_its_pod_is_found() {
+    let findings = found("kubernetes-no-seccomp-profile", &deployment("", "web:1.4", HARDENED));
+    assert_eq!(findings, [("Deployment web, container app: neither the container nor its pod sets a seccompProfile, so its system calls are not limited".to_string(), Some(10))]);
+}
+
+#[test]
+fn a_confining_seccomp_profile_in_the_container_or_its_pod_is_left_alone() {
+    let in_container = deployment("", "web:1.4", &own_security("          seccompProfile:\n            type: RuntimeDefault\n"));
+    let in_pod = deployment("      securityContext:\n        seccompProfile:\n          type: Localhost\n          localhostProfile: web.json\n", "web:1.4", "");
+    let container_over_unconfined_pod = deployment("      securityContext:\n        seccompProfile:\n          type: Unconfined\n", "web:1.4", &own_security("          seccompProfile:\n            type: RuntimeDefault\n"));
+    for manifest in [in_container, in_pod, container_over_unconfined_pod] {
+        assert!(found("kubernetes-no-seccomp-profile", &manifest).is_empty(), "{manifest}");
+    }
+}
+
+#[test]
+fn an_unconfined_profile_in_the_pod_or_overriding_it_in_the_container_is_found() {
+    let in_pod = deployment("      securityContext:\n        seccompProfile:\n          type: Unconfined\n", "web:1.4", "");
+    assert_eq!(found("kubernetes-no-seccomp-profile", &in_pod)[0].0, "Deployment web, container app: seccompProfile type is Unconfined in its pod, so its system calls are not limited");
+    let overriding = deployment("      securityContext:\n        seccompProfile:\n          type: RuntimeDefault\n", "web:1.4", &own_security("          seccompProfile:\n            type: Unconfined\n"));
+    assert_eq!(found("kubernetes-no-seccomp-profile", &overriding)[0].0, "Deployment web, container app: seccompProfile type is Unconfined in the container, so its system calls are not limited");
+}
+
+#[test]
+fn every_workload_kind_and_init_container_is_checked_for_confinement() {
+    let templated = |kind: &str| deployment("", "web:1.4", "").replace("kind: Deployment", &format!("kind: {kind}"));
+    let pod = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: one\nspec:\n  initContainers:\n  - name: wait\n    image: busybox:1.36\n  containers:\n  - name: shell\n    image: alpine:3.20\n";
+    let cron = "apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: nightly\nspec:\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          containers:\n          - name: job\n            image: busybox:1.36\n";
+    let mut documents: Vec<String> = ["Deployment", "StatefulSet", "DaemonSet", "Job", "ReplicaSet"].iter().map(|kind| templated(kind)).collect();
+    documents.extend([pod.to_string(), cron.to_string()]);
+    let manifest = documents.join("---\n");
+    for id in ["kubernetes-capabilities-not-dropped", "kubernetes-no-seccomp-profile"] {
+        let named: Vec<String> = found(id, &manifest).iter().map(|(evidence, _)| evidence.split(':').next().unwrap_or_default().to_string()).collect();
+        let expected = ["Deployment web, container app", "StatefulSet web, container app", "DaemonSet web, container app", "Job web, container app", "ReplicaSet web, container app", "Pod one, init container wait", "Pod one, container shell", "CronJob nightly, container job"];
+        assert_eq!(named, expected, "{id}");
+    }
+}
