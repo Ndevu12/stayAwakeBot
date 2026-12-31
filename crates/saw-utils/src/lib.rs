@@ -9,6 +9,7 @@ pub mod characters;
 pub mod compression;
 pub mod csv;
 pub mod data_value;
+pub mod digests;
 pub mod encodings;
 pub mod git_paths;
 pub mod github_workflow;

@@ -1,6 +1,6 @@
 //! Gives the indicator documents deterministic ids: name-based UUIDs, version 5, under saw's own namespace.
 
-use saw_git::history::object_hash::Sha1;
+use saw_utils::digests::sha1::Sha1;
 
 /// The namespace every id saw names lives under.
 pub const SAW_NAMESPACE: [u8; 16] = [0x6f, 0x1c, 0x5a, 0x2e, 0x9b, 0x3d, 0x4f, 0x71, 0xa8, 0x52, 0x0e, 0xc4, 0x7d, 0x19, 0x63, 0xb0];
