@@ -58,6 +58,9 @@ impl Dockerfile {
             for instruction in &self.instructions[first..end] {
                 scope.apply(instruction, self.escape, Some(&globals));
             }
+            if *index != stage {
+                scope = scope.inherited();
+            }
         }
         scope
     }

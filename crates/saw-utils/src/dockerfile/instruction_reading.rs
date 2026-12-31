@@ -1,7 +1,7 @@
 //! Reads an instruction's text into its keyword, flags and arguments, by the grammar of each keyword.
 
 use super::arguments::{Arguments, FromArguments, RunArguments, Transfer, UserArguments};
-use super::expansion::variable_references;
+use super::expansion::{expand_word, variable_references};
 use super::flags::{Flag, split_flags};
 use super::forms::{Form, command_form, path_list};
 use super::instruction::Instruction;
@@ -57,7 +57,11 @@ fn arguments_of(keyword: &str, flags: &[Flag], raw: &str, place: Place, problems
         missing(problems);
     }
     match keyword {
-        "FROM" => Arguments::From(from_arguments(raw, problems)),
+        "FROM" => {
+            let from = from_arguments(raw, problems);
+            note_bad_substitutions([from.image.as_str()], escape, problems);
+            Arguments::From(from)
+        }
         "ENV" | "LABEL" => {
             let (read, problem) = pairs(raw, escape, references);
             match problem {
@@ -65,9 +69,14 @@ fn arguments_of(keyword: &str, flags: &[Flag], raw: &str, place: Place, problems
                 Some(ReadProblem::PairWithoutEquals(word)) => problems.push(ReadProblem::PairWithoutEquals(word)),
                 _ => {}
             }
+            note_bad_substitutions(read.iter().flat_map(|pair| [pair.key.as_str(), pair.raw_value.as_str()]), escape, problems);
             Arguments::Pairs(read)
         }
-        "ARG" => Arguments::Declarations(arg_declarations(raw, escape, references)),
+        "ARG" => {
+            let declarations = arg_declarations(raw, escape, references);
+            note_bad_substitutions(declarations.iter().filter_map(|declaration| declaration.raw_default.as_deref()), escape, problems);
+            Arguments::Declarations(declarations)
+        }
         "RUN" => Arguments::Run(RunArguments { form: form_or_note(raw, problems), mounts: mounts(flags, problems) }),
         "CMD" | "ENTRYPOINT" | "SHELL" => Arguments::Command(form_or_note(raw, problems)),
         "COPY" | "ADD" => {
@@ -85,7 +94,10 @@ fn arguments_of(keyword: &str, flags: &[Flag], raw: &str, place: Place, problems
             };
             Arguments::Transfer(Transfer::from_paths(paths, exec_form, flags))
         }
-        "USER" => Arguments::User(UserArguments::parse(raw)),
+        "USER" => {
+            note_bad_substitutions([raw], escape, problems);
+            Arguments::User(UserArguments::parse(raw))
+        }
         "EXPOSE" => Arguments::List(blank_separated(raw)),
         "VOLUME" => Arguments::List(path_list(raw).map(|(paths, _)| paths).unwrap_or_else(|problem| {
             problems.push(problem);
@@ -101,6 +113,16 @@ fn arguments_of(keyword: &str, flags: &[Flag], raw: &str, place: Place, problems
             Arguments::OnBuild(Box::new(deferred))
         }
         _ => Arguments::Text(raw.to_string()),
+    }
+}
+
+/// Adds a problem for each word holding a `${…}` reference that is not written the way Docker
+/// writes one.
+fn note_bad_substitutions<'w>(words: impl IntoIterator<Item = &'w str>, escape: char, problems: &mut Vec<ReadProblem>) {
+    for word in words {
+        if !expand_word(word, escape, &|_| None).malformed.is_empty() {
+            problems.push(ReadProblem::BadSubstitution(word.to_string()));
+        }
     }
 }
 

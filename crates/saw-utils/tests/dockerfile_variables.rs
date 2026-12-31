@@ -13,6 +13,15 @@ fn an_arg_with_a_value_replaces_an_earlier_env_value() {
 }
 
 #[test]
+fn a_later_stage_gets_back_an_env_value_an_arg_set_over() {
+    let read = read_dockerfile("FROM scratch AS base\nENV X=env\nARG X=arg\nARG Z=zed\nENV W=$Z\nFROM base\nRUN true\n");
+    let later = read.variables_before(6);
+    assert_eq!(later.get("X").map(|variable| (variable.source, variable.value.as_deref())), Some((VariableSource::Env, Some("env"))));
+    assert_eq!(later.value("W"), Some("zed"));
+    assert_eq!(read.expand_at(6, "$X-$Z").text, "env-zed");
+}
+
+#[test]
 fn arg_declarations_read_in_order_within_one_instruction() {
     let read = read_dockerfile("ARG A=one B=$A\nFROM app:$B\nARG C=two D=${C}-x\nRUN true\n");
     assert_eq!(read.stages[0].image.tag.as_deref(), Some("one"));
@@ -120,4 +129,15 @@ fn ten_thousand_chained_args_keep_a_bounded_list_of_names_each() {
     assert!(retained <= globals.entries().len() * MOST_LISTED_NAMES, "{retained}");
     assert!(globals.get("A9999").is_some_and(|last| last.names_cut_short && last.unresolved.len() == MOST_LISTED_NAMES));
     assert!(read.notes.iter().any(|note| matches!(&note.problem, ReadProblem::ValueCutShort(name) if name == "A9999")));
+}
+
+#[test]
+fn an_env_key_cut_short_keeps_that_status() {
+    let read = read_dockerfile(&format!("FROM alpine\nENV P={}\nENV ${{P}}=ok\nRUN true\n", "A".repeat(MOST_SUBSTITUTED_CHARACTERS + 1)));
+    let scope = read.variables_before(3);
+    let key = "A".repeat(MOST_SUBSTITUTED_CHARACTERS);
+    let stored = scope.get(&key).expect("the key read within the limit is stored");
+    assert_eq!(stored.value.as_deref(), Some("ok"));
+    assert_eq!(stored.inexact, ["${P}"]);
+    assert!(read.expand_at(3, &format!("${{{key}}}")).inexact.contains(&"${P}".to_string()));
 }

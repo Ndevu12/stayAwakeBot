@@ -38,6 +38,7 @@ pub struct Variables {
     entries: Vec<Variable>,
     places: HashMap<String, usize>,
     held: usize,
+    env_under_args: HashMap<String, Variable>,
 }
 
 impl Variables {
@@ -97,16 +98,42 @@ impl Variables {
         };
         self.held += name.len() + value.as_ref().map_or(0, String::len);
         let variable = Variable { name: name.to_string(), value, source, unresolved, inexact, names_cut_short };
+        if source == VariableSource::Env {
+            if let Some(earlier) = self.env_under_args.remove(name) {
+                self.held -= held_size(&earlier);
+            }
+        }
         match self.places.get(name) {
             Some(place) => {
-                self.held -= name.len() + self.entries[*place].value.as_ref().map_or(0, String::len);
-                self.entries[*place] = variable;
+                let earlier = std::mem::replace(&mut self.entries[*place], variable);
+                if source == VariableSource::Arg && earlier.source == VariableSource::Env {
+                    self.env_under_args.insert(name.to_string(), earlier);
+                } else {
+                    self.held -= held_size(&earlier);
+                }
             }
             None => {
                 self.places.insert(name.to_string(), self.entries.len());
                 self.entries.push(variable);
             }
         }
+    }
+
+    /// Gives the variables a later stage built on this one starts with: every value, the last `ENV`
+    /// value of a name put back over an `ARG` of this stage set after it.
+    pub(crate) fn inherited(self) -> Variables {
+        let mut env_under_args = self.env_under_args;
+        let mut kept = Variables::default();
+        for variable in self.entries {
+            let carried = match variable.source {
+                VariableSource::Env => variable,
+                VariableSource::Arg => env_under_args.remove(&variable.name).unwrap_or(variable),
+            };
+            kept.held += held_size(&carried);
+            kept.places.insert(carried.name.clone(), kept.entries.len());
+            kept.entries.push(carried);
+        }
+        kept
     }
 
     /// Applies an `ARG` or `ENV` instruction. Gives the names whose values were cut short.
@@ -131,10 +158,10 @@ impl Variables {
                 let mut taken = 0;
                 let mut reads: Vec<(String, Expanded)> = Vec::new();
                 for pair in pairs {
-                    let key = self.expand_for(&pair.key, &pair.key, escape, taken).text;
-                    let read = self.expand_for(&key, &pair.raw_value, escape, taken + key.len());
-                    taken += key.len() + read.text.len();
-                    reads.push((key, read));
+                    let key = self.expand_for(&pair.key, &pair.key, escape, taken);
+                    let value = self.expand_for(&key.text, &pair.raw_value, escape, taken + key.text.len());
+                    taken += key.text.len() + value.text.len();
+                    reads.push((key.text.clone(), with_key_status(value, key)));
                 }
                 for (key, read) in reads {
                     if read.cut_short || read.names_cut_short {
@@ -156,6 +183,16 @@ fn held_again(variable: &Variable) -> Expanded {
     Expanded { text, unresolved, inexact, names_cut_short: variable.names_cut_short, ..Expanded::default() }
 }
 
+/// Carries what an `ENV` key's reading found into the reading of its value.
+fn with_key_status(mut value: Expanded, key: Expanded) -> Expanded {
+    let (unresolved, unresolved_cut) = listed(value.unresolved.drain(..).chain(key.unresolved).collect());
+    let (inexact, inexact_cut) = listed(value.inexact.drain(..).chain(key.inexact).collect());
+    (value.unresolved, value.inexact) = (unresolved, inexact);
+    value.cut_short |= key.cut_short;
+    value.names_cut_short |= key.names_cut_short || unresolved_cut || inexact_cut;
+    value
+}
+
 /// Sorts a set of names and keeps the first few. Gives them and whether any were left out.
 fn listed(names: HashSet<String>) -> (Vec<String>, bool) {
     let mut sorted: Vec<String> = names.into_iter().collect();
@@ -163,4 +200,9 @@ fn listed(names: HashSet<String>) -> (Vec<String>, bool) {
     let cut_short = sorted.len() > MOST_LISTED_NAMES;
     sorted.truncate(MOST_LISTED_NAMES);
     (sorted, cut_short)
+}
+
+/// Gives the characters a variable's name and value take from the held budget.
+fn held_size(variable: &Variable) -> usize {
+    variable.name.len() + variable.value.as_ref().map_or(0, String::len)
 }
