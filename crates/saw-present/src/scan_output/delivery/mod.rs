@@ -25,7 +25,7 @@ use crate::scan_output::terminal::{COLLAPSE_CLEAN_OVER, TerminalLayout, render_t
 
 /// Above this many targets, the terminal report leaves the detail to the full report.
 pub const LARGE_FLEET: usize = 25;
-/// Above this many findings and advisories, the terminal report leaves the detail to the full report.
+/// Above this many findings, advisories and weaknesses, the terminal report leaves the detail to the full report.
 pub const MANY_FINDINGS: usize = 200;
 
 /// What the command line and the terminal ask of one delivery.
@@ -54,7 +54,7 @@ pub struct Delivery<'a> {
 /// Tell whether the terminal report leaves its detail to the full report. Takes the report and whether
 /// the JSON document is printed. Returns the answer.
 pub fn spills(report: &ScanReport, json: bool) -> bool {
-    let detail: usize = report.results.iter().map(|result| result.findings.len() + result.advisories.len() + result.accepted.len()).sum();
+    let detail: usize = report.results.iter().map(|result| result.findings.len() + result.advisories.len() + result.weaknesses.len() + result.accepted.len()).sum();
     !json && (report.results.len() > LARGE_FLEET || detail > MANY_FINDINGS)
 }
 

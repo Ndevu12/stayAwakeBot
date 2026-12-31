@@ -79,6 +79,9 @@ pub struct TargetResult {
     pub notes: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub informational: Vec<Finding>,
+    /// The weaknesses found: conditions that let an attacker in, which do not count in the verdict.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weaknesses: Vec<Finding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stored_payload: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

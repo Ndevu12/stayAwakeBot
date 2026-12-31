@@ -43,6 +43,7 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
     out.extend(ordered.iter().map(|result| table_row(result)));
     out.extend(findings::found(&document, &ordered, words));
     out.extend(findings::advised(&ordered, words));
+    out.extend(findings::weaknesses(&ordered, words));
     out.extend(findings::accepted(&document, &ordered, words));
     let stored = stored_payloads(&document);
     if !stored.is_empty() {

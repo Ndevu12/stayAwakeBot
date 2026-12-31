@@ -8,10 +8,9 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
 use saw_utils::github_workflow::{jobs, triggers};
 use saw_utils::patterns::{Pattern, PatternError};
-use saw_utils::yaml;
 
 use crate::matchers::command_shape::runs_downloaded_or_decoded_code;
-use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, finding_of};
 use crate::signatures::Signature;
 use saw_utils::patterns::compiled;
 
@@ -28,9 +27,7 @@ static INJECTION_IN_EXPRESSION: LazyLock<Result<Pattern, PatternError>> = LazyLo
 static SELF_HOSTED: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::ignoring_case(r"\bself-hosted\b"));
 static DEPENDABOT: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::ignoring_case("dependabot"));
 
-/// Find the first `${{ … }}` interpolation in text that reads an untrusted event field. Takes the
-/// text, which may hold lone surrogates. Returns the interpolation, None for none, or why a search
-/// stopped.
+/// Gives the first `${{ … }}` interpolation in a text that reads an event field outsiders write.
 pub fn untrusted_expression(text: SurrogateStr<'_>) -> Result<Option<SurrogateText>, PatternError> {
     let mut rest = text;
     while let Some((_, opened)) = rest.split_once_text("${{") {
@@ -44,8 +41,7 @@ pub fn untrusted_expression(text: SurrogateStr<'_>) -> Result<Option<SurrogateTe
     Ok(None)
 }
 
-/// List the commands a workflow's steps run. Takes the parsed workflow. Returns them in job order,
-/// lone surrogates in place.
+/// Lists the commands a workflow's steps run, in job order, lone surrogates in place.
 fn run_steps(document: &Value) -> Vec<SurrogateText> {
     let mut runs = Vec::new();
     for job in jobs(document) {
@@ -56,8 +52,7 @@ fn run_steps(document: &Value) -> Vec<SurrogateText> {
     runs
 }
 
-/// List the runner labels a workflow's jobs ask for. Takes the parsed workflow. Returns them, lone
-/// surrogates in place.
+/// Lists the runner labels a workflow's jobs ask for, lone surrogates in place.
 fn runs_on_labels(document: &Value) -> Vec<SurrogateText> {
     let mut labels = Vec::new();
     for job in jobs(document) {
@@ -70,8 +65,7 @@ fn runs_on_labels(document: &Value) -> Vec<SurrogateText> {
     labels
 }
 
-/// Build a finding. Takes the signature, the path, the evidence and whether saw wrote all of it.
-/// Returns the finding.
+/// Builds a finding from its signature, path, evidence and whether saw wrote all of the evidence.
 fn emit(signature: &Signature, path: &FilePath, evidence: String, composed: bool) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.evidence = Some(evidence.into());
@@ -80,8 +74,7 @@ fn emit(signature: &Signature, path: &FilePath, evidence: String, composed: bool
     MatchedFinding { finding, matched_text: None }
 }
 
-/// Tell why a Dependabot-named workflow runs what it should not. Takes its labels and run commands.
-/// Returns the reason, None for none, or why a search stopped.
+/// Tells why a Dependabot-named workflow runs what it should not, from its labels and run commands.
 fn impersonation_reason(labels: &[SurrogateText], runs: &[SurrogateText]) -> Result<Option<&'static str>, PatternError> {
     for label in labels {
         if compiled(&SELF_HOSTED)?.is_match_text(label.view())? {
@@ -101,9 +94,8 @@ fn impersonation_reason(labels: &[SurrogateText], runs: &[SurrogateText]) -> Res
     Ok(None)
 }
 
-/// Inspect one workflow. Takes its path, its parsed form and a lookup of signatures by kind. Returns
-/// the findings, or why a search stopped.
-fn inspect<'s>(path: &FilePath, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'s Signature>) -> Result<Vec<MatchedFinding>, PatternError> {
+/// Finds a workflow planted or impersonated for persistence, one check for each signature kind present.
+pub fn findings<'s>(path: &FilePath, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'s Signature>) -> Result<Vec<MatchedFinding>, PatternError> {
     let mut found = Vec::new();
     let runs = run_steps(document);
     if let Some(signature) = by_kind("dangerous-trigger-run-injection") {
@@ -131,39 +123,4 @@ fn inspect<'s>(path: &FilePath, document: &Value, by_kind: &dyn Fn(&str) -> Opti
         }
     }
     Ok(found)
-}
-
-/// The matcher of GitHub Actions workflows.
-pub struct WorkflowMatcher;
-
-impl Matcher for WorkflowMatcher {
-    fn handles(&self) -> &'static str {
-        "workflow-yaml"
-    }
-
-    fn partitionable(&self) -> bool {
-        true
-    }
-
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
-        let by_kind = |kind: &str| {
-            signatures.iter().rev().find(|signature| signature.get("kind").is_some_and(Value::is_truthy) && signature.text("kind") == Some(kind))
-        };
-        let mut findings = Vec::new();
-        for path in target.files() {
-            let lowered = path.shown().to_lowercase();
-            if !format!("/{}", path.shown()).contains("/.github/workflows/") || !(lowered.ends_with(".yml") || lowered.ends_with(".yaml")) {
-                continue;
-            }
-            let document = match yaml::load(&target.read_text(&path).unwrap_or_default()) {
-                Ok(document) => document,
-                Err(error) if error.is_yaml_error() => continue,
-                Err(error) => return Err(MatcherError::Unreadable { path, error: error.into() }),
-            };
-            if document.as_map().is_some() {
-                findings.extend(inspect(&path, &document, &by_kind)?);
-            }
-        }
-        Ok(findings)
-    }
 }

@@ -20,27 +20,28 @@ pub fn first_of(branches: &[String]) -> String {
 const GIT_FOLDER: &str = ".git/";
 
 impl Judgement {
-    /// Give every finding, the advisories, the informational ones and those the allowlist accepts included.
+    /// Give every finding, the advisories, the informational ones, the weaknesses and those the allowlist accepts.
     pub fn every_finding(&self) -> impl Iterator<Item = &Finding> {
-        self.findings.iter().chain(&self.advisories).chain(&self.informational).chain(self.accepted.iter().map(|accepted| &accepted.finding))
+        self.findings.iter().chain(&self.advisories).chain(&self.informational).chain(&self.weaknesses).chain(self.accepted.iter().map(|accepted| &accepted.finding))
     }
 
     /// Add the findings of the branches' own judgements, and name on each finding the branches that have it.
     pub fn add_branches(&mut self, found: Vec<Judgement>, that_have: impl Fn(&Finding) -> Vec<String>) {
         let accepted = self.accepted.iter_mut().map(|accepted| &mut accepted.finding);
-        for finding in self.findings.iter_mut().chain(&mut self.advisories).chain(&mut self.informational).chain(accepted) {
+        for finding in self.findings.iter_mut().chain(&mut self.advisories).chain(&mut self.informational).chain(&mut self.weaknesses).chain(accepted) {
             if finding.refs.is_empty() && !finding.path.as_replaced_str().starts_with(GIT_FOLDER) {
                 finding.refs = that_have(finding);
             }
         }
         for mut judged in found {
             let accepted = judged.accepted.iter_mut().map(|accepted| &mut accepted.finding);
-            for finding in judged.findings.iter_mut().chain(&mut judged.advisories).chain(&mut judged.informational).chain(accepted) {
+            for finding in judged.findings.iter_mut().chain(&mut judged.advisories).chain(&mut judged.informational).chain(&mut judged.weaknesses).chain(accepted) {
                 finding.refs = that_have(finding);
             }
             self.findings.extend(judged.findings);
             self.advisories.extend(judged.advisories);
             self.informational.extend(judged.informational);
+            self.weaknesses.extend(judged.weaknesses);
             self.accepted.extend(judged.accepted);
             for note in judged.notes {
                 if !self.notes.contains(&note) {

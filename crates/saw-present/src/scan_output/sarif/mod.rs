@@ -32,7 +32,7 @@ pub fn render_sarif(report: &ScanReport, words: &SignatureWords, release: &str) 
     let mut rules = Vec::new();
     let mut results = Vec::new();
     for result in &document.results {
-        for finding in &result.findings {
+        for finding in result.findings.iter().chain(&result.weaknesses) {
             let index = match rule_ids.iter().position(|id| *id == finding.signature_id) {
                 Some(index) => index,
                 None => {

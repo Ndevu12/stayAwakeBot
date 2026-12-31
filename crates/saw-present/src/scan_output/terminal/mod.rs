@@ -2,6 +2,7 @@
 //! counted when there are many, then what was found, the advisories and the notes.
 
 mod findings;
+mod weaknesses;
 
 use saw_model::documents::scan::{ScanDocument, TargetResult};
 use saw_model::scan_report::{ScanReport, Standing};
@@ -47,6 +48,7 @@ pub fn render_terminal(report: &ScanReport, words: &SignatureWords, layout: Term
     out.extend(table(&document, &ordered, layout));
     out.extend(findings::flagged(&ordered, words, layout));
     out.extend(findings::advised(&document, &ordered, words, layout));
+    out.extend(weaknesses::weaknesses(&ordered, words, layout));
     out.extend(findings::accepted(&document, &ordered, words, layout));
     if document.summary.suspicious > 0 {
         out.extend([String::new(), "SUSPECT: something to review by hand; saw does not report it as malware.".to_string()]);
@@ -79,6 +81,11 @@ fn header(document: &ScanDocument) -> String {
     );
     if s.advisories > 0 {
         header.push_str(&format!(" {META} {} advisories", s.advisories));
+    }
+    let weaknesses = weaknesses::count(&document.results);
+    if weaknesses > 0 {
+        let noun = if weaknesses == 1 { "weakness" } else { "weaknesses" };
+        header.push_str(&format!(" {META} {weaknesses} {noun}"));
     }
     if document.accepted() > 0 {
         header.push_str(&format!(" {META} {} accepted", document.accepted()));
