@@ -35,12 +35,22 @@ pub struct Carried<'a> {
     pub any: bool,
 }
 
-/// Classify every logged push, oldest first, and give the carried blobs whose arriving push cannot be named.
-pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> (Vec<PushEvent>, Vec<UnknownArrival>) {
+/// The logged pushes classified, the carried blobs whose arriving push cannot be named, and the logged
+/// commits the copy does not hold.
+pub struct Classified {
+    pub events: Vec<PushEvent>,
+    pub unknown_arrivals: Vec<UnknownArrival>,
+    pub missing_commits: BTreeSet<String>,
+}
+
+/// Classify every logged push, oldest first.
+pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> Classified {
     let mut ordered: Vec<&LoggedPush> = log.iter().collect();
     ordered.sort_by_key(|push| utc_microseconds(&push.timestamp).map_or((1, 0), |at| (0, at)));
     let asked: Vec<String> = ordered.iter().flat_map(|push| [push.before.clone(), push.after.clone()]).flatten().collect();
+    let asked: Vec<String> = asked.into_iter().filter(|id| !id.is_empty() && id != NO_COMMIT).collect();
     let present = if asked.is_empty() { BTreeSet::new() } else { carried.facts.existing_commits(&asked) };
+    let missing_commits = asked.into_iter().filter(|id| !present.contains(id)).collect();
     let mut events: Vec<PushEvent> = ordered.into_iter().map(|push| read_push(push, carried, &present)).collect();
     let (first_by, unknown_arrivals) = arrivals(&events, carried, &present);
     for (at, event) in events.iter_mut().enumerate() {
@@ -50,7 +60,7 @@ pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> (Vec<PushEvent>,
         event.first_arrival_of = firsts.into_iter().collect();
         event.effect = effect_of(event);
     }
-    (events, unknown_arrivals)
+    Classified { events, unknown_arrivals, missing_commits }
 }
 
 /// Read one push: the event without its first arrivals.

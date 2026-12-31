@@ -118,6 +118,8 @@ pub fn unknown_arrival_line(arrival: &UnknownArrival) -> Line {
         (UnknownArrivalReason::PushPartlyRead, None, _) => vec![words("arrived at a time the push log does not give; the push that brought it could not be fully read")],
         (UnknownArrivalReason::BeforeTheLog, Some(time), _) => vec![words("arrived before GitHub's push log begins ("), value(time), words(")")],
         (UnknownArrivalReason::BeforeTheLog, None, _) => vec![words("arrived before GitHub's push log begins")],
+        (UnknownArrivalReason::BeforeAPush, Some(time), _) => vec![words("was there before "), value(time), words(", when a logged push started from a commit holding it, and no earlier logged push brought it")],
+        (UnknownArrivalReason::BeforeAPush, None, _) => vec![words("was there before a logged push that started from a commit holding it, and no earlier logged push brought it")],
         (UnknownArrivalReason::OutsideTheLog, _, Some(place)) if ref_kind(place) == RefKind::PullRequest => {
             let number = place.trim_start_matches("refs/pull/").split('/').next().unwrap_or(place);
             vec![words("came through pull request "), value(number), words(", from outside the push log")]

@@ -52,7 +52,8 @@ was found, its line and the incident report give that state and say what could n
 
 An account is named for bringing a payload only when the push log shows how the payload reached every
 branch, tag, pull request and other ref that holds it. When it does not, or when the first push that holds
-it could not be fully read, or the payload was already there when GitHub's push log begins, the incident
+it could not be fully read, or a logged push started from a commit holding it before any logged push
+brought it, or the payload was already there when GitHub's push log begins, the incident
 report says where it sits and when it was there by, and names no account for it. When any repository
 holds such a payload, the first bad change is not named, and the report gives the earliest time the push
 log shows infected content. The timeline marks each push that could not be fully read.

@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_engine::scan::JudgedBlob;
-use saw_model::documents::investigation::{CarryingCommit, PushEvent, RefState, RepositoryInvestigation, StoredPayload};
+use saw_model::documents::investigation::{CarryingCommit, RefState, RepositoryInvestigation, StoredPayload};
 
 use super::carrying::carrying_commits;
-use super::events::{Carried, OVERWRITTEN_UNKNOWN, PUSHED_UNKNOWN, classified};
+use super::events::{Carried, Classified, classified};
 use super::git_facts::{GitFacts, TipBlobs};
 use super::push_log::LoggedPush;
 use super::states::{BRANCHES, Missing, ref_states, repository_state};
@@ -38,8 +38,9 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let carrying = if carried.is_empty() { BTreeMap::new() } else { carrying_commits(&facts.written_against_parents(), &carried, &commit) };
     let tips = TipBlobs::new(facts, &carried);
     let refs = if carried.is_empty() { Vec::new() } else { ref_states(facts, &carrying.keys().cloned().collect(), &tips) };
-    let (events, unknown_arrivals) = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, places: &refs, any: !carried.is_empty() });
-    let (state, incomplete) = repository_state(&refs, stored, &Missing { unretrievable: &collected.unretrievable, from_the_copy: missing_from_the_copy(&events, &collected.unretrievable) });
+    let Classified { events, unknown_arrivals, missing_commits } = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, places: &refs, any: !carried.is_empty() });
+    let from_the_copy = missing_commits.iter().filter(|commit| !collected.unretrievable.contains(commit)).count();
+    let (state, incomplete) = repository_state(&refs, stored, &Missing { unretrievable: &collected.unretrievable, from_the_copy });
     let unreachable_blobs = unreachable(&carried, &refs, carrying.values());
     let mut sha256_of = BTreeMap::new();
     let mut described = |blob: &String, judged: &JudgedBlob| {
@@ -72,20 +73,6 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         push_log_from,
     };
     Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }
-}
-
-/// Give the logged commits the copy does not hold, besides those GitHub no longer serves.
-fn missing_from_the_copy(events: &[PushEvent], unretrievable: &[String]) -> usize {
-    let missing: BTreeSet<&String> = events
-        .iter()
-        .filter_map(|event| match event.unknown.as_deref() {
-            Some(OVERWRITTEN_UNKNOWN) => Some(&event.before),
-            Some(PUSHED_UNKNOWN) => Some(&event.after),
-            _ => None,
-        })
-        .filter(|commit| !unretrievable.contains(commit))
-        .collect();
-    missing.len()
 }
 
 /// Give the carried blobs no ref's tip holds and no carrying commit brought.

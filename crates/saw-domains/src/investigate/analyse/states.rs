@@ -41,7 +41,7 @@ pub struct Missing<'a> {
 /// could not hold, with why it could not be checked when only review or nothing is proven.
 pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Missing<'_>) -> (RepositoryState, Option<String>) {
     let proven = proven_state(states, stored);
-    if !matches!(proven, RepositoryState::Review | RepositoryState::Clean) {
+    if proven_harm(proven) {
         return (proven, None);
     }
     let mut gaps = Vec::new();
@@ -59,6 +59,11 @@ pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Mis
     }
     let review = if proven == RepositoryState::Review { format!("; {} stored files need review", stored.review.len()) } else { String::new() };
     (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}{review}", gaps.join("; "))))
+}
+
+/// Tell whether a state proves infected content, which an incomplete reading never hides.
+pub fn proven_harm(state: RepositoryState) -> bool {
+    matches!(state, RepositoryState::InfectedNow | RepositoryState::TracesAtTip | RepositoryState::CompromisedHistory | RepositoryState::ResidueOnly)
 }
 
 /// Give the worst state the carrying refs and stored blobs prove, never clean or to review while it

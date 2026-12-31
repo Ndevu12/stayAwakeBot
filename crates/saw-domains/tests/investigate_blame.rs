@@ -13,6 +13,7 @@ use saw_domains::investigate::analyse::indicators::indicators;
 use saw_domains::investigate::analyse::push_log::LoggedPush;
 use saw_domains::investigate::analyse::repository::{Collected, investigated};
 use saw_domains::investigate::analyse::spread::entry;
+use saw_domains::investigate::analyse::states::proven_harm;
 use saw_domains::investigate::analyse::stored::StoredBlobs;
 use saw_engine::scan::{BlobFinding, JudgedBlob, StoredJudgement};
 use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryInvestigation, RepositoryState, UnknownArrivalReason};
@@ -123,4 +124,57 @@ fn files_to_review_with_unread_versions_could_not_be_checked() {
     repo.named("refs/heads/main", "c0");
     let found = investigate("app", &repo, &[], &stored(&[("r", Confidence::Heuristic)], &["a.bin", "b.bin"]));
     assert_eq!((found.state, found.not_checked.as_deref()), (RepositoryState::NotChecked, Some("its reading is incomplete: 2 stored versions could not be read; 1 stored files need review")));
+}
+
+#[test]
+fn a_push_from_a_stale_clone_after_a_clean_up_overwrote_an_unlogged_payload_accuses_no_one() {
+    let mut repo = infected();
+    repo.commit("cleaned", &["c0"], &["k", "m"], &[&[("m", "notes.md")]]);
+    repo.commit("stale", &["c1"], &["k", "p", "n"], &[&[("n", "new.md")]]);
+    repo.named("refs/heads/main", "stale");
+    let mut unrelated = push("branch_creation", "dev", "2025-01-01T00:00:00Z", None, Some("c0"));
+    unrelated.reference = Some("refs/heads/docs".into());
+    let log = [unrelated, push("force_push", "cleaner5", AT, Some("c1"), Some("cleaned")), push("force_push", "alice5", "2025-01-01T00:02:00Z", Some("cleaned"), Some("stale"))];
+    let found = investigate("app", &repo, &log, &payload());
+    accuses_no_one(&found);
+    assert_eq!(found.events.iter().map(|event| event.effect).collect::<Vec<_>>(), [PushEffect::None, PushEffect::RemovedFromTip, PushEffect::RePushed]);
+    let arrivals: Vec<(UnknownArrivalReason, Option<&str>)> = found.unknown_arrivals.iter().map(|arrival| (arrival.reason, arrival.by.as_deref())).collect();
+    assert_eq!(arrivals, [(UnknownArrivalReason::BeforeAPush, Some(AT))]);
+}
+
+#[test]
+fn a_pull_request_or_tag_explains_a_payload_only_when_built_later_on_the_push_that_held_it() {
+    let log = [push("push", "alice6", AT, Some("c0"), Some("c1"))];
+    let with = |place: &str, commit: &str| {
+        let mut held = infected();
+        held.commit("later", &["c1"], &["k", "p", "n"], &[&[("n", "new.md")]]);
+        held.named("refs/heads/main", "c1");
+        held.named(place, commit);
+        investigate("app", &held, &log, &payload())
+    };
+    let fork = with("refs/pull/1/head", "c1");
+    accuses_no_one(&fork);
+    assert_eq!(unexplained(&fork), [(UnknownArrivalReason::OutsideTheLog, Some("refs/pull/1/head".to_string()))]);
+    let tagged_on_it = with("refs/tags/v1", "c1");
+    assert_eq!(unexplained(&tagged_on_it), [(UnknownArrivalReason::OutsideTheLog, Some("refs/tags/v1".to_string()))]);
+    for (place, commit) in [("refs/tags/v1", "later"), ("refs/pull/2/head", "later")] {
+        let built_later = with(place, commit);
+        assert!(built_later.unknown_arrivals.is_empty() && built_later.events[0].pushed_a_payload(), "{place}: {built_later:?}");
+    }
+}
+
+#[test]
+fn a_logged_commit_missing_from_the_copy_counts_whatever_else_its_push_could_not_give() {
+    let mut repo = infected();
+    repo.named("refs/heads/main", "c0");
+    let log = [push("push", "dev", "2026-06-02 10:00", Some("c0"), Some("gone")), push("force_push", "dev", "yesterday", Some("lost"), Some("c0"))];
+    let found = investigate("app", &repo, &log, &stored(&[], &[]));
+    assert_eq!((found.state, found.not_checked.as_deref()), (RepositoryState::NotChecked, Some("its reading is incomplete: 2 commits the push log names are missing from its copy")));
+}
+
+#[test]
+fn only_infected_content_outranks_an_incomplete_reading() {
+    for (state, kept) in [(RepositoryState::ResidueOnly, true), (RepositoryState::InfectedNow, true), (RepositoryState::Review, false), (RepositoryState::Clean, false)] {
+        assert_eq!(proven_harm(state), kept, "{state:?}");
+    }
 }

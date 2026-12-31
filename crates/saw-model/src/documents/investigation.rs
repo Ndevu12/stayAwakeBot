@@ -105,6 +105,8 @@ pub enum UnknownArrivalReason {
     PushPartlyRead,
     /// It was there before GitHub's push log begins.
     BeforeTheLog,
+    /// A logged push started from a commit holding it, and no earlier logged push brought it.
+    BeforeAPush,
     /// A ref holds it that the push log does not show receiving it.
     OutsideTheLog,
 }

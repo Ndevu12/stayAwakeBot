@@ -27,7 +27,7 @@ use saw_model::documents::investigation::{Investigation, RepositoryState};
 use evidence::CollectedRepository;
 use git_facts::NoRepository;
 use repository::{Collected, Investigated, investigated};
-use states::state_rank;
+use states::{proven_harm, state_rank};
 use stored::StoredBlobs;
 
 /// When an investigation was made and by which saw.
@@ -100,7 +100,7 @@ fn checked_copy(run: &LocalRun<'_>, bundle: &Path, named: &Collected<'_>) -> Res
     let facts = EvidenceRepository::new(run.git, &repo);
     let mut done = investigated(named.clone(), &facts, &stored);
     match facts.faults().first() {
-        Some(fault) if state_rank(done.repository.state) < state_rank(RepositoryState::NotChecked) => {
+        Some(fault) if proven_harm(done.repository.state) => {
             done.repository.partly_read = Some(format!("its copy could not be fully read: {fault}"));
             Ok(done)
         }
