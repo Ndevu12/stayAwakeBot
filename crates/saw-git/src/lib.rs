@@ -28,6 +28,7 @@ pub mod hook_settings;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;
+pub mod mirror_recovery;
 pub mod naming;
 pub mod notice;
 pub mod object_batch;
