@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use saw_engine::scan::JudgedBlob;
 use saw_model::documents::investigation::{RepositoryInvestigation, StoredPayload};
 
 use super::carrying::carrying_commits;
@@ -10,14 +11,14 @@ use super::events::{Carried, classified};
 use super::git_facts::{GitFacts, TipBlobs};
 use super::push_log::LoggedPush;
 use super::states::{BRANCHES, ref_states, repository_state};
-use super::stored::StoredBlobs;
+use super::stored::{StoredBlobs, signature_ids};
 
 /// What one repository's investigation gives besides its document part.
 pub struct Investigated {
     pub repository: RepositoryInvestigation,
     /// The sha256 of each carried blob's file.
     pub sha256_of: BTreeMap<String, String>,
-    /// The branches whose tip holds a workflow weakness.
+    /// The branches whose tip holds a workflow that runs outsiders' code with the repository's secrets.
     pub weak_workflows: Vec<String>,
 }
 
@@ -39,40 +40,39 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let state = repository_state(&refs, stored);
     let events = classified(collected.log, &Carried { facts, carrying: &carrying, confirmed: &stored.confirmed, tips: &tips, any: !carried.is_empty() });
     let mut sha256_of = BTreeMap::new();
-    let mut payload_blobs = Vec::new();
-    for (blob, judged) in &stored.carried {
+    let mut described = |blob: &String, judged: &JudgedBlob| {
         let file = facts.blob_file(blob);
-        if let Some(file) = &file {
-            sha256_of.insert(blob.clone(), file.sha256.clone());
+        let bytes = file.as_ref().map_or(0, |file| file.bytes);
+        if let Some(file) = file {
+            sha256_of.insert(blob.clone(), file.sha256);
         }
-        payload_blobs.push(StoredPayload {
-            blob: blob.clone(),
-            signature_ids: stored.signature_ids(blob),
-            confirmed: stored.confirmed.contains(blob),
-            paths: judged.paths.iter().cloned().collect(),
-            bytes: file.map_or(0, |file| file.bytes),
-        });
-    }
+        StoredPayload { blob: blob.clone(), signature_ids: signature_ids(judged), confirmed: stored.confirmed.contains(blob), paths: judged.paths.iter().cloned().collect(), bytes }
+    };
+    let payload_blobs: Vec<StoredPayload> = stored.carried.iter().map(|(blob, judged)| described(blob, judged)).collect();
+    let review_blobs: Vec<StoredPayload> = stored.review.iter().map(|(blob, judged)| described(blob, judged)).collect();
+    sha256_of.retain(|blob, _| stored.carried.contains_key(blob));
     let push_log_from = collected.log.iter().map(|push| push.timestamp.clone()).min();
     let repository = RepositoryInvestigation {
         account: collected.account.to_string(),
         name: collected.name.to_string(),
         state,
         payload_blobs,
+        review_blobs,
         carrying_commits: carrying.into_values().collect(),
         refs,
         events,
         unretrievable: collected.unretrievable,
+        unread_versions: stored.unread_versions,
         push_log_from,
     };
-    Investigated { repository, sha256_of, weak_workflows: weak_workflows(facts, &stored.weaknesses) }
+    Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }
 }
 
-/// Name each branch whose tip holds a blob a workflow weakness names.
-fn weak_workflows(facts: &dyn GitFacts, weaknesses: &BTreeSet<String>) -> Vec<String> {
-    if weaknesses.is_empty() {
+/// Name each branch whose tip holds a workflow that runs outsiders' code with the repository's secrets.
+fn outsiders_workflows(facts: &dyn GitFacts, workflows: &BTreeSet<String>) -> Vec<String> {
+    if workflows.is_empty() {
         return Vec::new();
     }
-    let tips = TipBlobs::new(facts, weaknesses);
+    let tips = TipBlobs::new(facts, workflows);
     facts.refs().into_iter().filter(|(reference, commit)| reference.starts_with(BRANCHES) && !tips.of(commit).is_empty()).map(|(reference, _)| reference).collect()
 }

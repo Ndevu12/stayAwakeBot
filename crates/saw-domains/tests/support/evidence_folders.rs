@@ -106,3 +106,22 @@ pub fn collected(isolated: &Isolated, repo: &Path, evidence: &Path, account: &st
 pub fn logged(kind: &str, actor: &str, time: &str, before: &str, after: &str) -> String {
     format!(r#"{{"id": 1, "before": "{before}", "after": "{after}", "ref": "refs/heads/main", "timestamp": "{time}", "activity_type": "{kind}", "actor": {{"login": "{actor}"}}}}"#)
 }
+
+/// Write the manifest collection writes: every file under the evidence with its size and sha256.
+pub fn manifested(evidence: &Path, accounts: &[&str]) {
+    use saw_model::documents::evidence_manifest::{EvidenceFile, EvidenceManifest, MANIFEST_FILE};
+    use sha2::{Digest, Sha256};
+    let mut files = Vec::new();
+    for account in accounts {
+        let mut names: Vec<String> = fs::read_dir(evidence.join(account)).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        for name in names {
+            let bytes = fs::read(evidence.join(account).join(&name)).unwrap();
+            let sha256: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+            let (path, collected_at) = (format!("{account}/{name}"), "2026-12-31T00:00:00Z".to_string());
+            files.push(EvidenceFile { source: format!("https://github.com/{path}"), path, sha256, bytes: bytes.len() as u64, collected_at });
+        }
+    }
+    let manifest = EvidenceManifest { saw_version: "test".into(), collected_at: "2026-12-31T00:00:00Z".into(), accounts: accounts.iter().map(|account| account.to_string()).collect(), files };
+    fs::write(evidence.join(MANIFEST_FILE), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+}

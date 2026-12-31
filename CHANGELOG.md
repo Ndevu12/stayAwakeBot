@@ -23,6 +23,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan --base` tells a finding in a commit that only another branch holds from one the change brings: it says `in history this checkout does not hold`, and `--json` marks it `outside_checked_out_history`.
 - `saw scan --history` reads a GitHub repository you name whole: every branch, tag and earlier commit, and the head of every pull request, a version a later push hid from its branch included.
 - `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
+- `saw investigate --org NAME` or `--user NAME` copies a compromised account's repositories and push logs from GitHub, analyses them on this machine and writes the incident, clean-up, indicator and timeline reports; `--from` analyses collected evidence again, offline.
 
 ### Changed
 

@@ -43,7 +43,7 @@ fn repository(account: &str, name: &str, state: RepositoryState, refs: Vec<RefSt
     } else {
         vec![StoredPayload { blob: PAYLOAD_BLOB.to_string(), signature_ids: texts(&["known-worm-loader"]), confirmed: true, paths: texts(&[PAYLOAD_PATH, "package.json"]), bytes: 4096 }]
     };
-    RepositoryInvestigation { account: account.to_string(), name: name.to_string(), state, payload_blobs, carrying_commits: commits, refs, events, unretrievable: Vec::new(), push_log_from }
+    RepositoryInvestigation { account: account.to_string(), name: name.to_string(), state, payload_blobs, review_blobs: Vec::new(), carrying_commits: commits, refs, events, unretrievable: Vec::new(), unread_versions: 0, push_log_from }
 }
 
 fn reference(name: &str, at_tip: bool) -> RefState {
@@ -71,7 +71,7 @@ pub fn investigation() -> Investigation {
             push("2026-11-12T10:05:00Z", "force_push", ACTORS[1], "refs/heads/main", &[ENTRY_COMMIT], &[], (Some(true), Some(true)), None, PushEffect::RePushed),
         ],
     );
-    let api = repository(
+    let mut api = repository(
         "example-org",
         "api",
         RepositoryState::CompromisedHistory,
@@ -79,6 +79,7 @@ pub fn investigation() -> Investigation {
         vec![carrying(FORGED_MERGE, AUTHORS[1], true)],
         vec![push("2026-11-12T10:05:40Z", "force_push", ACTORS[1], "refs/heads/main", &[], &[], (Some(true), Some(false)), None, PushEffect::RemovedFromTip)],
     );
+    api.review_blobs = vec![StoredPayload { blob: "e".repeat(40), signature_ids: texts(&["oversized-config-line"]), confirmed: false, paths: texts(&["vite.config.js"]), bytes: 9000 }];
     let mut tools = repository(
         "dev-beta",
         "tools",
@@ -88,6 +89,7 @@ pub fn investigation() -> Investigation {
         vec![push("2026-11-12T10:06:30Z", "force_push", ACTORS[1], "refs/heads/dev", &[], &[], (None, Some(false)), Some("overwritten commit not retrievable"), PushEffect::None)],
     );
     tools.unretrievable = texts(&[LOST_COMMIT]);
+    tools.unread_versions = 3;
     let notes = repository("dev-beta", "notes", RepositoryState::Clean, Vec::new(), Vec::new(), vec![push("2026-11-01T08:00:00Z", "push", ACTORS[1], "refs/heads/main", &[], &[], (Some(false), Some(false)), None, PushEffect::None)]);
     Investigation {
         generated_at: "2026-12-31T09:00:00Z".to_string(),
@@ -97,7 +99,7 @@ pub fn investigation() -> Investigation {
         bursts: vec![ForcePushBurst { actor: ACTORS[1].to_string(), start: "2026-11-12T10:05:00Z".to_string(), count: 3, targets: texts(&["example-org/web:main", "example-org/api:main", "dev-beta/tools:dev"]) }],
         entry: Some(Entry { account: "example-org".to_string(), repository: "web".to_string(), time: "2026-11-12T10:00:00Z".to_string(), actor: Some(ACTORS[0].to_string()), reference: "refs/heads/main".to_string(), commit: ENTRY_COMMIT.to_string(), blobs: texts(&[PAYLOAD_BLOB]), how: PushEffect::NewPayload }),
         at_risk: vec![
-            AtRisk { account: "dev-beta".to_string(), repository: "notes".to_string(), reasons: texts(&["dev-alpha pushed a new payload to example-org/web and can push here"]) },
+            AtRisk { account: "dev-beta".to_string(), repository: "notes".to_string(), reasons: texts(&["dev-alpha pushed to it before, and pushed a new payload to example-org/web"]) },
             AtRisk { account: "example-org".to_string(), repository: "api".to_string(), reasons: texts(&["it shares a carrying commit with example-org/web"]) },
         ],
         indicators: vec![

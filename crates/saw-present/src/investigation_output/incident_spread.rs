@@ -4,7 +4,7 @@ use saw_model::documents::investigation::{Investigation, PushEffect, PushEvent, 
 
 use super::incident::actor_line;
 use super::story::{Block, Line, Section, prose, sentence, value, value_list, words};
-use super::words::{branch_name, effect_words, full_name, push_kind_words, short_id, state_words};
+use super::words::{branch_name, counted, effect_words, full_name, push_kind_words, short_id, state_words};
 
 /// Give the spread: the accounts used, the bursts, every push that moved infected content, forged merges and erased commits.
 pub fn spread(investigation: &Investigation) -> Section {
@@ -69,7 +69,28 @@ pub fn now(investigation: &Investigation) -> Section {
         })
         .collect();
     let header = vec!["Repository", "State", "Branches infected now", "Branches with infected history", "Other refs that carry it", "Push log starts"];
-    Section { heading: "Now".to_string(), blocks: vec![Block::Table { header, rows }] }
+    let mut blocks = vec![Block::Table { header, rows }];
+    let notes = unchecked_and_review(investigation);
+    if !notes.is_empty() {
+        blocks.push(Block::Items(notes));
+    }
+    Section { heading: "Now".to_string(), blocks }
+}
+
+/// Give a line for each repository whose history was not all checked, and for each file left to review.
+fn unchecked_and_review(investigation: &Investigation) -> Vec<Line> {
+    let mut notes = Vec::new();
+    for repository in &investigation.repositories {
+        if repository.unread_versions > 0 {
+            let count = counted(repository.unread_versions as usize, "stored version", "stored versions");
+            notes.push([vec![value(full_name(repository))], sentence(format!(": part of its history could not be checked: {count} could not be read."))].concat());
+        }
+        for blob in &repository.review_blobs {
+            let place = [vec![value(full_name(repository))], sentence(": "), value_list(&blob.paths)].concat();
+            notes.push([place, sentence(" needs review: a finding the engine did not confirm ("), value_list(&blob.signature_ids), sentence(").")].concat());
+        }
+    }
+    notes
 }
 
 /// Give the repositories at risk, each with its reasons.

@@ -41,8 +41,8 @@ pub fn analyse(evidence: &Path, session: &ScanSession, policy: &Policy, made: Ma
     let run = LocalRun { signatures: &payload, ..session.local_run(policy, false) };
     let accounts = evidence::accounts(evidence)?;
     let mut investigated_ones = Vec::new();
-    for account in &accounts {
-        for collected in evidence::repositories(evidence, account)? {
+    for folder in &evidence::account_folders(evidence)? {
+        for collected in evidence::repositories(evidence, folder)? {
             investigated_ones.push(repository_investigated(&run, collected)?);
         }
     }

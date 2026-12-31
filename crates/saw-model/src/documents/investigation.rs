@@ -24,10 +24,14 @@ pub struct RepositoryInvestigation {
     pub name: String,
     pub state: RepositoryState,
     pub payload_blobs: Vec<StoredPayload>,
+    /// The stored blobs only a heuristic finding names, none of it a weakness.
+    pub review_blobs: Vec<StoredPayload>,
     pub carrying_commits: Vec<CarryingCommit>,
     pub refs: Vec<RefState>,
     pub events: Vec<PushEvent>,
     pub unretrievable: Vec<String>,
+    /// The stored versions the engine could not read.
+    pub unread_versions: u64,
     pub push_log_from: Option<String>,
 }
 

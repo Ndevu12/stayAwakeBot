@@ -1,0 +1,26 @@
+//! The line `saw investigate` prints for each repository: its state and what to do next.
+
+use saw_model::documents::investigation::{Investigation, RepositoryInvestigation, RepositoryState};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{PLAIN_LIMIT, plain};
+
+use super::words::{full_name, state_words};
+
+/// Give one plain line per repository, in the order the investigation lists them.
+pub fn repository_lines(investigation: &Investigation) -> Vec<String> {
+    investigation.repositories.iter().map(repository_line).collect()
+}
+
+fn repository_line(repository: &RepositoryInvestigation) -> String {
+    let name = plain(&SurrogateText::from(full_name(repository).as_str()), PLAIN_LIMIT);
+    let history_note = if repository.unread_versions > 0 { " Part of its history could not be checked." } else { "" };
+    format!("{name}: {}. {}{history_note}", state_words(repository.state), next_step(repository.state))
+}
+
+fn next_step(state: RepositoryState) -> &'static str {
+    match state {
+        RepositoryState::InfectedNow | RepositoryState::TracesAtTip | RepositoryState::CompromisedHistory | RepositoryState::ResidueOnly => "Follow its steps in cleanup.md.",
+        RepositoryState::Review => "Run saw scan on a clone of it and read what it found.",
+        RepositoryState::Clean => "Nothing to do.",
+    }
+}

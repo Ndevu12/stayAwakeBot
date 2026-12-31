@@ -1,5 +1,5 @@
 ---
-description: Every saw command and flag, documented once: scan, fix, discard, audit, harden, guard, hook, auth, db, search, intro, doctor, serve, mcp, capabilities and completion.
+description: Every saw command and flag, documented once: scan, fix, discard, investigate, audit, harden, guard, hook, auth, db, search, intro, doctor, serve, mcp, capabilities and completion.
 ---
 
 # `saw` command reference
@@ -24,6 +24,7 @@ alias, for scripts where a three-letter name might clash on `PATH`.
 | [`fix`](fix.md) | Prepare the cleanup on a `security/auto-clean` branch; on confirmed infection also removes the installed tree in this repository | that branch; the installed tree, build outputs, and lockfile in this repository (lockfile kept on CI); pushes with `--pr` |
 | [`fix amend`](amend.md) | Amend the infected commits and force-update the branches they sat on. **Force-updates the remote** | the branches that carried those commits, on the remote |
 | [`discard`](discard.md) | Undo `saw fix` | git / GitHub API |
+| [`investigate`](investigate.md) | Investigate a compromised GitHub account and write the incident reports | its own output folder |
 | [`audit`](audit.md) | Machine hygiene, start-up surface, branch protection | read-only |
 | [`harden`](harden.md) | Put saw's controls in place on this machine | this machine |
 | [`watch`](watch.md) | One unattended pass: end identified code, remember the rest | this machine |

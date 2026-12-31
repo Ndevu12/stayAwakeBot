@@ -12,7 +12,7 @@ use saw_domains::investigate::analyse::events::{OVERWRITTEN_UNKNOWN, PUSHED_UNKN
 use saw_domains::investigate::analyse::push_log::LoggedPush;
 use saw_domains::investigate::analyse::repository::{Collected, investigated};
 use saw_domains::investigate::analyse::stored::StoredBlobs;
-use saw_engine::scan::{BlobFinding, JudgedBlob};
+use saw_engine::scan::{BlobFinding, JudgedBlob, StoredJudgement};
 use saw_model::documents::investigation::{PushEffect, RepositoryInvestigation, RepositoryState};
 use saw_model::finding::Confidence;
 use support::investigation_facts::{MemoryRepository, id, push};
@@ -22,13 +22,13 @@ fn stored() -> StoredBlobs {
     let judged = |name: &str, confidence: Confidence| JudgedBlob {
         blob: id(name),
         paths: BTreeSet::from([format!("{name}.js")]),
-        findings: vec![BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence }],
+        findings: vec![BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence, weakness: false }],
     };
     let mut stored = StoredBlobs::default();
     stored.carried.insert(id("p"), judged("p", Confidence::Confirmed));
     stored.carried.insert(id("t"), judged("t", Confidence::Residue));
     stored.confirmed.insert(id("p"));
-    stored.review.insert(id("r"));
+    stored.review.insert(id("r"), judged("r", Confidence::Heuristic));
     stored
 }
 
@@ -130,9 +130,31 @@ fn a_merge_carries_only_what_is_new_against_every_parent() {
 fn a_repository_with_nothing_carried_is_review_or_clean() {
     let mut repo = history();
     repo.named("refs/heads/main", "c0");
-    let review = StoredBlobs { review: BTreeSet::from([id("r")]), ..StoredBlobs::default() };
+    let review = StoredBlobs { review: stored().review, ..StoredBlobs::default() };
     let found = investigate(&repo, &[push("push", "a", "2025-01-01T00:01:00Z", Some("c0"), Some("c1"))], &review);
     assert_eq!((found.state, effects(&found)), (RepositoryState::Review, vec![PushEffect::None]));
+    assert_eq!(found.review_blobs.iter().map(|blob| (blob.blob.clone(), blob.confirmed, blob.bytes)).collect::<Vec<_>>(), [(id("r"), false, 10)]);
     assert_eq!(found.events[0].before_tip_carries, None);
     assert_eq!(investigate(&repo, &[], &StoredBlobs::default()).state, RepositoryState::Clean);
+}
+
+#[test]
+fn a_weakness_alone_leaves_a_repository_clean_and_unread_versions_are_counted() {
+    let weak = |name: &str, signature: &str, category: &str| JudgedBlob {
+        blob: id(name),
+        paths: BTreeSet::from([format!("{name}.yml")]),
+        findings: vec![BlobFinding { signature_id: signature.into(), category: category.into(), confidence: Confidence::Heuristic, weakness: true }],
+    };
+    let judgement = StoredJudgement {
+        blobs: vec![weak("w", "workflow-unpinned-action", "workflow-autorun"), weak("s", "config-credential-default", "committed-secret")],
+        unread: BTreeSet::from(["app/big.bin".to_string()]),
+        enumerated: true,
+    };
+    let stored = StoredBlobs::of(&judgement);
+    assert!(stored.carried.is_empty() && stored.review.is_empty(), "{stored:?}");
+    let mut repo = history();
+    repo.named("refs/heads/main", "c0");
+    let found = investigate(&repo, &[], &stored);
+    assert_eq!((found.state, found.review_blobs.len(), found.unread_versions), (RepositoryState::Clean, 0, 1));
+    assert_eq!(StoredBlobs::of(&StoredJudgement { enumerated: false, ..StoredJudgement::default() }).unread_versions, 1);
 }

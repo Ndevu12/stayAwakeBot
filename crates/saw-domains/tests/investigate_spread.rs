@@ -27,7 +27,7 @@ fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
 }
 
 fn repository(name: &str, state: RepositoryState, events: Vec<PushEvent>) -> RepositoryInvestigation {
-    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), push_log_from: None }
+    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unread_versions: 0, push_log_from: None }
 }
 
 fn carrying(commit: &str) -> CarryingCommit {
@@ -70,7 +70,7 @@ fn each_rule_puts_a_repository_at_risk_with_its_reason() {
     let found = at_risk(&[infected, pushed_to, pulled, workflows, sharing], &weak);
     let reasons: BTreeMap<String, Vec<String>> = found.into_iter().map(|risk| (risk.repository, risk.reasons)).collect();
     assert_eq!(reasons.keys().collect::<Vec<_>>(), ["pulled", "pushed-to", "sharing", "workflows"]);
-    assert_eq!(reasons["pushed-to"], ["mallory pushed a new payload to acct/infected and can push here"]);
+    assert_eq!(reasons["pushed-to"], ["mallory pushed to it before, and pushed a new payload to acct/infected"]);
     assert_eq!(reasons["pulled"], ["pull request ref refs/pull/3/head carries a worm's blob while every branch tip is clean"]);
     assert_eq!(reasons["workflows"], ["a workflow on refs/heads/main runs on outsiders' events with the repository's secrets"]);
     assert_eq!(reasons["sharing"], [format!("shares carrying commit {} with acct/infected, which is infected now", "c".repeat(12))]);

@@ -27,14 +27,14 @@ pub fn at_risk(repositories: &[RepositoryInvestigation], weak_workflows: &BTreeM
         .collect()
 }
 
-/// Name each account that pushed a new payload to another repository and has pushed to this one.
+/// Name each account that pushed a new payload to another repository and pushed to this one before.
 fn pushers_of_a_payload_elsewhere(repository: &RepositoryInvestigation, repositories: &[RepositoryInvestigation]) -> Vec<String> {
     let pushers: BTreeSet<&str> = repository.events.iter().filter_map(|event| event.actor.as_deref()).collect();
     let mut given = BTreeSet::new();
     for other in repositories.iter().filter(|other| full_name(other) != full_name(repository)) {
         for event in other.events.iter().filter(|event| event.new_payload) {
             if let Some(actor) = event.actor.as_deref().filter(|actor| pushers.contains(actor)) {
-                given.insert(format!("{actor} pushed a new payload to {} and can push here", full_name(other)));
+                given.insert(format!("{actor} pushed to it before, and pushed a new payload to {}", full_name(other)));
             }
         }
     }

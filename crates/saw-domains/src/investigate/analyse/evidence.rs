@@ -42,6 +42,11 @@ pub fn accounts(evidence: &Path) -> Result<Vec<String>, String> {
             return Ok(read.accounts);
         }
     }
+    account_folders(evidence)
+}
+
+/// Give each account folder the evidence holds, in name order.
+pub fn account_folders(evidence: &Path) -> Result<Vec<String>, String> {
     let listed = fs::read_dir(evidence).map_err(|error| format!("{}: {error}", evidence.display()))?;
     let mut folders: Vec<String> = listed.filter_map(Result::ok).filter(|entry| entry.path().is_dir()).filter_map(|entry| entry.file_name().into_string().ok()).collect();
     folders.sort();

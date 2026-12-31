@@ -88,6 +88,7 @@ fn run_command(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
         "scan" => Some(run_scan(parsed, argv)),
         "fix" => Some(run_with_fix_needs("fix", |needs| commands::fix::run(parsed, needs))),
         "discard" => Some(run_with_fix_needs("discard", |needs| commands::discard::run(parsed, needs))),
+        "investigate" => Some(run_with_fix_needs("investigate", |needs| commands::investigate::run(parsed, needs))),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
         "govern" => commands::govern::run(parsed),

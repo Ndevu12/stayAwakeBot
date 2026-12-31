@@ -149,4 +149,9 @@ fn the_incident_names_the_entry_and_every_repository_state_in_plain_words() {
     let headings: Vec<&str> = incident.lines().filter(|line| line.starts_with("## ")).collect();
     assert_eq!(headings, ["## What happened", "## Entry", "## Spread", "## Now", "## At risk", "## Clean-up order", "## What only GitHub Support can do"]);
     assert!(!incident.to_lowercase().contains("rotate"));
+    assert!(incident.contains("- `dev-beta/tools`: part of its history could not be checked: 3 stored versions could not be read."), "{incident}");
+    assert!(incident.contains("- `example-org/api`: `vite.config.js` needs review: a finding the engine did not confirm (`oversized-config-line`)."), "{incident}");
+    assert!(report("incident.html").contains("part of its history could not be checked"));
+    let document = report("investigation.json");
+    assert!(document.contains("\"unread_versions\": 3") && document.contains("\"review_blobs\""), "{document}");
 }

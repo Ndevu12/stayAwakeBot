@@ -13,6 +13,7 @@ pub mod redaction;
 mod stix;
 pub mod stix_ids;
 mod story;
+mod summary_lines;
 mod timeline;
 mod words;
 
@@ -24,6 +25,7 @@ use saw_platform::sandbox::write::{AtALink, Mode, make_folder, replace};
 use saw_utils::json::writing::{Style, to_string};
 
 pub use indicators_csv::INDICATOR_COLUMNS;
+pub use summary_lines::repository_lines;
 pub use timeline::TIMELINE_COLUMNS;
 
 /// The folder under the output the reports are written into.
