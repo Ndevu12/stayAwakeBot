@@ -305,9 +305,9 @@ registered! {
     /// Clone a GitHub repository with its whole history, every branch and its tags, no hooks, into a folder of a saw run.
     CLONE_GITHUB_WHOLE = operator_push("clone", &[Fixed("--quiet"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository), Value(RunFolderPath)])
         .given_saw_settings();
-    /// Fetch every pull request's head from a GitHub repository into the origin's remote-tracking refs, in a clone saw made.
+    /// Fetch every pull request's head from a GitHub repository into refs of their own beside the branches, in a clone saw made.
     FETCH_GITHUB_PULL_HEADS = operator_push("fetch", &[
-        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--"), Value(GithubRepository), Fixed("+refs/pull/*/head:refs/remotes/origin/pull/*"),
+        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--"), Value(GithubRepository), Fixed("+refs/pull/*/head:refs/remotes/saw-pull/*"),
     ])
     .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
