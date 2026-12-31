@@ -12,6 +12,7 @@ use saw_platform::env::process_environment;
 use saw_platform::network::github::repositories::Account;
 use saw_platform::network::{self, Request};
 
+use super::run::said;
 use crate::commands::fix::FixRun;
 use crate::commands::scan::github_sign_in;
 
@@ -50,7 +51,7 @@ pub fn collected(needs: &FixRun<'_>, session: &ScanSession, named: &NamedAccount
     let mut warnings = Vec::new();
     let collected = collect_accounts(&source, &copier, &accounts, named.repositories, &run, &mut |line| warnings.push(line.to_string()));
     for line in &warnings {
-        writeln!(err, "{line}")?;
+        said(err, line)?;
     }
     Ok(collected.map(|_| ()))
 }

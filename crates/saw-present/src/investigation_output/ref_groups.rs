@@ -4,6 +4,8 @@
 use saw_model::documents::investigation::RepositoryInvestigation;
 use saw_model::documents::investigation_rules::RefKind;
 
+use super::words::short_id;
+
 /// A repository's carrying refs by what the clean-up does with them.
 #[derive(Debug, Default)]
 pub struct RefGroups<'a> {
@@ -27,6 +29,15 @@ impl RefGroups<'_> {
     pub fn tips_past(&self) -> Vec<String> {
         self.branches_past.iter().map(|name| name.to_string()).chain(self.tags_past.iter().map(|name| format!("tags/{name}"))).collect()
     }
+}
+
+/// Give the commits whose cached views GitHub Support purges, each once: the carrying commits, then
+/// the overwritten commits GitHub still serves, by short id.
+pub fn commits_to_purge(repository: &RepositoryInvestigation) -> Vec<String> {
+    let groups = ref_groups(repository);
+    let mut seen = std::collections::BTreeSet::new();
+    let every = repository.carrying_commits.iter().map(|commit| commit.commit.as_str()).chain(groups.overwritten.iter().copied());
+    every.filter(|commit| seen.insert(*commit)).map(short_id).collect()
 }
 
 /// Give a repository's carrying refs sorted into groups.

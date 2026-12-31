@@ -18,6 +18,7 @@ fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
         after: "a".repeat(40),
         brought_commits: Vec::new(),
         first_arrival_of: if matches!(effect, PushEffect::NewPayload) { vec!["p".repeat(40)] } else { Vec::new() },
+        first_carrying_commit: None,
         new_payload: matches!(effect, PushEffect::NewPayload),
         before_tip_carries: None,
         after_tip_carries: None,
@@ -27,7 +28,7 @@ fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
 }
 
 fn repository(name: &str, state: RepositoryState, events: Vec<PushEvent>) -> RepositoryInvestigation {
-    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unread_versions: 0, not_checked: None, push_log_from: None }
+    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unreachable_blobs: Vec::new(), unread_versions: 0, not_checked: None, push_log_from: None }
 }
 
 fn carrying(commit: &str) -> CarryingCommit {

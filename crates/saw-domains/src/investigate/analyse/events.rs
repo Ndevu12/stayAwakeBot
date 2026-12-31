@@ -25,7 +25,8 @@ const BROUGHT_BY_A_MERGE: [&str; 3] = ["branch_creation", "pr_merge", "merge_que
 pub struct Carried<'a> {
     pub facts: &'a dyn GitFacts,
     pub carrying: &'a BTreeMap<String, CarryingCommit>,
-    pub confirmed: &'a BTreeSet<String>,
+    /// The carried blobs that are a payload and not only a carrier.
+    pub payloads: &'a BTreeSet<String>,
     pub tips: &'a TipBlobs<'a>,
     /// Whether the repository stores any carried blob.
     pub any: bool,
@@ -54,7 +55,8 @@ pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> Vec<PushEvent> {
     }
     for (at, event) in events.iter_mut().enumerate() {
         let firsts: BTreeSet<String> = first_by.iter().filter(|(_, first)| **first == at).map(|(blob, _)| (*blob).clone()).collect();
-        event.new_payload = firsts.iter().any(|blob| carried.confirmed.contains(blob));
+        event.new_payload = firsts.iter().any(|blob| carried.payloads.contains(blob));
+        event.first_carrying_commit = first_carrying_commit(event, &firsts, carried, &present);
         event.first_arrival_of = firsts.into_iter().collect();
         event.effect = effect_of(event);
     }
@@ -75,6 +77,7 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
         after: after.clone(),
         brought_commits: Vec::new(),
         first_arrival_of: Vec::new(),
+        first_carrying_commit: None,
         new_payload: false,
         before_tip_carries: None,
         after_tip_carries: None,
@@ -105,6 +108,22 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
         event.before_tip_carries = Some(!carried.tips.of(&before).is_empty());
     }
     (event, blobs)
+}
+
+/// Give the earliest commit a push brought that carried one of its first arrivals: the one no other
+/// such commit is an ancestor of, the earlier committed first.
+fn first_carrying_commit(event: &PushEvent, firsts: &BTreeSet<String>, carried: &Carried<'_>, present: &BTreeSet<String>) -> Option<String> {
+    let candidates: Vec<&CarryingCommit> = event.brought_commits.iter().filter_map(|id| carried.carrying.get(id)).filter(|commit| commit.blobs.iter().any(|blob| firsts.contains(blob))).collect();
+    if candidates.len() <= 1 {
+        return candidates.first().map(|commit| commit.commit.clone());
+    }
+    let base = Some(event.before.as_str()).filter(|before| present.contains(*before));
+    let has_no_earlier = |candidate: &&&CarryingCommit| {
+        let ancestors = carried.facts.brought(&candidate.commit, base);
+        !candidates.iter().any(|other| other.commit != candidate.commit && ancestors.contains(&other.commit))
+    };
+    let committed_at = |commit: &CarryingCommit| (utc_microseconds(&commit.committer_time).map_or((1, 0), |at| (0, at)), commit.commit.clone());
+    candidates.iter().filter(has_no_earlier).min_by_key(|commit| committed_at(commit)).map(|commit| commit.commit.clone())
 }
 
 /// Give a classified push's effect, the rules taken in order.

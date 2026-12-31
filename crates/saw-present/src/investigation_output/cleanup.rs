@@ -3,7 +3,7 @@
 use saw_model::documents::investigation::{Investigation, RepositoryInvestigation, RepositoryState};
 
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
-use super::ref_groups::ref_groups;
+use super::ref_groups::{commits_to_purge, ref_groups};
 use super::words::{full_name, short_id};
 
 /// Give the clean-up checklist: what comes first, one section per repository to clean, and what comes last.
@@ -66,9 +66,11 @@ fn repository_steps(repository: &RepositoryInvestigation) -> Vec<Line> {
     let tags: Vec<&str> = groups.tags_now.iter().chain(&groups.tags_past).copied().collect();
     add(sentence("Delete these tags, or replace each with one on a clean commit, and withdraw any release made from them: "), &tags, sentence("."));
     add(sentence("Close the pull requests whose refs hold it, then ask GitHub Support to delete these refs: "), &groups.pull_refs, sentence("."));
-    let commits: Vec<String> = repository.carrying_commits.iter().map(|commit| commit.commit.as_str()).chain(groups.overwritten.iter().copied()).map(short_id).collect();
-    let commits: Vec<&str> = commits.iter().map(String::as_str).collect();
-    add(sentence("Ask GitHub Support to purge the cached views of the commits that carried it and the overwritten commits GitHub still serves: "), &commits, sentence("."));
+    add(sentence("Delete these refs, which hold it outside every branch and tag: "), &groups.others, sentence("."));
+    let commits = commits_to_purge(repository);
+    add(sentence("Ask GitHub Support to purge the cached views of the commits that carried it and the overwritten commits GitHub still serves: "), &commits.iter().map(String::as_str).collect::<Vec<_>>(), sentence("."));
+    let unreachable: Vec<String> = repository.unreachable_blobs.iter().map(|blob| short_id(blob)).collect();
+    add(sentence("Ask GitHub Support to purge these blobs, stored in the repository and reachable from no branch or tag: "), &unreachable.iter().map(String::as_str).collect::<Vec<_>>(), sentence("."));
     steps.push([check_again, sentence(" and check that it reads clean.")].concat());
     steps
 }

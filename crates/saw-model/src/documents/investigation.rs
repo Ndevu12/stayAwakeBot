@@ -32,6 +32,8 @@ pub struct RepositoryInvestigation {
     pub refs: Vec<RefState>,
     pub events: Vec<PushEvent>,
     pub unretrievable: Vec<String>,
+    /// The carried blobs the repository stores that no ref reaches.
+    pub unreachable_blobs: Vec<String>,
     /// The stored versions the engine could not read.
     pub unread_versions: u64,
     /// Why the repository could not be checked, None when it was.
@@ -98,6 +100,8 @@ pub struct PushEvent {
     pub after: String,
     pub brought_commits: Vec<String>,
     pub first_arrival_of: Vec<String>,
+    /// The earliest commit the push brought that carried one of its first arrivals.
+    pub first_carrying_commit: Option<String>,
     pub new_payload: bool,
     pub before_tip_carries: Option<bool>,
     pub after_tip_carries: Option<bool>,
@@ -139,7 +143,10 @@ pub struct Entry {
     pub time: String,
     pub actor: Option<String>,
     pub reference: String,
+    /// The earliest carrying commit the push brought.
     pub commit: String,
+    /// The tip the push left.
+    pub pushed_as: String,
     pub blobs: Vec<String>,
     pub how: PushEffect,
 }

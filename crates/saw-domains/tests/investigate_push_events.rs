@@ -6,30 +6,33 @@ mod support {
     pub mod investigation_facts;
 }
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use saw_domains::investigate::analyse::events::{OVERWRITTEN_UNKNOWN, PUSHED_UNKNOWN, TIME_UNREADABLE};
+use saw_domains::investigate::analyse::indicators::indicators;
 use saw_domains::investigate::analyse::push_log::LoggedPush;
 use saw_domains::investigate::analyse::repository::{Collected, investigated};
+use saw_domains::investigate::analyse::spread::entry;
 use saw_domains::investigate::analyse::stored::StoredBlobs;
 use saw_engine::scan::{BlobFinding, JudgedBlob, StoredJudgement};
-use saw_model::documents::investigation::{PushEffect, RepositoryInvestigation, RepositoryState};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryInvestigation, RepositoryState};
 use saw_model::finding::Confidence;
 use support::investigation_facts::{MemoryRepository, id, push};
 
-/// Judge blob `p` a confirmed payload, `t` a worm's trace and `r` a blob to review.
+/// Give blob `name` judged once at this confidence, by a carrier's signature when `carrier`.
+fn judged(name: &str, confidence: Confidence, carrier: bool) -> JudgedBlob {
+    let finding = BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence, carrier };
+    JudgedBlob { blob: id(name), paths: BTreeSet::from([format!("{name}.js")]), findings: vec![finding] }
+}
+
+/// Judge blob `p` a confirmed payload, `t` a worm's trace and `r` a blob to review, with these others.
+fn stored_with(others: Vec<JudgedBlob>) -> StoredBlobs {
+    let blobs = [judged("p", Confidence::Confirmed, false), judged("t", Confidence::Residue, false), judged("r", Confidence::Heuristic, false)].into_iter().chain(others).collect();
+    StoredBlobs::of(&StoredJudgement { blobs, unread: BTreeSet::new(), enumerated: true })
+}
+
 fn stored() -> StoredBlobs {
-    let judged = |name: &str, confidence: Confidence| JudgedBlob {
-        blob: id(name),
-        paths: BTreeSet::from([format!("{name}.js")]),
-        findings: vec![BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence }],
-    };
-    let mut stored = StoredBlobs::default();
-    stored.carried.insert(id("p"), judged("p", Confidence::Confirmed));
-    stored.carried.insert(id("t"), judged("t", Confidence::Residue));
-    stored.confirmed.insert(id("p"));
-    stored.review.insert(id("r"), judged("r", Confidence::Heuristic));
-    stored
+    stored_with(Vec::new())
 }
 
 /// A root `c0`, `c1` adding the payload, `c2` removing it, `c1b` rewriting `c1`, `c3` adding a trace.
@@ -168,4 +171,39 @@ fn a_tag_whose_tip_holds_the_payload_makes_the_repository_infected_now() {
     let found = investigate(&repo, &[], &stored());
     assert_eq!(found.state, RepositoryState::InfectedNow, "{found:?}");
     assert!(found.refs.iter().any(|state| state.reference == "refs/tags/v1.0" && !state.tip_blobs.is_empty()), "{:?}", found.refs);
+}
+
+#[test]
+fn an_account_that_hand_edits_an_infected_gitignore_is_not_accused() {
+    let mut repo = history();
+    repo.commit("g1", &["c0"], &["k", "g"], &[&[("g", ".gitignore")]]);
+    repo.named("refs/heads/main", "g1");
+    let stored = stored_with(vec![judged("g", Confidence::Confirmed, true)]);
+    let found = investigate(&repo, &[push("push", "editor", "2025-01-01T00:01:00Z", Some("c0"), Some("g1"))], &stored);
+    assert_eq!(effects(&found), [PushEffect::NewCarrierEditsOnly]);
+    assert!(!found.events[0].new_payload && !found.events[0].pushed_a_payload(), "{found:?}");
+    assert_eq!(found.state, RepositoryState::TracesAtTip);
+    assert!(indicators(&[found], &BTreeMap::new()).iter().all(|indicator| indicator.kind != IndicatorKind::Actor));
+}
+
+#[test]
+fn the_entry_names_the_earliest_carrying_commit_a_push_brought_and_the_tip_it_pushed_as() {
+    let mut repo = history();
+    repo.commit("tidy", &["c1"], &["k", "p"], &[&[]]);
+    repo.commit("b2", &["tidy"], &["k", "p", "t"], &[&[("t", ".gitignore")]]);
+    repo.commit("last", &["b2"], &["k", "p", "t"], &[&[]]);
+    repo.named("refs/heads/main", "last");
+    let found = investigate(&repo, &[push("push", "a", "2025-01-01T00:01:00Z", Some("c0"), Some("last"))], &stored());
+    assert_eq!(found.events[0].first_carrying_commit.as_deref(), Some(id("c1").as_str()));
+    let entry = entry(&[found]).expect("an entry");
+    assert_eq!((entry.commit, entry.pushed_as), (id("c1"), id("last")));
+}
+
+#[test]
+fn a_carried_blob_no_ref_reaches_keeps_the_repository_from_reading_clean() {
+    let mut repo = history();
+    repo.named("refs/heads/main", "c0");
+    let found = investigate(&repo, &[], &stored_with(vec![judged("u", Confidence::Confirmed, false)]));
+    assert_eq!(found.state, RepositoryState::ResidueOnly, "{found:?}");
+    assert_eq!(found.unreachable_blobs, [id("u")]);
 }

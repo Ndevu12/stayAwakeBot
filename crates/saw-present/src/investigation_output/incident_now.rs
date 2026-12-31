@@ -22,7 +22,7 @@ pub fn now(investigation: &Investigation) -> Section {
             vec![vec![value(full_name(repository))], sentence(state_words(repository.state)), value_list(&groups.tips_now()), value_list(&groups.tips_past()), value_list(&others), horizon]
         })
         .collect();
-    let header = vec!["Repository", "State", "Branches and tags infected now", "Branches and tags with infected history", "Pull request refs that carry it", "Push log starts"];
+    let header = vec!["Repository", "State", "Branches and tags infected now", "Branches and tags with infected history", "Pull request and other refs that carry it", "Push log starts"];
     let mut blocks = vec![Block::Table { header, rows }];
     let notes: Vec<Line> = investigation.repositories.iter().flat_map(repository_notes).collect();
     if !notes.is_empty() {
@@ -49,6 +49,10 @@ fn repository_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
     let overwritten: Vec<String> = ref_groups(repository).overwritten.iter().map(|commit| short_id(commit)).collect();
     if !overwritten.is_empty() {
         notes.push([vec![value(&name), words(": overwritten commits GitHub still serves: ")], value_list(&overwritten), sentence(".")].concat());
+    }
+    let unreachable: Vec<String> = repository.unreachable_blobs.iter().map(|blob| short_id(blob)).collect();
+    if !unreachable.is_empty() {
+        notes.push([vec![value(&name), words(": blobs stored in the repository, reachable from no branch or tag: ")], value_list(&unreachable), sentence(".")].concat());
     }
     for blob in &repository.review_blobs {
         let place = [vec![value(&name), words(": ")], value_list(&blob.paths)].concat();

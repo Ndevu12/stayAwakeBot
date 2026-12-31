@@ -23,7 +23,7 @@ pub struct BlobFile {
 
 /// The git facts of one repository.
 pub trait GitFacts {
-    /// Give each ref under heads, pull and recovered with its tip, by name.
+    /// Give every ref with its tip, by name.
     fn refs(&self) -> Vec<(String, String)>;
     /// Give the names of the refs whose history holds any of the commits.
     fn refs_containing(&self, commits: &[String]) -> BTreeSet<String>;

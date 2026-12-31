@@ -45,6 +45,16 @@ fn each_weak_workflow_setting_is_a_weakness() {
 }
 
 #[test]
+fn only_settings_and_list_lines_a_merge_recreates_are_carriers_and_a_carrier_must_be_true() {
+    let signatures = load_signatures(None).expect("the packaged database loads");
+    let mut carriers: Vec<String> = signatures.every_signature().iter().filter(|signature| signature.is_a_carrier()).map(|signature| signature.id()).collect();
+    carriers.sort();
+    assert_eq!(carriers, ["gitignore-autopush-markers", "npm-lifecycle-agent-approval-disabled", "npm-lifecycle-dropper", "vscode-allow-automatic-tasks"]);
+    let text = "signatures:\n  - id: x\n    category: c\n    severity: high\n    matcher: content\n    description: d\n    confidence: confirmed\n    carrier: yes please\n";
+    assert!(signatures_from_text(text, "test").is_err());
+}
+
+#[test]
 fn a_claim_other_than_a_weakness_is_refused() {
     let text = "signatures:\n  - id: x\n    category: c\n    severity: high\n    matcher: content\n    description: d\n    confidence: heuristic\n    claim: harmless\n";
     assert!(signatures_from_text(text, "test").is_err());

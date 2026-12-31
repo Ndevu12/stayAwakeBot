@@ -1,5 +1,6 @@
 //! Sorts the engine's judgement of a repository's stored blobs into what the rules read: the blobs a
-//! worm carries, those of them that are a confirmed payload, and those left to review.
+//! worm carries, those of them that are a confirmed payload and not only a carrier, and those left
+//! to review.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,6 +17,8 @@ pub struct StoredBlobs {
     pub carried: BTreeMap<String, JudgedBlob>,
     /// The carried blobs a confirmed finding names.
     pub confirmed: BTreeSet<String>,
+    /// The confirmed blobs a confirmed finding whose signature names no carrier names.
+    pub payloads: BTreeSet<String>,
     /// Each blob only a heuristic finding names.
     pub review: BTreeMap<String, JudgedBlob>,
     /// The blobs that hold a workflow that runs outsiders' code with the repository's secrets.
@@ -36,6 +39,9 @@ impl StoredBlobs {
             if has(Confidence::Confirmed) || has(Confidence::Residue) {
                 if has(Confidence::Confirmed) {
                     sorted.confirmed.insert(judged.blob.clone());
+                }
+                if judged.findings.iter().any(|finding| finding.confidence == Confidence::Confirmed && !finding.carrier) {
+                    sorted.payloads.insert(judged.blob.clone());
                 }
                 sorted.carried.insert(judged.blob.clone(), judged.clone());
             } else if has(Confidence::Heuristic) {

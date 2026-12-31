@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_engine::scan::JudgedBlob;
-use saw_model::documents::investigation::{RepositoryInvestigation, StoredPayload};
+use saw_model::documents::investigation::{CarryingCommit, RefState, RepositoryInvestigation, StoredPayload};
 
 use super::carrying::carrying_commits;
 use super::events::{Carried, classified};
@@ -39,7 +39,8 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let tips = TipBlobs::new(facts, &carried);
     let refs = if carried.is_empty() { Vec::new() } else { ref_states(facts, &carrying.keys().cloned().collect(), &tips) };
     let state = repository_state(&refs, stored);
-    let events = classified(collected.log, &Carried { facts, carrying: &carrying, confirmed: &stored.confirmed, tips: &tips, any: !carried.is_empty() });
+    let events = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, any: !carried.is_empty() });
+    let unreachable_blobs = unreachable(&carried, &refs, carrying.values());
     let mut sha256_of = BTreeMap::new();
     let mut described = |blob: &String, judged: &JudgedBlob| {
         let file = facts.blob_file(blob);
@@ -63,11 +64,21 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         refs,
         events,
         unretrievable: collected.unretrievable,
+        unreachable_blobs,
         unread_versions: stored.unread_versions,
         not_checked: None,
         push_log_from,
     };
     Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }
+}
+
+/// Give the carried blobs no ref's tip holds and no carrying commit brought.
+fn unreachable<'a>(carried: &BTreeSet<String>, refs: &[RefState], carrying: impl Iterator<Item = &'a CarryingCommit>) -> Vec<String> {
+    let mut left = carried.clone();
+    for blob in refs.iter().flat_map(|state| &state.tip_blobs).chain(carrying.flat_map(|commit| &commit.blobs)) {
+        left.remove(blob);
+    }
+    left.into_iter().collect()
 }
 
 /// Name each branch whose tip holds a workflow that runs outsiders' code with the repository's secrets.

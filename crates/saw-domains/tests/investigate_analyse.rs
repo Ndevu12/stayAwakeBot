@@ -122,3 +122,30 @@ fn a_repository_whose_collection_failed_or_whose_evidence_is_missing_could_not_b
     assert_eq!(tagged.state, RepositoryState::InfectedNow, "{tagged:?}");
     assert!(tagged.refs.iter().any(|state| state.reference == "refs/tags/v1.0" && !state.tip_blobs.is_empty()), "{:?}", tagged.refs);
 }
+
+#[test]
+fn a_payload_under_any_other_ref_is_residue_and_an_infected_gitignore_edit_accuses_no_account() {
+    let isolated = Isolated::new("investigate-analyse-other-refs").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    let kept = repository(&isolated, "kept");
+    let kept_root = committed(&isolated, &kept, &[("README.md", Some("start\n"))], "start");
+    committed(&isolated, &kept, &[("app/run.js", Some(&loader_line()))], "update");
+    git(&isolated, &kept, &["update-ref", "refs/keep/x", "HEAD"]);
+    git(&isolated, &kept, &["reset", "-q", "--hard", &kept_root]);
+    collected(&isolated, &kept, &evidence, "acct", "kept", &format!("[{}]", logged("push", "dev", "2025-01-01T00:00:00Z", NO_COMMIT, &kept_root)));
+    let ignored = repository(&isolated, "ignored");
+    let ignored_root = committed(&isolated, &ignored, &[("README.md", Some("start\n"))], "start");
+    let edited = committed(&isolated, &ignored, &[(".gitignore", Some("node_modules/\ntemp_auto_push.bat\n"))], "ignore");
+    collected(&isolated, &ignored, &evidence, "acct", "ignored", &format!("[{}]", logged("push", "editor", "2025-01-01T00:00:00Z", &ignored_root, &edited)));
+
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
+
+    let named = |name: &str| found.repositories.iter().find(|repository| repository.name == name).expect("the repository is investigated");
+    let kept = named("kept");
+    assert_eq!(kept.state, RepositoryState::ResidueOnly, "{kept:?}");
+    assert!(kept.refs.iter().any(|state| state.reference == "refs/keep/x" && !state.tip_blobs.is_empty()), "{:?}", kept.refs);
+    let ignored = named("ignored");
+    assert_eq!((ignored.state, ignored.events[0].effect), (RepositoryState::TracesAtTip, PushEffect::NewCarrierEditsOnly), "{ignored:?}");
+    assert!(found.payload_pushers().is_empty() && found.indicators.iter().all(|indicator| indicator.kind != IndicatorKind::Actor), "{:?}", found.indicators);
+}

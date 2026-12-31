@@ -38,11 +38,12 @@ report folder and of the evidence folder.
 | `incident.md`, `incident.html` | What happened, where it entered, how it spread, each repository's state now, what is at risk, and the clean-up order | whoever leads the response, and the people they report to |
 | `cleanup.md` | The clean-up steps in order, repository by repository | whoever cleans the repositories |
 | `investigation.json` | Everything the investigation found, as data | tools and scripts |
-| `indicators.stix.json`, `indicators.misp.json`, `indicators.csv` | The indicators: file hashes, git blobs, commits, accounts and file names | a security team or threat-intelligence platform |
+| `indicators.stix.json`, `indicators.misp.json`, `indicators.csv` | The indicators: file hashes, git blobs, commits and the accounts that pushed a payload, with file names marked as context | a security team or threat-intelligence platform |
 | `timeline.csv`, `timeline.jsonl` | Every push in time order, with what it did | whoever reconstructs the incident |
 | `redacted/` | The same reports with account logins and commit authors left out | anyone outside the organization |
 
 A repository is `clean`, `could not be checked`, `needs review`, `residue only`, `compromised history`,
 `traces of a known worm at a branch or tag tip` or `infected now`. A tag counts as a branch. A repository
+that stores infected content anywhere, under any ref or none, is never `clean`. A repository
 could not be checked when its evidence is missing or unreadable: run `saw investigate --repo OWNER/NAME`
 again. When part of a repository's history could not be checked, its line and the incident report say so.

@@ -26,9 +26,6 @@ pub struct WrittenAgainstParent {
     pub written: Vec<(String, String)>,
 }
 
-/// The ref folders an investigation reads.
-const READ_REFS: [&str; 4] = ["refs/heads/", "refs/tags/", "refs/pull/", "refs/recovered/"];
-
 /// The most commits one `--contains` question names.
 const CONTAINS_PER_CALL: usize = 200;
 
@@ -67,15 +64,10 @@ impl<'a> EvidenceRepository<'a> {
         String::from_utf8_lossy(&self.output(call, fed)).into_owned()
     }
 
-    /// Give each ref under heads, pull and recovered with its tip, by name.
+    /// Give every ref with its tip, by name.
     pub fn refs(&self) -> Vec<(String, String)> {
         let listed = self.text(FOR_EACH_REF_NAMES_AND_IDS_UNDER.with(&["refs/"]), None);
-        let mut refs: Vec<(String, String)> = listed
-            .lines()
-            .filter_map(|line| line.split_once(' '))
-            .filter(|(name, _)| READ_REFS.iter().any(|folder| name.starts_with(folder)))
-            .map(|(name, id)| (name.to_string(), id.to_string()))
-            .collect();
+        let mut refs: Vec<(String, String)> = listed.lines().filter_map(|line| line.split_once(' ')).map(|(name, id)| (name.to_string(), id.to_string())).collect();
         refs.sort();
         refs
     }

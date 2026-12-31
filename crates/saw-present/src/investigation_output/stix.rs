@@ -1,4 +1,5 @@
-//! Writes the indicators into a STIX 2.1 bundle: saw's identity, one indicator per value and a report naming them.
+//! Writes the indicators into a STIX 2.1 bundle: saw's identity, one indicator per value that marks
+//! compromise and a report naming them.
 
 use saw_model::documents::investigation::{Indicator, IndicatorKind, Investigation};
 use saw_utils::data_value::Value;
@@ -23,7 +24,7 @@ pub fn stix_bundle(investigation: &Investigation) -> Result<String, String> {
         ("identity_class", text("system")),
     ])];
     let mut referenced = Vec::new();
-    for indicator in &investigation.indicators {
+    for indicator in investigation.indicators.iter().filter(|indicator| !indicator.kind.context_only()) {
         let id = stix_id("indicator", &format!("{}:{}", indicator_kind_name(indicator.kind), indicator.value));
         objects.push(indicator_object(indicator, &id, &identity, &created));
         referenced.push(id);

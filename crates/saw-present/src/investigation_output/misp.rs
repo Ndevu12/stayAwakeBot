@@ -49,7 +49,7 @@ fn attribute(indicator: &Indicator) -> Option<Value> {
         ("type", text(misp_kind)),
         ("category", text(category)),
         ("value", text(&indicator.value)),
-        ("to_ids", Value::Bool(to_ids)),
+        ("to_ids", Value::Bool(to_ids && !indicator.kind.context_only())),
         ("comment", text(&comment)),
     ];
     if let Some(first_seen) = &indicator.first_seen {

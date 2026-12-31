@@ -1,5 +1,6 @@
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::safe_text::{PLAIN_LIMIT, SHOWN_PATH_LIMIT, code, home_shown, on_one_line, plain, quoted, table_cell};
+use saw_utils::csv::writing::record;
+use saw_utils::safe_text::{PLAIN_LIMIT, SHOWN_PATH_LIMIT, code, home_shown, html, on_one_line, plain, quoted, table_cell, without_control_characters};
 
 fn text(value: &str) -> SurrogateText {
     SurrogateText::Text(value.to_string())
@@ -36,4 +37,12 @@ fn markdown_code_keeps_its_span_and_a_table_cell_keeps_its_columns() {
     assert_eq!(code(&text("a`b\nc"), PLAIN_LIMIT), "`aʼb c`");
     assert_eq!(table_cell(&text("x|y"), PLAIN_LIMIT), "`x\\|y`");
     assert_eq!(quoted(&text(" ::x "), PLAIN_LIMIT), "`: :x`");
+}
+
+#[test]
+fn one_rule_drops_c0_del_c1_and_bidi_controls_from_terminal_html_and_csv_text() {
+    let hostile = "a\u{1b}]0;PWNED\u{7}\u{1b}[2J\u{7f}b\u{9b}31m\u{202e}c\u{2066}d\u{200e}\u{2029}\te";
+    assert_eq!(without_control_characters(hostile), "a]0;PWNED[2Jb31mcd\te");
+    assert_eq!(html(hostile), "a]0;PWNED[2Jb31mcd\te");
+    assert_eq!(record(&[hostile]), "a]0;PWNED[2Jb31mcd\te\r\n");
 }

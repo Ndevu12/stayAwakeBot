@@ -47,7 +47,7 @@ pub fn verify_evidence(folder: &Path) -> Result<VerifiedEvidence, EvidenceRefusa
     if let Some(outside) = manifest.files.iter().find(|listed| !stays_inside(&listed.path)) {
         return Err(refused(&outside.path, "names a place outside the evidence folder".into()));
     }
-    let listed: BTreeSet<&str> = manifest.files.iter().map(|file| file.path.as_str()).chain([MANIFEST_FILE]).collect();
+    let listed = Listed::of(&manifest);
     if let Some((entry, reason)) = first_unexpected(folder, "", &listed) {
         return Err(refused(&entry, reason.into()));
     }
@@ -66,9 +66,33 @@ pub fn verify_evidence(folder: &Path) -> Result<VerifiedEvidence, EvidenceRefusa
     Ok(VerifiedEvidence { manifest, manifest_sha256: lower_hex(&Sha256::digest(&read)) })
 }
 
-/// Name the first link, file of another kind or file the manifest does not list under a folder, with
-/// what is wrong with it, never following a link.
-fn first_unexpected(folder: &Path, inside: &str, listed: &BTreeSet<&str>) -> Option<(String, &'static str)> {
+/// The files a manifest lists, and the folders that may hold them: each listed file's folders and
+/// each account's folder.
+struct Listed<'a> {
+    files: BTreeSet<&'a str>,
+    folders: BTreeSet<String>,
+}
+
+impl<'a> Listed<'a> {
+    /// Gather what a manifest lists.
+    fn of(manifest: &'a EvidenceManifest) -> Listed<'a> {
+        let files: BTreeSet<&str> = manifest.files.iter().map(|file| file.path.as_str()).chain([MANIFEST_FILE]).collect();
+        let mut folders: BTreeSet<String> = manifest.accounts.iter().map(|account| account.to_ascii_lowercase()).collect();
+        for file in &files {
+            folders.extend(file.match_indices('/').map(|(at, _)| file[..at].to_string()));
+        }
+        Listed { files, folders }
+    }
+
+    /// Tell whether a folder may hold listed files: a listed file's folder, or an account's in any case.
+    fn holds_folder(&self, path: &str) -> bool {
+        self.folders.contains(path) || (!path.contains('/') && self.folders.contains(&path.to_ascii_lowercase()))
+    }
+}
+
+/// Name the first link, file of another kind, or file or folder the manifest does not list under a
+/// folder, with what is wrong with it, never following a link.
+fn first_unexpected(folder: &Path, inside: &str, listed: &Listed<'_>) -> Option<(String, &'static str)> {
     let shown = |name: &str| if inside.is_empty() { name.to_string() } else { format!("{inside}/{name}") };
     let mut entries: Vec<fs::DirEntry> = match fs::read_dir(folder) {
         Ok(entries) => entries.filter_map(Result::ok).collect(),
@@ -80,12 +104,14 @@ fn first_unexpected(folder: &Path, inside: &str, listed: &BTreeSet<&str>) -> Opt
         let Ok(kind) = entry.file_type() else { return Some((path, "could not be read")) };
         let found = if kind.is_symlink() {
             Some((path, "is a link: an evidence folder holds none"))
+        } else if kind.is_dir() && !listed.holds_folder(&path) {
+            Some((path, "is a folder the manifest lists no file in: it was added after collection"))
         } else if kind.is_dir() {
             first_unexpected(&entry.path(), &path, listed)
         } else if !kind.is_file() {
             Some((path, "is not a regular file"))
         } else {
-            (!listed.contains(path.as_str())).then_some((path, "is not one the manifest lists: it was added after collection"))
+            (!listed.files.contains(path.as_str())).then_some((path, "is not one the manifest lists: it was added after collection"))
         };
         if found.is_some() {
             return found;

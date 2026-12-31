@@ -196,7 +196,7 @@ fn a_named_repository_is_collected_alone_or_once_beside_its_account() {
 }
 
 #[test]
-fn a_link_in_the_evidence_or_accounts_that_differ_from_its_folders_are_refused_before_any_digest() {
+fn a_link_an_unlisted_folder_or_accounts_that_differ_from_its_folders_are_refused_before_any_digest() {
     use saw_model::documents::evidence_manifest::{EvidenceFile, EvidenceManifest};
     let isolated = Isolated::new("investigate-collect-hostile").unwrap();
     let mut github = FixtureGithub::new(&isolated);
@@ -226,5 +226,10 @@ fn a_link_in_the_evidence_or_accounts_that_differ_from_its_folders_are_refused_b
     fs::create_dir(evidence.join("stray")).unwrap();
     assert_eq!(verify_evidence(&evidence).unwrap_err().file, "stray");
     fs::remove_dir(evidence.join("stray")).unwrap();
+    let account = SLUG.split('/').next().unwrap();
+    fs::create_dir_all(evidence.join(account).join("unlisted").join("deeper")).unwrap();
+    let refusal = verify_evidence(&evidence).unwrap_err();
+    assert_eq!((refusal.file, refusal.reason.as_str()), (format!("{account}/unlisted"), "is a folder the manifest lists no file in: it was added after collection"));
+    fs::remove_dir_all(evidence.join(account).join("unlisted")).unwrap();
     assert_eq!(verify_evidence(&evidence).map(|verified| verified.manifest), Ok(collected.manifest.clone()));
 }

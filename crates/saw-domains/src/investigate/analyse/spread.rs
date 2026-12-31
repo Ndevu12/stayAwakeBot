@@ -74,7 +74,8 @@ pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
                 time: event.time.clone(),
                 actor: event.actor.clone(),
                 reference: event.reference.clone(),
-                commit: event.after.clone(),
+                commit: event.first_carrying_commit.clone().unwrap_or_else(|| event.after.clone()),
+                pushed_as: event.after.clone(),
                 blobs: event.first_arrival_of.clone(),
                 how: event.effect,
             };

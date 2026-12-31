@@ -16,6 +16,7 @@ use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::write::new_folder;
 use saw_present::investigation_output::{repository_lines, write_report_folder};
 use saw_utils::local_time::{Now, iso_text, utc_stamp};
+use saw_utils::safe_text::without_control_characters;
 
 use super::collecting::{NamedAccounts, collected};
 use crate::arguments::Parsed;
@@ -94,7 +95,7 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
     let Investigating { session, policy, named, evidence, output, made_at, needs } = *investigating;
     if !named.is_empty() {
         if let Err(why) = collected(needs, session, named, evidence, made_at, err)? {
-            writeln!(err, "saw investigate: the evidence could not be collected: {why}")?;
+            said(err, &format!("saw investigate: the evidence could not be collected: {why}"))?;
             return Ok(DID_NOT_RUN);
         }
     }
@@ -106,7 +107,7 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
     let investigation = match analyse(evidence, session, policy, made) {
         Ok(investigation) => investigation,
         Err(why) => {
-            writeln!(err, "saw investigate: the evidence could not be analysed: {why}")?;
+            said(err, &format!("saw investigate: the evidence could not be analysed: {why}"))?;
             return Ok(DID_NOT_RUN);
         }
     };
@@ -120,9 +121,14 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
     Ok(if some_repository_not_clean(&investigation) { NOT_ALL_CLEAN } else { 0 })
 }
 
-fn refused(err: &mut dyn Write, said: &str) -> io::Result<u8> {
-    writeln!(err, "{said}")?;
+fn refused(err: &mut dyn Write, line: &str) -> io::Result<u8> {
+    said(err, line)?;
     Ok(REFUSED)
+}
+
+/// Write a line that may hold text from the evidence or from GitHub, its control characters left out.
+pub(super) fn said(to: &mut dyn Write, line: &str) -> io::Result<()> {
+    writeln!(to, "{}", without_control_characters(line))
 }
 
 fn some_repository_not_clean(investigation: &Investigation) -> bool {

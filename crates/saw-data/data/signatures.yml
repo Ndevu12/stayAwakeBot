@@ -26,6 +26,7 @@
 #               blob, an oversized line, a review-evading merge) surfaces as SUSPICIOUS
 #               so the user is informed without a false "infected" alarm. See models.py.
 #   test        true for saw's own harmless test marker, which a finding then says (OPTIONAL)
+#   carrier     true when a confirmed match is a setting or list line a rebase or merge recreates (OPTIONAL)
 version: 1
 
 signatures:
@@ -354,6 +355,7 @@ signatures:
     shown_as: "an editor setting that lets tasks run when the folder opens"
     remediation: remove-foreign-vscode
     confidence: confirmed
+    carrier: true
 
   - id: vscode-allow-automatic-tasks-alone
     category: vscode-autorun
@@ -398,6 +400,7 @@ signatures:
     shown_as: "entries a worm adds to .gitignore"
     remediation: strip-gitignore-markers
     confidence: confirmed
+    carrier: true
 
   - id: forged-amend-script
     category: camouflage
@@ -551,6 +554,7 @@ signatures:
     shown_as: "an install script that drops a known worm's payload"
     remediation: manual
     confidence: confirmed
+    carrier: true
     runs_on_this_machine: true
 
   - id: npm-lifecycle-remote-fetch
@@ -584,6 +588,7 @@ signatures:
     shown_as: "an install script that runs an AI assistant with its safety prompts switched off"
     remediation: manual
     confidence: confirmed
+    carrier: true
     runs_on_this_machine: true
 
   - id: npm-lifecycle-agent-yolo

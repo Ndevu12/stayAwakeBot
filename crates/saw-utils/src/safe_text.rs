@@ -83,11 +83,11 @@ pub fn home_shown(path: &SurrogateText, home: &SurrogateText, limit: usize) -> S
     if under_home { format!("~{}", shown.chars().skip(home.len()).collect::<String>()) } else { shown }
 }
 
-/// Write untrusted text for HTML content or a quoted attribute, with `&`, `<`, `>`, `"` and `'` as
-/// character references.
+/// Write untrusted text for HTML content or a quoted attribute, its control characters left out and
+/// `&`, `<`, `>`, `"` and `'` as character references.
 pub fn html(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
-    for ch in text.chars() {
+    for ch in without_control_characters(text).chars() {
         match ch {
             '&' => escaped.push_str("&amp;"),
             '<' => escaped.push_str("&lt;"),
@@ -100,7 +100,8 @@ pub fn html(text: &str) -> String {
     escaped
 }
 
-/// Give a text with every C0 control character but tab, and DEL, left out.
+/// Give a text without its C0 and C1 controls but tab, DEL, bidi and invisible formatting controls,
+/// and line and paragraph separators.
 pub fn without_control_characters(text: &str) -> String {
-    text.chars().filter(|ch| *ch == '\t' || !ch.is_ascii_control()).collect()
+    text.chars().filter(|ch| *ch == '\t' || !is_control_or_line_separator(*ch)).collect()
 }

@@ -29,17 +29,18 @@ pub fn ref_states(facts: &dyn GitFacts, carrying: &BTreeSet<String>, tips: &TipB
     states
 }
 
-/// Give the state a repository is in from its carrying branches, tags and other refs and its stored blobs.
+/// Give the state a repository is in from its carrying branches, tags and other refs and its stored
+/// blobs, never clean or to review while it stores a carried blob.
 pub fn repository_state(states: &[RefState], stored: &StoredBlobs) -> RepositoryState {
     let branches: Vec<&RefState> = states.iter().filter(|state| matches!(state.kind(), RefKind::Branch | RefKind::Tag)).collect();
     let at_tip: BTreeSet<&String> = branches.iter().flat_map(|state| &state.tip_blobs).collect();
-    if at_tip.iter().any(|blob| stored.confirmed.contains(*blob)) {
+    if at_tip.iter().any(|blob| stored.payloads.contains(*blob)) {
         RepositoryState::InfectedNow
     } else if !at_tip.is_empty() {
         RepositoryState::TracesAtTip
     } else if !branches.is_empty() {
         RepositoryState::CompromisedHistory
-    } else if !states.is_empty() {
+    } else if !states.is_empty() || !stored.carried.is_empty() {
         RepositoryState::ResidueOnly
     } else if !stored.review.is_empty() {
         RepositoryState::Review

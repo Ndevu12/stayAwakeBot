@@ -6,7 +6,7 @@ use saw_model::documents::investigation::{Investigation, RepositoryState};
 use super::cleanup::cleanup_order;
 use super::incident_now::now;
 use super::incident_spread::{at_risk, spread};
-use super::ref_groups::ref_groups;
+use super::ref_groups::{commits_to_purge, ref_groups};
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
 use super::words::{counted, effect_words, event_effect_words, full_name, short_id};
 
@@ -68,13 +68,16 @@ fn entry(investigation: &Investigation) -> Section {
         return Section { heading: "Entry".to_string(), blocks };
     };
     let full = format!("{}/{}", entry.account, entry.repository);
-    let opening = [
+    let mut opening = [
         vec![words("The first bad change is commit "), value(short_id(&entry.commit)), words(" on "), value(&entry.reference), words(" in "), value(&full), words(", pushed by ")],
         actor_line(entry.actor.as_deref()),
         vec![words(" at "), value(&entry.time), words(".")],
     ]
     .concat();
-    let pushed = investigation.repositories.iter().filter(|repository| full_name(repository) == full).flat_map(|repository| &repository.events).find(|event| event.time == entry.time && event.after == entry.commit);
+    if entry.pushed_as != entry.commit {
+        opening.extend([words(" Pushed as commit "), value(short_id(&entry.pushed_as)), words(".")]);
+    }
+    let pushed = investigation.repositories.iter().filter(|repository| full_name(repository) == full).flat_map(|repository| &repository.events).find(|event| event.time == entry.time && event.after == entry.pushed_as);
     let how = pushed.map_or_else(|| effect_words(entry.how), event_effect_words);
     let mut blocks = vec![Block::Paragraph(opening)];
     if !how.is_empty() {
@@ -109,9 +112,13 @@ fn github_support(investigation: &Investigation) -> Section {
         if !groups.pull_refs.is_empty() {
             items.push([vec![value(full_name(repository)), words(": delete the pull request refs ")], value_list(&groups.pull_refs)].concat());
         }
-        let commits: Vec<String> = repository.carrying_commits.iter().map(|commit| commit.commit.as_str()).chain(groups.overwritten.iter().copied()).map(short_id).collect();
+        let commits = commits_to_purge(repository);
         if !commits.is_empty() {
             items.push([vec![value(full_name(repository)), words(": purge the cached views of commits ")], value_list(&commits)].concat());
+        }
+        let unreachable: Vec<String> = repository.unreachable_blobs.iter().map(|blob| short_id(blob)).collect();
+        if !unreachable.is_empty() {
+            items.push([vec![value(full_name(repository)), words(": purge these blobs, stored in the repository and reachable from no branch or tag: ")], value_list(&unreachable)].concat());
         }
     }
     if !items.is_empty() {

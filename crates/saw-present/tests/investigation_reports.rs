@@ -70,9 +70,15 @@ fn every_report_and_its_redacted_copy_is_written_and_parses() {
 }
 
 #[test]
-fn a_csv_value_holding_a_comma_and_quotes_reads_back_whole() {
+fn a_csv_value_holding_a_comma_and_quotes_reads_back_whole_and_a_file_name_is_context_only() {
     let indicators = csv_rows(&report("indicators.csv"));
-    assert!(indicators.iter().any(|row| row[0] == "file_name" && row[1] == "loader, \"v2\".js"), "{indicators:?}");
+    assert!(indicators.iter().any(|row| row[0] == "file_name" && row[1] == "loader, \"v2\".js" && row[2] == "context"), "{indicators:?}");
+    assert!(indicators.iter().skip(1).filter(|row| row[0] != "file_name").all(|row| row[2] == "detection"), "{indicators:?}");
+    let misp = report("indicators.misp.json");
+    let event = loads(&misp).unwrap();
+    let attributes = event.get("Event").unwrap().get("Attribute").unwrap();
+    let file_name = attributes.as_list().unwrap().iter().find(|attribute| attribute.get("type").unwrap().as_text() == Some("filename")).expect("a file name attribute");
+    assert_eq!(file_name.get("to_ids"), Some(Value::Bool(false)));
 }
 
 #[test]
@@ -92,7 +98,7 @@ fn the_stix_ids_are_the_same_in_every_run() {
     later.generated_at = "2027-01-05T18:30:00Z".to_string();
     let second = write_report_folder(&isolated.root().join("second"), &later).unwrap();
     let ids = stix_indicator_ids(&first);
-    assert_eq!(ids.len(), 7);
+    assert_eq!(ids.len(), 6);
     assert_eq!(ids, stix_indicator_ids(&second));
     let bundle = loads(&report("indicators.stix.json")).unwrap();
     let objects = bundle.get("objects").unwrap();
@@ -102,7 +108,7 @@ fn the_stix_ids_are_the_same_in_every_run() {
     assert_eq!(texts_of(&report_object.get("object_refs").unwrap()), ids);
     let patterns: Vec<String> = objects.iter().filter_map(|object| object.get("pattern")).map(|pattern| pattern.as_text().unwrap().to_string()).collect();
     assert!(patterns.contains(&"[file:hashes.'SHA-256' = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08']".to_string()), "{patterns:?}");
-    assert!(patterns.contains(&"[file:name = 'loader, \"v2\".js']".to_string()), "{patterns:?}");
+    assert!(!patterns.iter().any(|pattern| pattern.starts_with("[file:name")), "{patterns:?}");
 }
 
 #[test]

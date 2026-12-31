@@ -19,6 +19,8 @@ use support::run_in;
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
 
+const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
+
 #[test]
 fn an_evidence_folder_is_reported_beside_it_and_a_changed_byte_is_refused() {
     let home = Home::new(Isolated::new("investigate-from-evidence").unwrap());
@@ -74,5 +76,33 @@ fn a_named_repository_is_refused_beside_from_and_when_it_is_not_owner_and_name()
         let done = run_in(Path::new(SAW), &argv, &case, &home.variables());
         assert!(!done.success() && done.said().contains(said), "{args:?}: {}", done.said());
         assert!(!done.said().contains("goes online"), "{args:?}: {}", done.said());
+    }
+}
+
+#[test]
+fn a_hostile_file_name_or_account_in_the_evidence_reaches_the_terminal_without_hidden_characters() {
+    let hostile = "x\u{1b}]0;PWNED\u{7}\u{1b}[2J\u{7f}\u{9b}31m\u{202e}\u{2066}\u{200e}y";
+    let hidden = ['\u{1b}', '\u{7}', '\u{7f}', '\u{9b}', '\u{202e}', '\u{2066}', '\u{200e}'];
+    let home = Home::new(Isolated::new("investigate-hostile-names").unwrap());
+    let isolated = &home.sandbox;
+    let case = isolated.folder("case").unwrap();
+    let evidence = case.join("evidence");
+    let repo = repository(isolated, "web");
+    let root = committed(isolated, &repo, &[("README.md", Some("web\n"))], "start");
+    collected(isolated, &repo, &evidence, "acct", "web", &format!("[{}]", logged("push", "dev", "2025-01-01T00:10:00Z", NO_COMMIT, &root)));
+    manifested(&evidence, &["acct"]);
+    let evidence_text = evidence.display().to_string();
+
+    let added = evidence.join("acct").join(format!("{hostile}.pushlog.json"));
+    fs::write(&added, "[]").unwrap();
+    let named_file = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
+    fs::remove_file(&added).unwrap();
+    let mut manifest = saw_model::documents::evidence_manifest::EvidenceManifest::from_json(&fs::read(evidence.join("manifest.json")).unwrap()).unwrap();
+    manifest.accounts.push(hostile.into());
+    fs::write(evidence.join("manifest.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    let named_account = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
+    for done in [named_file, named_account] {
+        assert!(!done.success() && done.said().contains("PWNED"), "{}", done.said());
+        assert!(!done.said().contains(hidden), "{:?}", done.said());
     }
 }

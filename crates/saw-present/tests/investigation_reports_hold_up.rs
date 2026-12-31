@@ -10,7 +10,7 @@ use saw_model::documents::investigation::{Investigation, PushEffect, RefState, R
 use saw_platform::sandbox::Isolated;
 use saw_present::investigation_output::{rendered_reports, repository_lines, write_report_folder};
 
-use investigation_fixture::{ENTRY_COMMIT, LOST_COMMIT, PAYLOAD_BLOB, investigation};
+use investigation_fixture::{ENTRY_COMMIT, LOST_COMMIT, OTHER_REF, PAYLOAD_BLOB, PUSHED_TIP, investigation};
 
 fn report(investigation: &Investigation, name: &str) -> String {
     rendered_reports(investigation).unwrap().into_iter().find(|(file, _)| *file == name).unwrap().1
@@ -84,6 +84,43 @@ fn evidence_values_never_become_markup_or_a_formula_and_lose_their_control_chara
     assert!(incident.contains("could not be fetched from GitHub") && !incident.contains("no longer serves"), "{incident}");
     assert!(repository_lines(&found).iter().any(|line| line.starts_with("dev-beta/tools:") && line.ends_with("Part of its history could not be checked.")));
     assert_eq!(found.repositories[1].events[0].effect, PushEffect::RemovedFromTip);
+}
+
+/// A text holding a C0 control, DEL, a C1 control and bidi and invisible formatting controls.
+const HOSTILE: &str = "x\u{1b}]0;PWNED\u{7}\u{1b}[2J\u{7f}\u{9b}31m\u{202e}\u{2066}\u{200e}y";
+
+/// The characters no report may show.
+const HIDDEN: [char; 7] = ['\u{1b}', '\u{7}', '\u{7f}', '\u{9b}', '\u{202e}', '\u{2066}', '\u{200e}'];
+
+#[test]
+fn every_report_drops_each_kind_of_hidden_character_from_evidence_values() {
+    let mut found = investigation();
+    found.repositories[0].payload_blobs[0].paths.push(format!("src/{HOSTILE}.js"));
+    found.repositories[0].events[1].actor = Some(HOSTILE.into());
+    found.repositories[3].state = RepositoryState::NotChecked;
+    found.repositories[3].not_checked = Some(format!("collection failed: {HOSTILE}"));
+    found.indicators[6].value = HOSTILE.into();
+    for name in ["incident.md", "incident.html", "cleanup.md", "indicators.csv", "timeline.csv", "timeline.jsonl"] {
+        let text = report(&found, name);
+        assert!(text.contains("PWNED"), "{name} shows the value");
+        assert!(!text.contains(HIDDEN) && !text.to_lowercase().contains("\\u001b") && !text.to_lowercase().contains("\\u202e"), "{name}: {text:?}");
+    }
+    assert!(repository_lines(&found).iter().all(|line| !line.contains(HIDDEN)));
+}
+
+#[test]
+fn other_refs_and_unreachable_blobs_get_their_steps_each_commit_is_named_once_and_the_entry_shows_its_push() {
+    let mut found = investigation();
+    found.repositories[0].refs.push(reference(&format!("refs/recovered/{ENTRY_COMMIT}"), Vec::new()));
+    let (incident, cleanup) = (report(&found, "incident.md"), report(&found, "cleanup.md"));
+    assert!(cleanup.contains(&format!("Delete these refs, which hold it outside every branch and tag: `{OTHER_REF}`.")), "{cleanup}");
+    assert!(incident.contains("- `dev-beta/tools`: blobs stored in the repository, reachable from no branch or tag: `0b5c0e0e0011`."), "{incident}");
+    assert!(cleanup.contains("stored in the repository and reachable from no branch or tag: `0b5c0e0e0011`."), "{cleanup}");
+    for text in [&incident, &cleanup] {
+        let purges: Vec<&str> = text.lines().filter(|line| line.contains("cached views") && line.contains(&ENTRY_COMMIT[..12])).collect();
+        assert!(!purges.is_empty() && purges.iter().all(|line| line.matches(&ENTRY_COMMIT[..12]).count() == 1), "{purges:?}");
+    }
+    assert!(incident.contains(&format!("The first bad change is commit `{}`", &ENTRY_COMMIT[..12])) && incident.contains(&format!("Pushed as commit `{}`.", &PUSHED_TIP[..12])), "{incident}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
-//! The rules every reader of an investigation shares: what kind of ref a ref is, and which pushes
-//! brought a payload.
+//! The rules every reader of an investigation shares: what kind of ref a ref is, which pushes brought
+//! a payload, and which indicators only give context.
 
-use super::investigation::{Investigation, PushEvent, RefState};
+use super::investigation::{IndicatorKind, Investigation, PushEvent, RefState};
 
 /// What a ref is to the clean-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,5 +55,12 @@ impl Investigation {
         actors.sort();
         actors.dedup();
         actors
+    }
+}
+
+impl IndicatorKind {
+    /// Whether a value of this kind only gives context and never marks compromise alone: a file name.
+    pub fn context_only(self) -> bool {
+        matches!(self, IndicatorKind::FileName)
     }
 }

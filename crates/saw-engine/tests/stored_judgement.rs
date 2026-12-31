@@ -44,14 +44,15 @@ impl AuditorPrograms for NoneInstalled {
 }
 
 #[test]
-fn every_stored_version_is_judged_and_named_by_blob_with_every_path() {
+fn every_stored_version_is_judged_and_named_by_blob_with_every_path_and_a_carrier_marked() {
     let isolated = Isolated::new("stored-judgement").unwrap();
     let repo = as_typed(isolated.folder("repo").unwrap());
     git(&isolated, &repo, &["init", "-q", "-b", "main"]);
     fs::create_dir_all(repo.join("app")).unwrap();
     committed(&isolated, &repo, &[("README.md", "clean\n")], "start");
     let copied = format!("{}\n", loader_line());
-    committed(&isolated, &repo, &[("app/run.js", &loader_line()), ("app/copy.js", &copied), ("app/other.js", &copied)], "update");
+    committed(&isolated, &repo, &[("app/run.js", &loader_line()), ("app/copy.js", &copied), ("app/other.js", &copied), (".gitignore", "node_modules/\ntemp_auto_push.bat\n")], "update");
+    let ignore_lines = git(&isolated, &repo, &["rev-parse", "HEAD:.gitignore"]);
     let deep = git(&isolated, &repo, &["rev-parse", "HEAD:app/run.js"]);
     let twice = git(&isolated, &repo, &["rev-parse", "HEAD:app/copy.js"]);
     for version in 0..22 {
@@ -67,7 +68,7 @@ fn every_stored_version_is_judged_and_named_by_blob_with_every_path() {
     let judged = session.local_run(&policy, false).stored_judgement(&repo);
 
     assert!(judged.enumerated && judged.unread.is_empty(), "{judged:?}");
-    let mut expected = vec![deep.as_str(), twice.as_str()];
+    let mut expected = vec![deep.as_str(), twice.as_str(), ignore_lines.as_str()];
     expected.sort();
     assert_eq!(judged.blobs.iter().map(|blob| blob.blob.as_str()).collect::<Vec<_>>(), expected);
     let paths_of = |id: &str| judged.blobs.iter().find(|blob| blob.blob == id).map(|blob| blob.paths.clone()).unwrap_or_default();
@@ -75,5 +76,6 @@ fn every_stored_version_is_judged_and_named_by_blob_with_every_path() {
     assert_eq!(paths_of(&twice), BTreeSet::from(["app/copy.js".to_string(), "app/other.js".to_string()]));
     for blob in &judged.blobs {
         assert!(blob.findings.iter().any(|finding| finding.confidence == Confidence::Confirmed && !finding.signature_id.is_empty()), "{blob:?}");
+        assert_eq!(blob.findings.iter().all(|finding| finding.carrier), blob.blob == ignore_lines, "{blob:?}");
     }
 }

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use saw_detect::signatures::Signature;
 use saw_model::finding::{Confidence, Finding};
 
 use crate::scan::{LocalRun, LocalScan};
@@ -16,12 +17,14 @@ pub struct JudgedBlob {
     pub findings: Vec<BlobFinding>,
 }
 
-/// One finding on a stored blob: the signature that named it, its category and its confidence.
+/// One finding on a stored blob: the signature that named it, its category, its confidence and
+/// whether its signature names a carrier.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlobFinding {
     pub signature_id: String,
     pub category: String,
     pub confidence: Confidence,
+    pub carrier: bool,
 }
 
 /// Every blob the judgement of a repository's stored versions found something on, the paths it
@@ -44,6 +47,7 @@ impl LocalScan<'_> {
     fn stored_judgement(&self, root: &Path) -> StoredJudgement {
         let Some(stored) = self.stored_rounds(root) else { return StoredJudgement::default() };
         let at_path: BTreeMap<&str, &[String]> = stored.versions().iter().map(|(path, ids)| (path.as_str(), ids.as_slice())).collect();
+        let carriers = carrier_signatures(self.signatures.every_signature());
         let mut by_blob: BTreeMap<String, Vec<BlobFinding>> = BTreeMap::new();
         let mut unread = BTreeSet::new();
         let mut index = 0;
@@ -53,7 +57,7 @@ impl LocalScan<'_> {
             unread.extend(round.unread.iter().cloned());
             for finding in &round.findings {
                 if let Some(blob) = at_path.get(finding.shown_path().as_ref()).and_then(|ids| ids.get(index)) {
-                    add_finding(&mut by_blob, blob, finding);
+                    add_finding(&mut by_blob, blob, finding, &carriers);
                 }
             }
             index += 1;
@@ -61,15 +65,29 @@ impl LocalScan<'_> {
         let beside = self.beside_another(root, &stored);
         unread.extend(beside.unread.iter().cloned());
         for (blob, finding) in &beside.confirmed {
-            add_finding(&mut by_blob, blob, finding);
+            add_finding(&mut by_blob, blob, finding, &carriers);
         }
         let blobs = by_blob.into_iter().map(|(blob, findings)| JudgedBlob { paths: paths_of(stored.versions(), &blob), blob, findings }).collect();
         StoredJudgement { blobs, unread, enumerated: stored.enumerated() }
     }
 }
 
-fn add_finding(by_blob: &mut BTreeMap<String, Vec<BlobFinding>>, blob: &str, finding: &Finding) {
-    let found = BlobFinding { signature_id: finding.signature_id.clone(), category: finding.category.clone(), confidence: finding.confidence };
+/// Give the ids of the signatures that name a carrier, a later signature's word in place of an earlier one's.
+fn carrier_signatures(signatures: Vec<&Signature>) -> BTreeSet<String> {
+    let mut carriers = BTreeSet::new();
+    for signature in signatures {
+        if signature.is_a_carrier() {
+            carriers.insert(signature.id());
+        } else {
+            carriers.remove(&signature.id());
+        }
+    }
+    carriers
+}
+
+fn add_finding(by_blob: &mut BTreeMap<String, Vec<BlobFinding>>, blob: &str, finding: &Finding, carriers: &BTreeSet<String>) {
+    let carrier = carriers.contains(&finding.signature_id);
+    let found = BlobFinding { signature_id: finding.signature_id.clone(), category: finding.category.clone(), confidence: finding.confidence, carrier };
     let kept = by_blob.entry(blob.to_string()).or_default();
     if !kept.contains(&found) {
         kept.push(found);
