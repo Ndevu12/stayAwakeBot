@@ -13,6 +13,15 @@ fn an_arg_with_a_value_replaces_an_earlier_env_value() {
 }
 
 #[test]
+fn a_later_stage_gets_back_an_env_value_an_arg_set_over() {
+    let read = read_dockerfile("FROM scratch AS base\nENV X=env\nARG X=arg\nARG Z=zed\nENV W=$Z\nFROM base\nRUN true\n");
+    let later = read.variables_before(6);
+    assert_eq!(later.get("X").map(|variable| (variable.source, variable.value.as_deref())), Some((VariableSource::Env, Some("env"))));
+    assert_eq!(later.value("W"), Some("zed"));
+    assert_eq!(read.expand_at(6, "$X-$Z").text, "env-zed");
+}
+
+#[test]
 fn arg_declarations_read_in_order_within_one_instruction() {
     let read = read_dockerfile("ARG A=one B=$A\nFROM app:$B\nARG C=two D=${C}-x\nRUN true\n");
     assert_eq!(read.stages[0].image.tag.as_deref(), Some("one"));
