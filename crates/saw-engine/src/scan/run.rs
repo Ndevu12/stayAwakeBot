@@ -95,6 +95,7 @@ pub fn unscanned(target: SurrogateText, error: String) -> ScanResult {
         accepted: Vec::new(),
         notes: Vec::new(),
         informational: Vec::new(),
+        weaknesses: Vec::new(),
         stored_payload: None,
         merges_left_unchecked: None,
         base: None,
