@@ -22,10 +22,12 @@ use serde_json::{Value as Json, json};
 
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
+use saw_detect::matchers::credential_shape::CredentialShapeMatcher;
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
+use saw_detect::matchers::logged_credential::LoggedCredentialMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
 use saw_detect::matchers::structural::StructuralMatcher;
@@ -64,6 +66,8 @@ fn scan_answer(request: &Json) -> Json {
         "task-package-script" => Box::new(TaskPackageScriptMatcher::new(corroborators(), every)),
         "workflow-yaml" => Box::new(WorkflowMatcher),
         "config-secret" => Box::new(ConfigSecretMatcher),
+        "credential-shape" => Box::new(CredentialShapeMatcher),
+        "logged-credential" => Box::new(LoggedCredentialMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
         "git-exec-surface" => {
             Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(analyze_file)))

@@ -1,0 +1,157 @@
+//! A credential committed in a file's text is found in each shape its signature states, an example
+//! value is not, and no finding shows the value.
+
+mod support {
+    pub mod memory_folder;
+}
+
+use saw_detect::matchers::Matcher;
+use saw_detect::matchers::credential_shape::CredentialShapeMatcher;
+use saw_detect::signatures::load_signatures;
+use support::memory_folder::folder;
+
+const MIXED: &[u8] = b"Q7mZ2kR9vT4pX8nB3wL6hJ5cF1gD0sY";
+const UPPER: &[u8] = b"Q7MZ2KR9VT4PX8NB3WL6HJ5CF1GD0SY";
+
+/// Gives a made-up value of a length, drawn from an alphabet with no example word in it.
+fn made_up(alphabet: &[u8], length: usize) -> String {
+    (0..length).map(|at| alphabet[(at * 7 + 3) % alphabet.len()] as char).collect()
+}
+
+/// Gives each finding the packaged credential shapes make in a folder: signature, line, evidence.
+fn found(files: &[(&str, &str)]) -> Vec<(String, u64, String)> {
+    let signatures = load_signatures(None).expect("the packaged database loads");
+    let findings = CredentialShapeMatcher.scan(&folder(files), signatures.for_matcher("credential-shape")).expect("no error");
+    findings
+        .into_iter()
+        .map(|matched| {
+            let evidence = matched.finding.evidence.map(|text| text.as_str().unwrap_or_default().to_string()).unwrap_or_default();
+            assert!(matched.matched_text.is_none());
+            (matched.finding.signature_id, matched.finding.line.unwrap_or(0), evidence)
+        })
+        .collect()
+}
+
+/// Gives the signature of each finding the packaged credential shapes make in one file.
+fn ids(path: &str, text: &str) -> Vec<String> {
+    found(&[(path, text)]).into_iter().map(|(id, _, _)| id).collect()
+}
+
+/// Gives a private-key block of a kind, its body made up.
+fn private_key(kind: &str, body: &str) -> String {
+    let (begin, end) = (format!("-----BEGIN {kind}PRIV"), format!("-----END {kind}PRIV"));
+    format!("{begin}ATE KEY-----\n{body}\n{body}\n{end}ATE KEY-----\n")
+}
+
+/// Gives a signed JWT, its three parts made up.
+fn jwt(signature: &str) -> String {
+    format!("ey{}.ey{}.{signature}", format!("J{}", made_up(MIXED, 20)), format!("J{}", made_up(MIXED, 30)))
+}
+
+#[test]
+fn each_provider_token_shape_is_found_and_its_value_is_never_shown() {
+    let cases = [
+        ("committed-aws-access-key", format!("AK{}", "IA") + &made_up(UPPER, 16)),
+        ("committed-github-token", format!("gh{}", "p_") + &made_up(MIXED, 36)),
+        ("committed-github-token", format!("github{}", "_pat_") + &made_up(MIXED, 22) + "_" + &made_up(MIXED, 59)),
+        ("committed-slack-token", format!("xo{}", "xb-") + "123456789012-" + &made_up(MIXED, 24)),
+        ("committed-stripe-live-key", format!("sk{}", "_live_") + &made_up(MIXED, 24)),
+        ("committed-google-api-key", format!("AI{}", "za") + &made_up(MIXED, 35)),
+    ];
+    for (expected, token) in cases {
+        let found = found(&[("deploy/settings.txt", &format!("# settings\nkey = \"{token}\"\n"))]);
+        assert_eq!(found.len(), 1, "{expected}: {found:?}");
+        let (id, line, evidence) = &found[0];
+        assert_eq!((id.as_str(), *line), (expected, 2));
+        assert!(evidence.starts_with("deploy/settings.txt:2 — ") && evidence.ends_with("(value redacted)"), "{evidence}");
+        assert!(!evidence.contains(&token[token.len() - 12..]), "{evidence}");
+    }
+}
+
+#[test]
+fn a_known_example_or_one_repeated_character_is_no_provider_token() {
+    let examples = [
+        "AKIAIOSFODNN7EXAMPLE".to_string(),
+        format!("gh{}", "p_") + &"a".repeat(36),
+        "xoxb-not-a-real-token-at-all".to_string(),
+        format!("sk{}", "_test_") + &made_up(MIXED, 24),
+        format!("sk{}", "_live_") + "dummy" + &made_up(MIXED, 20),
+        format!("AI{}", "za") + &"x".repeat(35),
+        format!("gh{}", "p_") + &made_up(MIXED, 20),
+    ];
+    for example in examples {
+        assert_eq!(ids("config/app.txt", &format!("token: {example}\n")), Vec::<String>::new(), "{example}");
+    }
+}
+
+#[test]
+fn a_private_key_block_is_found_only_with_its_key_material() {
+    let body = made_up(MIXED, 64);
+    for kind in ["", "RSA ", "OPENSSH ", "EC "] {
+        assert_eq!(ids("certs/server.key", &private_key(kind, &body)), ["committed-private-key"]);
+    }
+    let escaped = private_key("", &body).replace('\n', "\\n");
+    assert_eq!(ids("service-account.json", &format!("{{\"private_key\": \"{escaped}\"}}")), ["committed-private-key"]);
+    let found = found(&[("certs/server.key", &private_key("", &body))]);
+    assert!(!found[0].2.contains(&body[..16]), "{found:?}");
+    assert_eq!(ids("docs/keys.md", &private_key("", "...")), Vec::<String>::new());
+    assert_eq!(ids("docs/keys.md", &private_key("", &"A".repeat(64))), Vec::<String>::new());
+}
+
+#[test]
+fn an_app_password_is_found_under_a_mail_password_key_only() {
+    let password = ["qwkz", "mvbt", "rplj", "hdns"];
+    let spaced = password.join(" ");
+    let found = found(&[("src/main/resources/application.yml", &format!("spring:\n  mail:\n    password: {spaced}\n"))]);
+    assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [("committed-app-password", 3)]);
+    assert!(found[0].2.contains("password holds an app password") && !found[0].2.contains("rplj"), "{found:?}");
+    assert_eq!(ids("app.properties", &format!("spring.mail.password={}\n", password.concat())), ["committed-app-password"]);
+    assert_eq!(ids(".env", &format!("SMTP_PASS=\"{spaced}\"\n")), ["committed-app-password"]);
+    assert_eq!(ids("app.properties", &format!("spring.datasource.password={spaced}\n")), Vec::<String>::new());
+    assert_eq!(ids("app.properties", "spring.mail.password=xxxx xxxx xxxx xxxx\n"), Vec::<String>::new());
+    assert_eq!(ids("app.properties", &format!("spring.mail.password={}\n", ["aaaa", "bbbb", "aaaa", "bbbb"].join(" "))), Vec::<String>::new());
+    assert_eq!(ids("application.yml", &format!("password: ${{SPRING_MAIL_PASSWORD:{spaced}}}\n")), Vec::<String>::new());
+}
+
+#[test]
+fn a_signed_jwt_is_found_in_a_test_plan_collection_or_fixture_only() {
+    let token = jwt(&made_up(MIXED, 43));
+    let header = format!("<stringProp name=\"Header.value\">Bearer {token}</stringProp>\n");
+    for path in ["load/checkout.jmx", "api.postman_collection.json", "test/fixtures/session.json", "src/__fixtures__/auth.ts"] {
+        assert_eq!(ids(path, &header), ["committed-jwt-in-test-plan"], "{path}");
+    }
+    assert!(!found(&[("load/checkout.jmx", &header)])[0].2.contains(&token[..20]));
+    assert_eq!(ids("src/auth/session.ts", &header), Vec::<String>::new());
+    assert_eq!(ids("load/checkout.jmx", &format!("Bearer {}\n", jwt("SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"))), Vec::<String>::new());
+    assert_eq!(ids("load/checkout.jmx", &format!("Bearer {}\n", jwt(""))), Vec::<String>::new());
+}
+
+#[test]
+fn a_high_entropy_value_is_found_under_a_jwt_secret_or_signing_key_only() {
+    let secret = made_up(b"Q7mZ2kR9vT4pX8nB3wL6hJ5cF1gD0sY+/", 44);
+    let found = found(&[("config/application.yml", &format!("app:\n  jwt:\n    secret: \"{secret}\"\n"))]);
+    assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [("committed-signing-secret", 3)]);
+    assert!(found[0].2.contains("secret holds a high-entropy secret") && !found[0].2.contains(&secret[..12]), "{found:?}");
+    for line in [format!("JWT_SIGNING_KEY={secret}"), format!("signingKey: '{secret}'"), format!("CLIENT_SECRET = \"{secret}\"")] {
+        assert_eq!(ids("settings.env", &line), ["committed-signing-secret"], "{line}");
+    }
+    let hex = "0123456789abcdef".repeat(4);
+    let quiet = [
+        format!("api_base: {secret}"),
+        format!("jwt.secret: {hex}"),
+        format!("jwt.secret: {}", "a".repeat(44)),
+        format!("jwt.secret: changeme{}", made_up(MIXED, 30)),
+        format!("jwt.secret: ${{APP_JWT_SECRET:{secret}}}"),
+        "jwt.secret: ${APP_JWT_SECRET}".to_string(),
+    ];
+    for line in quiet {
+        assert_eq!(ids("config/application.yml", &line), Vec::<String>::new(), "{line}");
+    }
+}
+
+#[test]
+fn a_credential_in_an_installed_library_folder_is_left_alone() {
+    let token = format!("gh{}", "p_") + &made_up(MIXED, 36);
+    assert_eq!(ids(".venv/lib/python3.12/site-packages/pkg/conf.py", &format!("T = '{token}'\n")), Vec::<String>::new());
+    assert_eq!(ids("src/conf.py", &format!("T = '{token}'\n")), ["committed-github-token"]);
+}

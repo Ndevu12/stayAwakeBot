@@ -73,6 +73,12 @@ pub fn globs_ok(path: &str, signature: &Signature) -> bool {
     globs.iter().any(|glob| name_matches(path, glob) || name_matches(base, glob))
 }
 
+/// Tells whether a path lies inside a folder of one of the given names.
+pub fn in_folder_named(path: &str, names: &[String]) -> bool {
+    let folders: Vec<&str> = path.split('/').collect();
+    folders[..folders.len() - 1].iter().any(|folder| names.iter().any(|name| name == folder))
+}
+
 /// Which categories a content check compiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Categories {

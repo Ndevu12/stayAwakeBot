@@ -11,6 +11,7 @@ use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::matchers::Matcher;
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::ContentMatcher;
+use saw_detect::matchers::credential_shape::CredentialShapeMatcher;
 use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, NoExternalAuditors};
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::remote_loader::RemoteLoaderMatcher;
@@ -18,6 +19,7 @@ use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::git_history::GitHistoryMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
+use saw_detect::matchers::logged_credential::LoggedCredentialMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
 use saw_detect::matchers::structural::StructuralMatcher;
@@ -79,6 +81,8 @@ pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn
         Box::new(GitExecSurfaceMatcher::new(corroborators(), every(), saws_own_hooks(), Box::new(analyze_file))),
         Box::new(TaskPackageScriptMatcher::new(corroborators(), every())),
         Box::new(ConfigSecretMatcher),
+        Box::new(CredentialShapeMatcher),
+        Box::new(LoggedCredentialMatcher),
     ];
     MatcherSet::new(built)
 }

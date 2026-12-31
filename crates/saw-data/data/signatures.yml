@@ -644,6 +644,183 @@ signatures:
     confidence: heuristic
     claim: weakness
 
+  # ── Posture: a credential committed in a file's text, in a provider's shape or under a credential key ───
+  - id: committed-aws-access-key
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of an AWS access key id"
+    shown_as: "what looks like a committed AWS access key"
+    credential: "an AWS access key id"
+    pattern: '(?<![A-Za-z0-9])(?:AKIA|ASIA)([0-9A-Z]{16})(?![A-Za-z0-9])'
+    value_group: 1
+    prefilters: [AKIA, ASIA]
+    example_markers: &credential_example_markers [example, changeme, change_me, dummy, placeholder, xxxx, test, sample, fake, your,
+                                                  sflkxwrjsmekkf2qt4fwpmejf36pok6yjv_adqssw5c]
+    skip_folders: &credential_skip_folders [site-packages, .venv, venv, vendor, Pods, .gradle, .dart_tool]
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-github-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a GitHub token"
+    shown_as: "what looks like a committed GitHub token"
+    credential: "a GitHub token"
+    pattern: '(?<![A-Za-z0-9_])(?:gh[pousr]_|github_pat_)([A-Za-z0-9_]{36,255})(?![A-Za-z0-9_])'
+    value_group: 1
+    prefilters: [ghp_, gho_, ghu_, ghs_, ghr_, github_pat_]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-slack-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a Slack token"
+    shown_as: "what looks like a committed Slack token"
+    credential: "a Slack token"
+    pattern: '(?<![A-Za-z0-9])xox[bpas]-([0-9]{6,}-[0-9A-Za-z-]{8,})'
+    value_group: 1
+    prefilters: [xoxb-, xoxp-, xoxa-, xoxs-]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-stripe-live-key
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a Stripe live secret key"
+    shown_as: "what looks like a committed Stripe live key"
+    credential: "a Stripe live key"
+    pattern: '(?<![A-Za-z0-9])[sr]k_live_([0-9A-Za-z]{20,})(?![A-Za-z0-9])'
+    value_group: 1
+    prefilters: [k_live_]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-google-api-key
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a Google API key"
+    shown_as: "what looks like a committed Google API key"
+    credential: "a Google API key"
+    pattern: '(?<![A-Za-z0-9_-])AIza([0-9A-Za-z_-]{35})(?![A-Za-z0-9_-])'
+    value_group: 1
+    prefilters: [AIza]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-private-key
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits a private-key block with its key material"
+    shown_as: "what looks like a committed private key"
+    credential: "a private-key block"
+    pattern: '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[ \t]*(?:\r?\n|\\n)([A-Za-z0-9+/=]{40,})[ \t]*(?:\r?\n|\\n)[A-Za-z0-9+/=]{16,}'
+    value_group: 1
+    prefilters: ['PRIVATE KEY-----']
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-app-password
+    category: committed-secret
+    severity: medium
+    matcher: credential-shape
+    description: "A mail or SMTP password key holds what has the shape of a Google app password"
+    shown_as: "what looks like a committed mail app password"
+    credential: "an app password"
+    pattern: '(?i:(?:(?:mail|smtp)[\w.-]*["'']?\s*:[ \t]*\{?[ \t]*\r?\n(?:[ \t]+[^\n]*\n){0,4}?[ \t]+["'']?(?=pass)|(?<![\w.-])(?<!\$\{)(?=[\w.-]*(?:mail|smtp)))([\w.-]*pass(?:word|wd)?))["'']?\s*[:=]\s*["'']?([a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4})(?![A-Za-z0-9])'
+    prefilters: [mail, smtp]
+    key_group: 1
+    value_group: 2
+    least_entropy: 2.5
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-jwt-in-test-plan
+    category: committed-secret
+    severity: medium
+    matcher: credential-shape
+    description: "A test plan, request collection or fixture commits a signed JWT"
+    shown_as: "what looks like a committed login token in a test plan or fixture"
+    credential: "a signed JWT"
+    pattern: '(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.([A-Za-z0-9_-]{16,})(?![A-Za-z0-9_-])'
+    value_group: 1
+    prefilters: [eyJ]
+    file_globs: ['*.jmx', '*.postman_collection.json', '*.postman_environment.json', '*fixture*']
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-signing-secret
+    category: committed-secret
+    severity: medium
+    matcher: credential-shape
+    description: "A key named for a JWT, a secret or signing holds a high-entropy base64 value"
+    shown_as: "what looks like a committed signing secret"
+    credential: "a high-entropy secret"
+    pattern: '(?i:(?<![\w.-])(?<!\$\{)([\w.-]*(?:jwt|secret|signing)[\w.-]*))["'']?\s*[:=]\s*["'']?([A-Za-z0-9+/_-]{32,}={0,2})(?![\w+/=.$-])'
+    prefilters: [jwt, secret, signing]
+    key_group: 1
+    value_group: 2
+    least_entropy: 4.2
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  # ── Posture: application code that writes a credential-named value to a log ───
+  - id: credential-written-to-log
+    category: logged-secret
+    severity: medium
+    matcher: logged-credential
+    description: "Application code writes a credential-named value to a log or the console"
+    shown_as: "code that writes what looks like a credential to a log"
+    credential_words: [password, passwd, secret, apikey, api_key, token, authorization, authheader, bearer, credential, credentials]
+    reference_endings: [id, ids, count, length, size, expiry, expires, expiredat, expiresat, expiresin, url, uri, name, type, ttl,
+                        file, path, dir, env]
+    value_endings: [value, str, string, text, raw, plain, header, bytes, encoded]
+    value_hiding_calls: [len, bool, boolean, is, has, mask, redact, hash, obfuscate, sanitize, non]
+    value_hiding_operators: ['==', '!=', ' is None', ' is not None', 'instanceof', '!!', 'typeof ']
+    skip_folders: *credential_skip_folders
+    skip_file_globs: ['*.min.js']
+    log_calls:
+      - extensions: [java]
+        opens: '\b(?:(?:log|logger|LOG|LOGGER)\s*\.\s*(?:trace|debug|info|warn|error)|System\s*\.\s*(?:out|err)\s*\.\s*print(?:ln|f)?)\s*\('
+      - extensions: [js, jsx, mjs, cjs, ts, tsx]
+        opens: '\b(?:console\s*\.\s*(?:log|info|warn|error|debug)|logger\s*\.\s*(?:trace|debug|info|warn|error|fatal))\s*\('
+      - extensions: [py]
+        opens: '(?:\b_?(?:logging|logger|log|LOGGER|LOG)\s*\.\s*(?:debug|info|warning|warn|error|exception|critical|fatal)|(?<![\w.])print)\s*\('
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
   # ── GitHub Actions workflow persistence / camouflage (.github/workflows/*.yml) ───
   - id: workflow-injection-run
     category: workflow-autorun

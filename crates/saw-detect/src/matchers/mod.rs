@@ -4,6 +4,7 @@
 pub mod base;
 pub mod command_shape;
 pub mod config_secret;
+pub mod credential_shape;
 pub mod content;
 pub mod dependency_audit;
 pub mod destructive;
@@ -15,6 +16,7 @@ pub mod git_exec_surface;
 pub mod git_history;
 pub mod heuristic;
 pub mod installed_package_audit;
+pub mod logged_credential;
 pub mod npm_manifest;
 pub mod obfuscation;
 pub mod payload_command;
@@ -43,7 +45,7 @@ use crate::signatures::Signature;
 pub use file_path::FilePath;
 
 /// The name of every matcher a signature may name, in the order main registers them.
-pub const MATCHER_NAMES: [&str; 16] = [
+pub const MATCHER_NAMES: [&str; 18] = [
     "content",
     "filename",
     "structural-json",
@@ -60,6 +62,8 @@ pub const MATCHER_NAMES: [&str; 16] = [
     "git-exec-surface",
     "task-package-script",
     "config-secret",
+    "credential-shape",
+    "logged-credential",
 ];
 
 /// What a matcher reads: the files of one scanned folder and their text.
