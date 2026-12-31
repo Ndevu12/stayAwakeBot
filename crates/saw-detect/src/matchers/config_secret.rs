@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use saw_utils::characters::{is_digit, is_space};
 use saw_utils::patterns::{Pattern, PatternError};
 
+use crate::matchers::credential_names::is_example_value;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 use saw_utils::patterns::compiled;
@@ -17,12 +18,6 @@ const SHORTEST_SECRET: usize = 8;
 static CREDENTIAL_NAME: LazyLock<Result<Pattern, PatternError>> =
     LazyLock::new(|| Pattern::new(r"(?i)(?:pass(?:word|wd)?|secret|token|api[_-]?key|credential|signing[_-]?key|private[_-]?key)"));
 static PLACEHOLDER: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"\$\{([A-Za-z0-9_.]+):([^}\r\n]*)\}"));
-static DUMMY: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| {
-    Pattern::new(concat!(
-        r"(?i)^(?:change[-_]?me|placeholder|example|sample|dummy|secret|password|none|null|undefined|",
-        r"your[-_].*|test(?:[-_].*)?|x{2,}|\*+|<.*>|t(?:rue)?|f(?:alse)?|localhost|127\.0\.0\.1)$",
-    ))
-});
 
 /// Return the extension of a path, from its last dot. Takes the path. Returns it in lower case,
 /// empty for a path with no dot.
@@ -37,7 +32,7 @@ fn is_real_default(value: &str) -> Result<bool, PatternError> {
     if value.chars().count() < SHORTEST_SECRET || value.starts_with("${") || value.chars().all(is_digit) {
         return Ok(false);
     }
-    Ok(!compiled(&DUMMY)?.is_match_at_start(value)?)
+    Ok(!is_example_value(value)?)
 }
 
 /// The matcher of credentials committed as configuration defaults.

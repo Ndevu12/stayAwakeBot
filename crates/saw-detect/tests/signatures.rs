@@ -58,6 +58,9 @@ fn each_weak_container_setting_is_a_weakness() {
         ("kubernetes-mutable-image", "kubernetes-yaml"),
         ("kubernetes-capabilities-not-dropped", "kubernetes-yaml"),
         ("kubernetes-no-seccomp-profile", "kubernetes-yaml"),
+        ("kubernetes-credential-in-env", "kubernetes-yaml"),
+        ("compose-credential-build-argument", "compose-yaml"),
+        ("compose-credential-in-environment", "compose-yaml"),
     ] {
         let signature = every.iter().find(|signature| signature.id() == id).unwrap_or_else(|| panic!("{id} is packaged"));
         assert_eq!(signature.text("claim"), Some("weakness"), "{id}");

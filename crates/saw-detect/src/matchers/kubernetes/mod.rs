@@ -1,7 +1,8 @@
 //! Matches Kubernetes workload manifests for the weak settings their containers run with: root,
-//! privilege, missing confinement (Linux pods only), and an image pulled by a tag that can change.
+//! privilege, missing confinement, a tag that can change, and a credential written out in `env`.
 
 mod confinement;
+mod environment;
 mod images;
 mod privileges;
 mod workloads;
@@ -39,6 +40,7 @@ impl Matcher for KubernetesMatcher {
         let mutable_image = by_kind("image-pulled-by-a-tag-that-can-change");
         let capabilities_kept = by_kind("capabilities-not-dropped");
         let no_seccomp = by_kind("no-seccomp-profile");
+        let credential_in_env = by_kind("credential-in-env");
         let mut findings = Vec::new();
         for path in target.files().into_iter().filter(is_yaml_file) {
             let Some(text) = target.read_text(&path).filter(|text| may_hold_a_workload(text)) else { continue };
@@ -57,6 +59,9 @@ impl Matcher for KubernetesMatcher {
                 findings.extend(root.and_then(|signature| privileges::root_finding(signature, &path, &container, line)));
                 findings.extend(privileged.and_then(|signature| privileges::privileged_finding(signature, &path, &container, line)));
                 findings.extend(mutable_image.and_then(|signature| images::mutable_image_finding(signature, &path, &container, line)));
+                if let Some(signature) = credential_in_env {
+                    findings.extend(environment::credential_findings(signature, &path, &container, line)?);
+                }
                 if container.runs_on_windows {
                     continue;
                 }

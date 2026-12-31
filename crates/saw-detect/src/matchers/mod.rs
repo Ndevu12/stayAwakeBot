@@ -3,8 +3,10 @@
 
 pub mod base;
 pub mod command_shape;
+pub mod compose;
 pub mod config_secret;
 pub mod content;
+pub mod credential_names;
 pub mod dependency_audit;
 pub mod destructive;
 pub mod dockerfile;
@@ -47,7 +49,7 @@ use crate::signatures::Signature;
 pub use file_path::FilePath;
 
 /// The name of every matcher a signature may name, in the order main registers them.
-pub const MATCHER_NAMES: [&str; 19] = [
+pub const MATCHER_NAMES: [&str; 20] = [
     "content",
     "filename",
     "structural-json",
@@ -67,6 +69,7 @@ pub const MATCHER_NAMES: [&str; 19] = [
     "known-file",
     "dockerfile",
     "kubernetes-yaml",
+    "compose-yaml",
 ];
 
 /// What a matcher reads: the files of one scanned folder and their text.

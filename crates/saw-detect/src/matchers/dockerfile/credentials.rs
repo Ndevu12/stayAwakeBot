@@ -1,46 +1,12 @@
 //! Finds the credentials a Dockerfile keeps in its build variables: an `ARG` or `ENV` whose name
 //! says it holds a password, secret, token or key.
 
-use std::collections::BTreeSet;
-
 use saw_utils::dockerfile::{Arguments, Dockerfile, KeyValue};
 
+use crate::matchers::credential_names::CredentialNames;
 use crate::matchers::weakness::{clipped, weakness_finding};
 use crate::matchers::{FilePath, MatchedFinding};
 use crate::signatures::Signature;
-
-/// The words of a variable's name that make it a credential, and those that rule it out.
-struct CredentialNames {
-    words: BTreeSet<String>,
-    word_pairs: Vec<(String, String)>,
-    ruling_out_words: BTreeSet<String>,
-    ruling_out_endings: BTreeSet<String>,
-}
-
-impl CredentialNames {
-    /// Reads the words a signature lists, in lower case.
-    fn listed_by(signature: &Signature) -> CredentialNames {
-        let listed = |field: &str| -> BTreeSet<String> { signature.fields().listed_names(field).unwrap_or_default().iter().map(|word| word.to_ascii_lowercase()).collect() };
-        let word_pairs = listed("credential_word_pairs").iter().filter_map(|pair| pair.split_once(' ')).map(|(first, second)| (first.to_string(), second.to_string())).collect();
-        CredentialNames {
-            words: listed("credential_words"),
-            word_pairs,
-            ruling_out_words: listed("not_credential_words"),
-            ruling_out_endings: listed("not_credential_endings"),
-        }
-    }
-
-    /// Tells whether a variable's name says it holds a credential.
-    fn names_a_credential(&self, name: &str) -> bool {
-        let words: Vec<String> = name.split(|letter: char| !letter.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_ascii_lowercase).collect();
-        let Some(last) = words.last() else { return false };
-        if self.ruling_out_endings.contains(last) || words.iter().any(|word| self.ruling_out_words.contains(word)) {
-            return false;
-        }
-        let pairs_match = words.windows(2).any(|two| self.word_pairs.iter().any(|(first, second)| two[0] == *first && two[1] == *second));
-        pairs_match || words.iter().any(|word| self.words.contains(word))
-    }
-}
 
 /// One credential-named variable: its name, the line it first appears on, and how it is set.
 struct CredentialVariable {

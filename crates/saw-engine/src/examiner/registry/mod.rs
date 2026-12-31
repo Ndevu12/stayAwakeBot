@@ -18,6 +18,7 @@ use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::dockerfile::DockerfileMatcher;
 use saw_detect::matchers::known_file::KnownFileMatcher;
 use saw_detect::matchers::kubernetes::KubernetesMatcher;
+use saw_detect::matchers::compose::ComposeMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::git_history::GitHistoryMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
@@ -85,6 +86,7 @@ pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn
         Box::new(KnownFileMatcher),
         Box::new(DockerfileMatcher),
         Box::new(KubernetesMatcher),
+        Box::new(ComposeMatcher),
     ];
     MatcherSet::new(built)
 }

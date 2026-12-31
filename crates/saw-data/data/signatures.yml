@@ -797,10 +797,10 @@ signatures:
     severity: high
     matcher: dockerfile
     kind: credential-in-build-variable
-    credential_words: [password, passwords, passwd, secret, secrets, token, tokens, apikey, credential, credentials]
-    credential_word_pairs: ["api key", "private key"]
-    not_credential_words: [public]
-    not_credential_endings: [file, path, url, name, user]
+    credential_words: &credential_words [password, passwords, passwd, secret, secrets, token, tokens, apikey, credential, credentials]
+    credential_word_pairs: &credential_word_pairs ["api key", "private key"]
+    not_credential_words: &not_credential_words [public]
+    not_credential_endings: &not_credential_endings [file, path, url, name, user]
     description: "Dockerfile passes a credential as a build argument or sets it with ENV, where the image's history or environment keeps it; a build secret (RUN --mount=type=secret) keeps it out"
     shown_as: "a container image that keeps a credential, where anyone with the image can read it"
     remediation: manual
@@ -896,6 +896,52 @@ signatures:
     confining_seccomp_types: [RuntimeDefault, Localhost]
     description: "A Kubernetes container is privileged, or neither it nor its pod sets a seccomp profile of type RuntimeDefault or Localhost, so nothing in the spec limits the container's system calls"
     shown_as: "a Kubernetes container with no seccomp profile"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-credential-in-env
+    category: committed-secret
+    severity: high
+    matcher: kubernetes-yaml
+    kind: credential-in-env
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Kubernetes container's env writes out the value of a credential-named variable in the manifest; valueFrom with a secretKeyRef reads it from a Secret instead"
+    shown_as: "a credential written out in a Kubernetes manifest"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  # ── Compose files: credentials a service passes to its image build or writes out ───
+  - id: compose-credential-build-argument
+    category: image-secret
+    severity: high
+    matcher: compose-yaml
+    kind: credential-build-argument
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Compose service passes a credential-named build argument to its image build, where the image's history keeps it; a build secret keeps it out"
+    shown_as: "a container image that keeps a credential, where anyone with the image can read it"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: compose-credential-in-environment
+    category: committed-secret
+    severity: high
+    matcher: compose-yaml
+    kind: credential-in-environment
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Compose service's environment writes out the value of a credential-named variable; an env_file kept out of the repository or a Compose secret keeps it out"
+    shown_as: "a credential written out in a Compose file"
     remediation: manual
     confidence: heuristic
     claim: weakness
