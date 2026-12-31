@@ -21,7 +21,9 @@ use std::path::Path;
 use serde_json::{Value as Json, json};
 
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
+use saw_detect::matchers::dockerfile::DockerfileMatcher;
 use saw_detect::matchers::known_file::KnownFileMatcher;
+use saw_detect::matchers::kubernetes::KubernetesMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
@@ -66,6 +68,8 @@ fn scan_answer(request: &Json) -> Json {
         "workflow-yaml" => Box::new(WorkflowMatcher),
         "config-secret" => Box::new(ConfigSecretMatcher),
         "known-file" => Box::new(KnownFileMatcher),
+        "dockerfile" => Box::new(DockerfileMatcher),
+        "kubernetes-yaml" => Box::new(KubernetesMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
         "git-exec-surface" => {
             Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(analyze_file)))

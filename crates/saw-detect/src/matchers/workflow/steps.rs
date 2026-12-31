@@ -4,8 +4,11 @@
 use saw_utils::data_value::Value;
 use saw_utils::github_workflow::jobs_by_id;
 
-use crate::matchers::{FilePath, MatchedFinding, finding_of};
+use crate::matchers::{FilePath, MatchedFinding};
 use crate::signatures::Signature;
+
+pub use crate::matchers::weakness::clipped;
+use crate::matchers::weakness::weakness_finding;
 
 /// A workflow file: where it is, its parsed form and its text.
 pub struct Workflow<'a> {
@@ -102,14 +105,6 @@ pub fn secret_read(value: &str) -> Option<String> {
     None
 }
 
-/// Gives a value shortened for evidence.
-pub fn clipped(text: &str) -> String {
-    let mut shown: String = text.chars().take(80).collect();
-    if text.chars().count() > 80 {
-        shown.push('…');
-    }
-    shown
-}
 
 /// Gives a list of values for evidence: the first five, and how many more there are.
 pub fn listed(values: &[String]) -> String {
@@ -122,9 +117,5 @@ pub fn listed(values: &[String]) -> String {
 
 /// Builds a finding of a weakness, its evidence written by saw around the file's own words.
 pub fn weakness(signature: &Signature, workflow: &Workflow<'_>, evidence: String, line: Option<u64>) -> MatchedFinding {
-    let mut finding = finding_of(signature, workflow.path);
-    finding.evidence = Some(evidence.into());
-    finding.vector = Some(signature.category());
-    finding.line = line;
-    MatchedFinding { finding, matched_text: None }
+    weakness_finding(signature, workflow.path, evidence, line)
 }
