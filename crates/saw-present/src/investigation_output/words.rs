@@ -1,6 +1,6 @@
 //! The plain words each report uses for a repository's state, a push's effect, a push's kind and an id.
 
-use saw_model::documents::investigation::{IndicatorKind, PushEffect, PushEvent, RepositoryInvestigation, RepositoryState};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, PushEvent, RepositoryInvestigation, RepositoryState, UnknownArrivalReason};
 use saw_utils::json::writing::{Style, to_string};
 
 use super::story::{Line, value, words};
@@ -106,4 +106,14 @@ pub fn branch_name(reference: &str) -> &str {
 
 fn name_written(written: Option<String>) -> String {
     written.map(|text| text.trim_matches('"').to_string()).unwrap_or_default()
+}
+
+/// Give how a blob whose arriving push cannot be named arrived, and by when.
+pub fn unknown_arrival_line(reason: UnknownArrivalReason, by: Option<&str>) -> Line {
+    match (reason, by) {
+        (UnknownArrivalReason::PushPartlyRead, Some(time)) => vec![words("arrived at or before "), value(time), words("; the push that brought it could not be fully read")],
+        (UnknownArrivalReason::PushPartlyRead, None) => vec![words("arrived at a time the push log does not give; the push that brought it could not be fully read")],
+        (UnknownArrivalReason::BeforeTheLog, Some(time)) => vec![words("arrived before GitHub's push log begins ("), value(time), words(")")],
+        (UnknownArrivalReason::BeforeTheLog, None) => vec![words("arrived before GitHub's push log begins")],
+    }
 }

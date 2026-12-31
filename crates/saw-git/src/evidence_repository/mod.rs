@@ -13,7 +13,7 @@ use crate::{Call, Git, Request};
 
 mod opening;
 
-pub use opening::open_bundle;
+pub use opening::{OUTSIDE_REFS, git_said, open_bundle};
 
 /// The id git writes for no commit.
 pub const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
@@ -55,7 +55,7 @@ impl<'a> EvidenceRepository<'a> {
         let mut request = Request::new(Some(self.repo), call);
         request.stdin = fed.map(String::into_bytes);
         self.git.output(&request).unwrap_or_else(|error| {
-            self.faults.borrow_mut().push(format!("git {shown} gave no answer: {error:?}"));
+            self.faults.borrow_mut().push(format!("git {shown} gave no answer: {}", git_said(&error)));
             Vec::new()
         })
     }

@@ -38,8 +38,8 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let carrying = if carried.is_empty() { BTreeMap::new() } else { carrying_commits(&facts.written_against_parents(), &carried, &commit) };
     let tips = TipBlobs::new(facts, &carried);
     let refs = if carried.is_empty() { Vec::new() } else { ref_states(facts, &carrying.keys().cloned().collect(), &tips) };
-    let state = repository_state(&refs, stored);
-    let events = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, any: !carried.is_empty() });
+    let (state, incomplete) = repository_state(&refs, stored, &collected.unretrievable);
+    let (events, unknown_arrivals) = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, any: !carried.is_empty() });
     let unreachable_blobs = unreachable(&carried, &refs, carrying.values());
     let mut sha256_of = BTreeMap::new();
     let mut described = |blob: &String, judged: &JudgedBlob| {
@@ -65,8 +65,10 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         events,
         unretrievable: collected.unretrievable,
         unreachable_blobs,
+        unknown_arrivals,
         unread_versions: stored.unread_versions,
-        not_checked: None,
+        not_checked: incomplete,
+        partly_read: None,
         push_log_from,
     };
     Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }

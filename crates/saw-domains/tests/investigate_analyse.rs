@@ -149,3 +149,54 @@ fn a_payload_under_any_other_ref_is_residue_and_an_infected_gitignore_edit_accus
     assert_eq!((ignored.state, ignored.events[0].effect), (RepositoryState::TracesAtTip, PushEffect::NewCarrierEditsOnly), "{ignored:?}");
     assert!(found.payload_pushers().is_empty() && found.indicators.iter().all(|indicator| indicator.kind != IndicatorKind::Actor), "{:?}", found.indicators);
 }
+
+#[test]
+fn a_repository_reads_clean_only_after_a_complete_reading() {
+    let isolated = Isolated::new("investigate-analyse-complete").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    let folder = evidence.join("acct");
+    let mut roots = Vec::new();
+    for name in ["headed", "twice", "short", "empty", "blob-tag"] {
+        let repo = repository(&isolated, name);
+        let root = committed(&isolated, &repo, &[("README.md", Some("start\n"))], "start");
+        if name == "headed" || name == "blob-tag" {
+            committed(&isolated, &repo, &[("app/run.js", Some(&loader_line()))], "update");
+            git(&isolated, &repo, &["checkout", "-q", "--detach"]);
+            git(&isolated, &repo, &["update-ref", "refs/heads/main", &root]);
+        }
+        if name == "twice" {
+            committed(&isolated, &repo, &[("docs.md", Some("more\n"))], "more");
+        }
+        if name == "blob-tag" {
+            git(&isolated, &repo, &["tag", "raw", "HEAD:app/run.js"]);
+            git(&isolated, &repo, &["checkout", "-q", "main"]);
+        }
+        collected(&isolated, &repo, &evidence, "acct", name, &format!("[{}]", logged("push", "dev", "2025-01-01T00:00:00Z", NO_COMMIT, &root)));
+        roots.push(root);
+    }
+    let bundle = folder.join("twice.bundle");
+    let bytes = fs::read(&bundle).unwrap();
+    let first_line = bytes.iter().position(|byte| *byte == b'\n').unwrap() + 1;
+    let forged = [&bytes[..first_line], format!("{} refs/heads/main\n", roots[1]).as_bytes(), &bytes[first_line..]].concat();
+    fs::write(&bundle, forged).unwrap();
+    fs::write(folder.join("short.collect.json"), format!(r#"{{"unretrievable": ["{}"]}}"#, "ab".repeat(20))).unwrap();
+    fs::remove_file(folder.join("empty.bundle")).unwrap();
+    fs::write(folder.join("empty.collect.json"), r#"{"empty_repository": true}"#).unwrap();
+
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
+
+    let named = |name: &str| found.repositories.iter().find(|repository| repository.name == name).expect("the repository is listed");
+    let headed = named("headed");
+    assert_eq!(headed.state, RepositoryState::ResidueOnly, "{headed:?}");
+    assert!(headed.refs.iter().any(|state| state.reference == "refs/saw-outside/HEAD" && !state.tip_blobs.is_empty()), "{:?}", headed.refs);
+    let blob_tag = named("blob-tag");
+    let said = blob_tag.partly_read.clone().unwrap_or_default();
+    assert_eq!(blob_tag.state, RepositoryState::ResidueOnly, "{blob_tag:?}");
+    assert!(said.contains("git stopped and said: ") && !said.contains("stderr") && !said.contains("[1"), "{blob_tag:?}");
+    for (name, reason) in [("twice", "twice, at different commits"), ("short", "1 commits the push log names could not be fetched"), ("empty", "holding no commits, yet its push log holds pushes")] {
+        let repository = named(name);
+        assert_eq!(repository.state, RepositoryState::NotChecked, "{repository:?}");
+        assert!(repository.not_checked.as_deref().is_some_and(|said| said.contains(reason)), "{name}: {:?}", repository.not_checked);
+    }
+}

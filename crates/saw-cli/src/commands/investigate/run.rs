@@ -113,7 +113,7 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
     };
     let report = write_report_folder(output, &investigation)?;
     for line in repository_lines(&investigation) {
-        writeln!(out, "{line}")?;
+        said(out, &line)?;
     }
     writeln!(out, "Report: {}", report.display())?;
     writeln!(out, "Evidence: {}", evidence.display())?;

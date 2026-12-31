@@ -56,21 +56,26 @@ fn repository_steps(repository: &RepositoryInvestigation) -> Vec<Line> {
         steps.push([sentence("Run "), vec![value("saw scan")], sentence(" on a clone of it and read what it found.")].concat());
         return steps;
     }
+    for branch in &groups.branches_now {
+        steps.push(vec![words("In a clone of it, check out "), value(*branch), words(", run "), value("saw fix"), words(", review the "), value("security/auto-clean"), words(" branch it prepares and merge it into "), value(*branch), words(".")]);
+    }
     let mut add = |opening: Line, names: &[&str], closing: Line| {
         if !names.is_empty() {
             steps.push([opening, value_list(names), closing].concat());
         }
     };
-    add(vec![words("Run "), value("saw fix"), words(" in a clone of it, review the clean-up branch it prepares and merge it. Branches to clean: ")], &groups.branches_now, sentence("."));
-    add(sentence("The payload is still in the past commits of "), &groups.branches_past, vec![words(". "), value("saw fix amend"), words(" amends those commits and force-updates the branches: tell collaborators before you run it.")]);
     let tags: Vec<&str> = groups.tags_now.iter().chain(&groups.tags_past).copied().collect();
     add(sentence("Delete these tags, or replace each with one on a clean commit, and withdraw any release made from them: "), &tags, sentence("."));
+    let history: Vec<&str> = groups.branches_now.iter().chain(&groups.branches_past).copied().collect();
+    let amend = vec![words("Then, in a clone up to date with its remote branches, run "), value("saw fix amend"), words(" to take it out of the past commits of ")];
+    add(amend, &history, sentence(". It force-updates those branches: tell collaborators before you run it."));
     add(sentence("Close the pull requests whose refs hold it, then ask GitHub Support to delete these refs: "), &groups.pull_refs, sentence("."));
     add(sentence("Delete these refs, which hold it outside every branch and tag: "), &groups.others, sentence("."));
-    let commits = commits_to_purge(repository);
-    add(sentence("Ask GitHub Support to purge the cached views of the commits that carried it and the overwritten commits GitHub still serves: "), &commits.iter().map(String::as_str).collect::<Vec<_>>(), sentence("."));
+    add(sentence("Its copy also held these names outside every branch and tag, and they hold it: find what each one is and remove it there: "), &groups.outside_refs, sentence("."));
     let unreachable: Vec<String> = repository.unreachable_blobs.iter().map(|blob| short_id(blob)).collect();
     add(sentence("Ask GitHub Support to purge these blobs, stored in the repository and reachable from no branch or tag: "), &unreachable.iter().map(String::as_str).collect::<Vec<_>>(), sentence("."));
+    let commits = commits_to_purge(repository);
+    add(sentence("Last, once no branch or tag reaches them, ask GitHub Support to purge the cached views of the commits that carried it and the overwritten commits GitHub still serves: "), &commits.iter().map(String::as_str).collect::<Vec<_>>(), sentence("."));
     steps.push([check_again, sentence(" and check that it reads clean.")].concat());
     steps
 }

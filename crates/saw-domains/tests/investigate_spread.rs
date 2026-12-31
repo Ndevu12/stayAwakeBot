@@ -28,7 +28,7 @@ fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
 }
 
 fn repository(name: &str, state: RepositoryState, events: Vec<PushEvent>) -> RepositoryInvestigation {
-    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unreachable_blobs: Vec::new(), unread_versions: 0, not_checked: None, push_log_from: None }
+    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unreachable_blobs: Vec::new(), unknown_arrivals: Vec::new(), unread_versions: 0, not_checked: None, partly_read: None, push_log_from: None }
 }
 
 fn carrying(commit: &str) -> CarryingCommit {
@@ -99,13 +99,14 @@ fn indicators_name_blobs_files_commits_actors_and_file_names() {
 }
 
 #[test]
-fn a_burst_of_removals_only_is_marked_and_a_merge_bringing_a_payload_accuses_no_account() {
+fn a_burst_counts_what_its_pushes_did_and_a_merge_bringing_a_payload_accuses_no_account() {
     let removals: Vec<PushEvent> = ["2025-01-01T00:00:00Z", "2025-01-01T00:00:30Z", "2025-01-01T00:01:00Z"].iter().map(|time| event("force_push", "cleaner", time, PushEffect::RemovedFromTip)).collect();
     let mut mixed = removals.clone();
     mixed[2] = event("force_push", "cleaner", "2025-01-01T00:01:00Z", PushEffect::NewPayload);
     let found = bursts(&[repository("one", RepositoryState::Clean, removals)]);
-    assert_eq!(found.iter().map(|burst| burst.removals_only).collect::<Vec<_>>(), [true]);
-    assert_eq!(bursts(&[repository("one", RepositoryState::Clean, mixed)]).iter().map(|burst| burst.removals_only).collect::<Vec<_>>(), [false]);
+    let counts = |found: Vec<saw_model::documents::investigation::ForcePushBurst>| found.iter().map(|burst| (burst.removed, burst.pushed_again, burst.brought_new)).collect::<Vec<_>>();
+    assert_eq!(counts(found), [(3, 0, 0)]);
+    assert_eq!(counts(bursts(&[repository("one", RepositoryState::Clean, mixed)])), [(2, 0, 1)]);
 
     let merged = repository("two", RepositoryState::InfectedNow, vec![event("pr_merge", "merger", "2025-01-01T00:00:00Z", PushEffect::NewPayload)]);
     let actors: Vec<String> = indicators(&[merged], &BTreeMap::new()).into_iter().filter(|indicator| indicator.kind == IndicatorKind::Actor).map(|indicator| indicator.value).collect();

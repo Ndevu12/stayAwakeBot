@@ -10,7 +10,7 @@ use super::json_values::{object, one_line, text_or_null};
 use super::words::{branch_name, effect_name, event_effect_words, push_kind_words};
 
 /// The timeline's columns, Timesketch's own three first.
-pub const TIMELINE_COLUMNS: [&str; 10] = ["message", "datetime", "timestamp_desc", "account", "repository", "actor", "reference", "before", "after", "effect"];
+pub const TIMELINE_COLUMNS: [&str; 11] = ["message", "datetime", "timestamp_desc", "account", "repository", "actor", "reference", "before", "after", "effect", "partly_read"];
 
 /// What each timeline time is.
 pub const TIMESTAMP_MEANING: &str = "Push recorded by GitHub";
@@ -43,12 +43,15 @@ fn pushes_in_order(investigation: &Investigation) -> Vec<(&RepositoryInvestigati
     pushes
 }
 
-fn timeline_cells(repository: &RepositoryInvestigation, event: &PushEvent) -> [Option<String>; 10] {
+fn timeline_cells(repository: &RepositoryInvestigation, event: &PushEvent) -> [Option<String>; 11] {
     let who = event.actor.clone().unwrap_or_else(|| "An account the push log does not name".to_string());
     let kind = push_kind_words(&event.kind).map_or_else(|| format!("made a {} push to", event.kind), str::to_string);
     let mut message = format!("{who} {kind} {} in {}/{}", branch_name(&event.reference), repository.account, repository.name);
     if event.effect != PushEffect::None {
         message.push_str(&format!(": {}", event_effect_words(event)));
+    }
+    if let Some(reason) = &event.unknown {
+        message.push_str(&format!("; this push could not be fully read: {reason}"));
     }
     [
         Some(message),
@@ -61,5 +64,6 @@ fn timeline_cells(repository: &RepositoryInvestigation, event: &PushEvent) -> [O
         Some(event.before.clone()),
         Some(event.after.clone()),
         Some(effect_name(event.effect)),
+        event.unknown.clone(),
     ]
 }

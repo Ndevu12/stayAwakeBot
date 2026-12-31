@@ -34,10 +34,14 @@ pub struct RepositoryInvestigation {
     pub unretrievable: Vec<String>,
     /// The carried blobs the repository stores that no ref reaches.
     pub unreachable_blobs: Vec<String>,
+    /// The carried blobs whose arriving push cannot be named.
+    pub unknown_arrivals: Vec<UnknownArrival>,
     /// The stored versions the engine could not read.
     pub unread_versions: u64,
     /// Why the repository could not be checked, None when it was.
     pub not_checked: Option<String>,
+    /// Why part of the repository could not be read, beside the worse state the rest proves.
+    pub partly_read: Option<String>,
     pub push_log_from: Option<String>,
 }
 
@@ -76,6 +80,29 @@ pub struct CarryingCommit {
     pub committer_time: String,
     pub blobs: Vec<String>,
     pub forged_merge: bool,
+}
+
+/// A carried blob whose arriving push cannot be named, and the time it was there by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnknownArrival {
+    pub blob: String,
+    pub reason: UnknownArrivalReason,
+    /// The partly read push's time, or the push log's first time.
+    pub by: Option<String>,
+    pub reference: String,
+    /// The commit that held it then.
+    pub commit: String,
+}
+
+/// Why a blob's arriving push cannot be named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnknownArrivalReason {
+    /// The first push that holds it could not be fully read.
+    PushPartlyRead,
+    /// It was there before GitHub's push log begins.
+    BeforeTheLog,
 }
 
 /// A ref whose tip or history carries such a blob.
@@ -130,8 +157,12 @@ pub struct ForcePushBurst {
     pub start: String,
     pub count: u32,
     pub targets: Vec<String>,
-    /// Whether every push of the burst removed infected content from a tip.
-    pub removals_only: bool,
+    /// The pushes of the burst that removed infected content from a tip.
+    pub removed: u32,
+    /// The pushes of the burst that pushed existing infected content again.
+    pub pushed_again: u32,
+    /// The pushes of the burst that brought new infected content.
+    pub brought_new: u32,
 }
 
 /// The first push that brought infected content into any repository investigated.
@@ -149,6 +180,8 @@ pub struct Entry {
     pub pushed_as: String,
     pub blobs: Vec<String>,
     pub how: PushEffect,
+    /// Why the push that brought it cannot be named, None when it is.
+    pub unknown: Option<UnknownArrivalReason>,
 }
 
 /// A repository at risk and the plain reasons it is.

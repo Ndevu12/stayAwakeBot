@@ -29,9 +29,26 @@ pub fn ref_states(facts: &dyn GitFacts, carrying: &BTreeSet<String>, tips: &TipB
     states
 }
 
-/// Give the state a repository is in from its carrying branches, tags and other refs and its stored
-/// blobs, never clean or to review while it stores a carried blob.
-pub fn repository_state(states: &[RefState], stored: &StoredBlobs) -> RepositoryState {
+/// Give the state a repository is in from its carrying refs, its stored blobs and the logged commits
+/// GitHub no longer serves, with why it could not be checked when nothing worse is proven.
+pub fn repository_state(states: &[RefState], stored: &StoredBlobs, unretrievable: &[String]) -> (RepositoryState, Option<String>) {
+    let proven = proven_state(states, stored);
+    if proven != RepositoryState::Clean {
+        return (proven, None);
+    }
+    let mut missing = Vec::new();
+    if stored.unread_versions > 0 {
+        missing.push(format!("{} stored versions could not be read", stored.unread_versions));
+    }
+    if !unretrievable.is_empty() {
+        missing.push(format!("{} commits the push log names could not be fetched from GitHub", unretrievable.len()));
+    }
+    if missing.is_empty() { (proven, None) } else { (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}", missing.join("; ")))) }
+}
+
+/// Give the worst state the carrying refs and stored blobs prove, never clean or to review while it
+/// stores a carried blob.
+fn proven_state(states: &[RefState], stored: &StoredBlobs) -> RepositoryState {
     let branches: Vec<&RefState> = states.iter().filter(|state| matches!(state.kind(), RefKind::Branch | RefKind::Tag)).collect();
     let at_tip: BTreeSet<&String> = branches.iter().flat_map(|state| &state.tip_blobs).collect();
     if at_tip.iter().any(|blob| stored.payloads.contains(*blob)) {

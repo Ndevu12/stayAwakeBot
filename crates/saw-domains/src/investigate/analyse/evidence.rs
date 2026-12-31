@@ -96,6 +96,8 @@ fn repository(folder: &Path, account: &str, name: String) -> CollectedRepository
     repository.bundle = Some(folder.join(format!("{}{BUNDLE}", repository.name))).filter(|bundle| bundle.is_file());
     if repository.bundle.is_none() && !record.empty_repository {
         repository.not_checked = Some("its copy is missing".into());
+    } else if repository.bundle.is_none() && !repository.log.is_empty() {
+        repository.not_checked = Some("it was collected as holding no commits, yet its push log holds pushes".into());
     }
     repository
 }

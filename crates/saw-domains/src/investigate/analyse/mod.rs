@@ -97,8 +97,12 @@ fn checked_copy(run: &LocalRun<'_>, bundle: &Path, named: &Collected<'_>) -> Res
     open_bundle(run.git, &repo, bundle).map_err(|error| format!("its copy could not be opened: {error}"))?;
     let stored = StoredBlobs::of(&run.stored_judgement(&repo));
     let facts = EvidenceRepository::new(run.git, &repo);
-    let done = investigated(named.clone(), &facts, &stored);
+    let mut done = investigated(named.clone(), &facts, &stored);
     match facts.faults().first() {
+        Some(fault) if state_rank(done.repository.state) < state_rank(RepositoryState::NotChecked) => {
+            done.repository.partly_read = Some(format!("its copy could not be fully read: {fault}"));
+            Ok(done)
+        }
         Some(fault) => Err(format!("its copy could not be read: {fault}")),
         None => Ok(done),
     }

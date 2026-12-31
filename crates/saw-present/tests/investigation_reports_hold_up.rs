@@ -6,7 +6,7 @@ mod investigation_fixture;
 
 use std::fs;
 
-use saw_model::documents::investigation::{Investigation, PushEffect, RefState, RepositoryState};
+use saw_model::documents::investigation::{Investigation, PushEffect, RefState, RepositoryState, UnknownArrival, UnknownArrivalReason};
 use saw_platform::sandbox::Isolated;
 use saw_present::investigation_output::{rendered_reports, repository_lines, write_report_folder};
 
@@ -60,13 +60,12 @@ fn only_a_push_or_force_push_of_a_payload_accuses_an_account_and_removals_are_na
     let mut removal = found.repositories[1].events[0].clone();
     removal.actor = Some("dev-delta".into());
     found.repositories[1].events.push(removal);
-    found.bursts[0].removals_only = true;
     let (incident, cleanup) = (report(&found, "incident.md"), report(&found, "cleanup.md"));
     assert!(incident.contains("These accounts pushed a payload, so the machines they pushed from are infected: `dev-alpha`."), "{incident}");
     assert!(cleanup.contains("so the machines they pushed from are infected: `dev-alpha`."), "{cleanup}");
     assert!(incident.contains("Accounts whose pushes moved infected content: `dev-alpha`, `dev-beta`, `dev-gamma`."), "{incident}");
     assert!(incident.contains("Accounts whose pushes removed infected content: `dev-beta`, `dev-delta`."), "{incident}");
-    assert!(incident.contains("each removing infected content, a clean-up, from"), "{incident}");
+    assert!(incident.contains("Other bursts of force-pushes:") && incident.contains("force-pushed 3 times in two minutes from `2026-11-12T10:05:00Z`: 1 removed it, 1 pushed existing content again, 0 brought new content, to "), "{incident}");
     assert!(incident.contains("Repositories at risk (of those investigated): 2.") && !incident.contains("Other repositories"), "{incident}");
 }
 
@@ -145,4 +144,34 @@ fn the_reports_record_the_evidence_manifest_sha256() {
     let digest = "ab".repeat(32);
     assert!(report(&found, "incident.md").contains(&format!("Evidence manifest SHA-256: `{digest}`.")));
     assert!(report(&found, "investigation.json").contains(&format!("\"evidence_manifest_sha256\": \"{digest}\"")));
+}
+
+#[test]
+fn the_clean_up_cleans_each_infected_tip_then_history_then_other_refs_and_purges_last() {
+    let mut found = investigation();
+    found.repositories[0].refs.push(reference("refs/heads/feature", vec![PAYLOAD_BLOB.into()]));
+    let cleanup = report(&found, "cleanup.md");
+    let web = &cleanup[cleanup.find("example-org/web").unwrap()..];
+    let web = &web[..web.find("example-org/api").unwrap()];
+    let order = ["check out `main`, run `saw fix`", "check out `feature`, run `saw fix`", "run `saw fix amend` to take it out of the past commits of `main`, `feature`", "Close the pull requests", "Last, once no branch or tag reaches them", "check that it reads clean"];
+    let places: Vec<usize> = order.iter().map(|step| web.find(step).unwrap_or_else(|| panic!("{step} missing: {web}"))).collect();
+    assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "{web}");
+}
+
+#[test]
+fn a_partly_read_push_and_an_arrival_whose_push_cannot_be_named_are_shown_and_accuse_no_one() {
+    let mut found = investigation();
+    let entry = found.entry.as_mut().unwrap();
+    (entry.unknown, entry.actor) = (Some(UnknownArrivalReason::PushPartlyRead), None);
+    let arrival = UnknownArrival { blob: PAYLOAD_BLOB.into(), reason: UnknownArrivalReason::BeforeTheLog, by: Some("2026-11-12T10:06:30Z".into()), reference: "dev".into(), commit: PUSHED_TIP.into() };
+    found.repositories[2].unknown_arrivals.push(arrival);
+    let incident = report(&found, "incident.md");
+    assert!(incident.contains("The first bad change reached `example-org/web` on `refs/heads/main`, where commit `c0ffee001122` holds it: it arrived at or before `2026-11-12T10:00:00Z`; the push that brought it could not be fully read. No account is named for it."), "{incident}");
+    assert!(incident.contains("Infected content first reached `example-org/web`: it arrived at or before"), "{incident}");
+    assert!(incident.contains("- `dev-beta/tools`: blobs `a1b2c3d4e5f6` arrived before GitHub's push log begins (`2026-11-12T10:06:30Z`)."), "{incident}");
+    assert!(incident.contains("this push could not be fully read: `overwritten commit not retrievable`"), "{incident}");
+    let timeline = report(&found, "timeline.csv");
+    assert!(timeline.lines().next().unwrap().ends_with(",partly_read") && timeline.lines().any(|line| line.ends_with(",overwritten commit not retrievable")), "{timeline}");
+    let partly_read: Vec<serde_json::Value> = report(&found, "timeline.jsonl").lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["partly_read"].clone()).collect();
+    assert!(partly_read.contains(&serde_json::Value::from("overwritten commit not retrievable")) && partly_read.contains(&serde_json::Value::Null), "{partly_read:?}");
 }

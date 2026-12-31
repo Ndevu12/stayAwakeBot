@@ -11,6 +11,8 @@ pub enum RefKind {
     PullRequest,
     /// A commit GitHub still serves after a push overwrote it, pinned at collection.
     Overwritten,
+    /// A name the copy held outside `refs/`, such as `HEAD`.
+    OutsideRefs,
     Other,
 }
 
@@ -22,9 +24,12 @@ impl RefState {
 
     /// Give the ref's short name: a branch or tag without its folder, an overwritten commit's id.
     pub fn short_name(&self) -> &str {
-        ["refs/heads/", "refs/tags/", "refs/recovered/"].iter().find_map(|folder| self.reference.strip_prefix(folder)).unwrap_or(&self.reference)
+        ["refs/heads/", "refs/tags/", "refs/recovered/", OUTSIDE_REFS].iter().find_map(|folder| self.reference.strip_prefix(folder)).unwrap_or(&self.reference)
     }
 }
+
+/// The ref folder an evidence copy keeps the names its bundle held outside `refs/` in.
+pub const OUTSIDE_REFS: &str = "refs/saw-outside/";
 
 /// Give what kind of ref a ref name is.
 pub fn ref_kind(reference: &str) -> RefKind {
@@ -36,6 +41,8 @@ pub fn ref_kind(reference: &str) -> RefKind {
         RefKind::PullRequest
     } else if reference.starts_with("refs/recovered/") {
         RefKind::Overwritten
+    } else if reference.starts_with(OUTSIDE_REFS) {
+        RefKind::OutsideRefs
     } else {
         RefKind::Other
     }

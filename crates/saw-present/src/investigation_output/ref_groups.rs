@@ -17,6 +17,8 @@ pub struct RefGroups<'a> {
     /// The ids of the overwritten commits pinned at collection.
     pub overwritten: Vec<&'a str>,
     pub others: Vec<&'a str>,
+    /// The names the copy held outside `refs/`, such as `HEAD`.
+    pub outside_refs: Vec<&'a str>,
 }
 
 impl RefGroups<'_> {
@@ -53,6 +55,7 @@ pub fn ref_groups(repository: &RepositoryInvestigation) -> RefGroups<'_> {
             (RefKind::PullRequest, _) => groups.pull_refs.push(&state.reference),
             (RefKind::Overwritten, _) => groups.overwritten.push(name),
             (RefKind::Other, _) => groups.others.push(&state.reference),
+            (RefKind::OutsideRefs, _) => groups.outside_refs.push(name),
             _ => {}
         }
     }

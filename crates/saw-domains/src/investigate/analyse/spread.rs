@@ -25,12 +25,11 @@ pub fn full_name(repository: &RepositoryInvestigation) -> String {
 
 /// Give every run of three or more force-pushes by one account within two minutes of the first.
 pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
-    let mut by_actor: BTreeMap<&str, Vec<(i128, &str, String, bool)>> = BTreeMap::new();
+    let mut by_actor: BTreeMap<&str, Vec<(i128, &str, String, PushEffect)>> = BTreeMap::new();
     for repository in repositories {
         for event in repository.events.iter().filter(|event| event.kind == "force_push") {
             let (Some(actor), Some(at)) = (event.actor.as_deref(), utc_microseconds(&event.time)) else { continue };
-            let removal = event.effect == PushEffect::RemovedFromTip;
-            by_actor.entry(actor).or_default().push((at, &event.time, format!("{}:{}", full_name(repository), event.reference), removal));
+            by_actor.entry(actor).or_default().push((at, &event.time, format!("{}:{}", full_name(repository), event.reference), event.effect));
         }
     }
     let mut found = Vec::new();
@@ -44,8 +43,16 @@ pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
             }
             if end - start + 1 >= BURST_MINIMUM {
                 let targets: BTreeSet<String> = pushes[start..=end].iter().map(|(_, _, target, _)| target.clone()).collect();
-                let removals_only = pushes[start..=end].iter().all(|(_, _, _, removal)| *removal);
-                found.push(ForcePushBurst { actor: actor.to_string(), start: pushes[start].1.to_string(), count: (end - start + 1) as u32, targets: targets.into_iter().collect(), removals_only });
+                let counted = |effects: &[PushEffect]| pushes[start..=end].iter().filter(|(_, _, _, effect)| effects.contains(effect)).count() as u32;
+                found.push(ForcePushBurst {
+                    actor: actor.to_string(),
+                    start: pushes[start].1.to_string(),
+                    count: (end - start + 1) as u32,
+                    targets: targets.into_iter().collect(),
+                    removed: counted(&[PushEffect::RemovedFromTip]),
+                    pushed_again: counted(&[PushEffect::RePushed]),
+                    brought_new: counted(&BRINGS_NEW),
+                });
                 start = end + 1;
             } else {
                 start += 1;
@@ -56,9 +63,32 @@ pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
     found
 }
 
-/// Give the earliest push in any repository that brought new content or a new payload and is not unknown.
+/// Give the earliest arrival in any repository: the push that brought new content or a new payload, or
+/// an arrival whose push cannot be named, which comes first on a tie.
 pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
     let mut earliest: Option<(i128, Entry)> = None;
+    for repository in repositories {
+        for arrival in &repository.unknown_arrivals {
+            let at = arrival.by.as_deref().and_then(utc_microseconds).unwrap_or(i128::MIN);
+            if earliest.as_ref().is_some_and(|(known, _)| *known < at) {
+                continue;
+            }
+            let blobs = repository.unknown_arrivals.iter().filter(|other| other.by == arrival.by && other.reason == arrival.reason).map(|other| other.blob.clone()).collect();
+            let found = Entry {
+                account: repository.account.clone(),
+                repository: repository.name.clone(),
+                time: arrival.by.clone().unwrap_or_default(),
+                actor: None,
+                reference: arrival.reference.clone(),
+                commit: arrival.commit.clone(),
+                pushed_as: arrival.commit.clone(),
+                blobs,
+                how: PushEffect::None,
+                unknown: Some(arrival.reason),
+            };
+            earliest = Some((at, found));
+        }
+    }
     for repository in repositories {
         for event in &repository.events {
             if event.unknown.is_some() || !BRINGS_NEW.contains(&event.effect) {
@@ -78,6 +108,7 @@ pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
                 pushed_as: event.after.clone(),
                 blobs: event.first_arrival_of.clone(),
                 how: event.effect,
+                unknown: None,
             };
             earliest = Some((at, found));
         }

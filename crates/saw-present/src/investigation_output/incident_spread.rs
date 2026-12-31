@@ -1,6 +1,6 @@
 //! The incident report's spread and at-risk sections.
 
-use saw_model::documents::investigation::{Investigation, PushEffect, PushEvent, RepositoryInvestigation};
+use saw_model::documents::investigation::{ForcePushBurst, Investigation, PushEffect, PushEvent, RepositoryInvestigation};
 
 use super::incident::actor_line;
 use super::story::{Block, Line, Section, prose, sentence, value, value_list, words};
@@ -12,9 +12,14 @@ const REMOVALS: [PushEffect; 2] = [PushEffect::RemovedFromTip, PushEffect::Delet
 /// Give the spread: the accounts that moved or removed infected content, the bursts, every push that
 /// changed it, and forged merges.
 pub fn spread(investigation: &Investigation) -> Section {
-    let mut moving: Vec<(&RepositoryInvestigation, &PushEvent)> =
-        investigation.repositories.iter().flat_map(|repository| repository.events.iter().map(move |event| (repository, event))).filter(|(_, event)| event.effect != PushEffect::None).collect();
-    moving.sort_by_key(|(_, event)| saw_utils::rfc3339::utc_microseconds(&event.time).map_or((1, 0), |at| (0, at)));
+    let mut shown: Vec<(&RepositoryInvestigation, &PushEvent)> = investigation
+        .repositories
+        .iter()
+        .flat_map(|repository| repository.events.iter().map(move |event| (repository, event)))
+        .filter(|(_, event)| event.effect != PushEffect::None || event.unknown.is_some())
+        .collect();
+    shown.sort_by_key(|(_, event)| saw_utils::rfc3339::utc_microseconds(&event.time).map_or((1, 0), |at| (0, at)));
+    let moving: Vec<&(&RepositoryInvestigation, &PushEvent)> = shown.iter().filter(|(_, event)| event.effect != PushEffect::None).collect();
     let actors_of = |removal: bool| -> Vec<String> {
         let mut actors: Vec<String> = moving.iter().filter(|(_, event)| REMOVALS.contains(&event.effect) == removal).filter_map(|(_, event)| event.actor.clone()).collect();
         actors.sort();
@@ -27,23 +32,24 @@ pub fn spread(investigation: &Investigation) -> Section {
     if !removers.is_empty() {
         blocks.push(Block::Paragraph([sentence("Accounts whose pushes removed infected content: "), value_list(&removers), sentence(".")].concat()));
     }
-    let bursts: Vec<Line> = investigation
-        .bursts
-        .iter()
-        .map(|burst| {
-            let what = if burst.removals_only { " times within two minutes, each removing infected content, a clean-up, from " } else { " times within two minutes from " };
-            [vec![value(&burst.actor), words(format!(" force-pushed {}", burst.count)), words(what), value(&burst.start), words(": ")], value_list(&burst.targets)].concat()
-        })
-        .collect();
-    if !bursts.is_empty() {
-        blocks.push(Block::Paragraph(sentence("Bursts of force-pushes:")));
-        blocks.push(Block::Items(bursts));
+    for (spreading, heading) in [(true, "Bursts of force-pushes that brought new infected content:"), (false, "Other bursts of force-pushes:")] {
+        let bursts: Vec<Line> = investigation.bursts.iter().filter(|burst| (burst.brought_new > 0) == spreading).map(burst_line).collect();
+        if !bursts.is_empty() {
+            blocks.push(Block::Paragraph(sentence(heading)));
+            blocks.push(Block::Items(bursts));
+        }
     }
-    if !moving.is_empty() {
-        let rows = moving
+    if !shown.is_empty() {
+        let rows = shown
             .iter()
             .map(|(repository, event)| {
-                let what = [actor_line(event.actor.as_deref()), push_kind_line(&event.kind), vec![value(branch_name(&event.reference))], sentence(format!(": {}", event_effect_words(event)))].concat();
+                let mut what = [actor_line(event.actor.as_deref()), push_kind_line(&event.kind), vec![value(branch_name(&event.reference))]].concat();
+                if event.effect != PushEffect::None {
+                    what.extend(sentence(format!(": {}", event_effect_words(event))));
+                }
+                if let Some(reason) = &event.unknown {
+                    what.extend([words("; this push could not be fully read: "), value(reason)]);
+                }
                 vec![vec![value(&event.time)], vec![value(full_name(repository))], what]
             })
             .collect();
@@ -59,6 +65,12 @@ pub fn spread(investigation: &Investigation) -> Section {
         blocks.push(Block::Items(marks));
     }
     Section { heading: "Spread".to_string(), blocks }
+}
+
+/// Give one burst described by what its pushes did, with counts.
+fn burst_line(burst: &ForcePushBurst) -> Line {
+    let counts = format!(": {} removed it, {} pushed existing content again, {} brought new content, to ", burst.removed, burst.pushed_again, burst.brought_new);
+    [vec![value(&burst.actor), words(format!(" force-pushed {} times in two minutes from ", burst.count)), value(&burst.start), words(counts)], value_list(&burst.targets)].concat()
 }
 
 /// Give the repositories at risk, each with its reasons.

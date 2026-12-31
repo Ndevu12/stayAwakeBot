@@ -19,7 +19,8 @@ fn repository_line(repository: &RepositoryInvestigation) -> String {
     }
     let partly_checked = repository.unread_versions > 0 || !repository.unretrievable.is_empty();
     let history_note = if partly_checked { " Part of its history could not be checked." } else { "" };
-    format!("{name}: {}. {}{history_note}", state_words(repository.state), next_step(repository.state))
+    let partly_read = repository.partly_read.as_deref().map(|reason| format!(" Part of it could not be read: {}.", shown(reason))).unwrap_or_default();
+    format!("{name}: {}. {}{history_note}{partly_read}", state_words(repository.state), next_step(repository.state))
 }
 
 fn next_step(state: RepositoryState) -> &'static str {

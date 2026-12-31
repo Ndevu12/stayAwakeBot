@@ -1,14 +1,14 @@
 //! The incident report's sections in order: what happened, entry, spread, now, at risk, clean-up order
 //! and what only GitHub Support can do.
 
-use saw_model::documents::investigation::{Investigation, RepositoryState};
+use saw_model::documents::investigation::{Investigation, RepositoryState, UnknownArrivalReason};
 
 use super::cleanup::cleanup_order;
 use super::incident_now::now;
 use super::incident_spread::{at_risk, spread};
 use super::ref_groups::{commits_to_purge, ref_groups};
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
-use super::words::{counted, effect_words, event_effect_words, full_name, short_id};
+use super::words::{counted, effect_words, event_effect_words, full_name, short_id, unknown_arrival_line};
 
 /// Give the incident report's title.
 pub fn incident_title(investigation: &Investigation) -> String {
@@ -44,6 +44,10 @@ fn what_happened(investigation: &Investigation) -> Section {
     )));
     let mut blocks = vec![Block::Paragraph(opening)];
     let arrival = match &investigation.entry {
+        Some(entry) if entry.unknown.is_some() => {
+            let when = unknown_arrival_line(entry.unknown.unwrap_or(UnknownArrivalReason::BeforeTheLog), Some(entry.time.as_str()).filter(|time| !time.is_empty()));
+            [vec![words("Infected content first reached "), value(format!("{}/{}", entry.account, entry.repository)), words(": it ")], when, sentence(".")].concat()
+        }
         Some(entry) => [vec![words("Infected content first arrived at "), value(&entry.time), words(" in "), value(format!("{}/{}", entry.account, entry.repository)), words(", pushed by ")], actor_line(entry.actor.as_deref()), sentence(".")].concat(),
         None => sentence("No push in GitHub's push log brought infected content into these repositories."),
     };
@@ -68,6 +72,14 @@ fn entry(investigation: &Investigation) -> Section {
         return Section { heading: "Entry".to_string(), blocks };
     };
     let full = format!("{}/{}", entry.account, entry.repository);
+    if let Some(reason) = entry.unknown {
+        let when = unknown_arrival_line(reason, Some(entry.time.as_str()).filter(|time| !time.is_empty()));
+        let place = vec![words("The first bad change reached "), value(&full), words(" on "), value(&entry.reference), words(", where commit "), value(short_id(&entry.commit)), words(" holds it: it ")];
+        let opening = [place, when, sentence(". No account is named for it.")].concat();
+        let mut blocks = vec![Block::Paragraph(opening)];
+        blocks.extend(brought_blobs(investigation, &full, &entry.blobs));
+        return Section { heading: "Entry".to_string(), blocks };
+    }
     let mut opening = [
         vec![words("The first bad change is commit "), value(short_id(&entry.commit)), words(" on "), value(&entry.reference), words(" in "), value(&full), words(", pushed by ")],
         actor_line(entry.actor.as_deref()),
@@ -83,9 +95,14 @@ fn entry(investigation: &Investigation) -> Section {
     if !how.is_empty() {
         blocks.push(Block::Paragraph(sentence(format!("This push {how}."))));
     }
+    blocks.extend(brought_blobs(investigation, &full, &entry.blobs));
+    Section { heading: "Entry".to_string(), blocks }
+}
+
+/// Give the blobs an arrival brought, each with the paths it is stored at.
+fn brought_blobs(investigation: &Investigation, full: &str, blobs: &[String]) -> Vec<Block> {
     let stored = investigation.repositories.iter().find(|repository| full_name(repository) == full).map(|repository| &repository.payload_blobs);
-    let items: Vec<Line> = entry
-        .blobs
+    let items: Vec<Line> = blobs
         .iter()
         .map(|blob| {
             let paths: Vec<String> = stored.into_iter().flatten().filter(|payload| payload.blob == *blob).flat_map(|payload| payload.paths.clone()).collect();
@@ -97,11 +114,10 @@ fn entry(investigation: &Investigation) -> Section {
             line
         })
         .collect();
-    if !items.is_empty() {
-        blocks.push(Block::Paragraph(sentence("It brought:")));
-        blocks.push(Block::Items(items));
+    if items.is_empty() {
+        return Vec::new();
     }
-    Section { heading: "Entry".to_string(), blocks }
+    vec![Block::Paragraph(sentence("It brought:")), Block::Items(items)]
 }
 
 fn github_support(investigation: &Investigation) -> Section {

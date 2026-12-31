@@ -15,7 +15,7 @@ use saw_domains::investigate::analyse::repository::{Collected, investigated};
 use saw_domains::investigate::analyse::spread::entry;
 use saw_domains::investigate::analyse::stored::StoredBlobs;
 use saw_engine::scan::{BlobFinding, JudgedBlob, StoredJudgement};
-use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryInvestigation, RepositoryState};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryInvestigation, RepositoryState, UnknownArrivalReason};
 use saw_model::finding::Confidence;
 use support::investigation_facts::{MemoryRepository, id, push};
 
@@ -105,18 +105,36 @@ fn deleting_an_infected_branch_is_named() {
 }
 
 #[test]
-fn an_unknown_push_is_never_the_first_arrival() {
-    let repo = history();
+fn a_payload_whose_first_push_could_not_be_fully_read_has_an_unknown_arrival_and_no_later_push_brings_it() {
+    let mut repo = history();
+    repo.commit("f0", &["c0"], &["k"], &[&[]]);
+    repo.commit("merged", &["f0", "c1"], &["k", "p"], &[&[("p", "postcss.config.mjs")], &[]]);
     let log = [
-        push("force_push", "a", "2025-01-01T00:01:00Z", Some("gone"), Some("c1")),
+        push("force_push", "alice", "2025-01-01T00:01:00Z", Some("gone"), Some("c1")),
         push("push", "b", "2025-01-01T00:02:00Z", Some("c1"), Some("lost")),
-        push("push", "c", "2025-01-01T00:03:00Z", Some("c0"), Some("c1b")),
+        push("push", "bob", "2025-01-01T00:03:00Z", Some("f0"), Some("merged")),
     ];
     let found = investigate(&repo, &log, &stored());
     assert_eq!(found.events[0].unknown.as_deref(), Some(OVERWRITTEN_UNKNOWN));
     assert_eq!(found.events[1].unknown.as_deref(), Some(PUSHED_UNKNOWN));
-    assert_eq!(effects(&found), [PushEffect::RePushed, PushEffect::None, PushEffect::NewPayload]);
-    assert_eq!(found.events[2].first_arrival_of, [id("p")]);
+    assert_eq!(effects(&found), [PushEffect::None, PushEffect::None, PushEffect::RePushed]);
+    assert!(found.events.iter().all(|event| event.first_arrival_of.is_empty() && !event.pushed_a_payload()), "{:?}", found.events);
+    let arrivals: Vec<(String, UnknownArrivalReason, Option<&str>)> = found.unknown_arrivals.iter().map(|arrival| (arrival.blob.clone(), arrival.reason, arrival.by.as_deref())).collect();
+    assert_eq!(arrivals, [(id("p"), UnknownArrivalReason::PushPartlyRead, Some("2025-01-01T00:01:00Z"))]);
+    let entry = entry(&[found]).expect("an entry");
+    assert_eq!((entry.unknown, entry.actor, entry.time.as_str()), (Some(UnknownArrivalReason::PushPartlyRead), None, "2025-01-01T00:01:00Z"));
+}
+
+#[test]
+fn a_payload_already_there_when_the_push_log_begins_accuses_no_one() {
+    let mut repo = history();
+    repo.named("refs/heads/main", "c3");
+    let found = investigate(&repo, &[push("push", "bob", "2025-01-01T00:04:00Z", Some("c1"), Some("c3"))], &stored());
+    assert!(!found.events[0].pushed_a_payload() && found.events[0].first_arrival_of == [id("t")], "{:?}", found.events);
+    let arrivals: Vec<(String, UnknownArrivalReason, Option<&str>)> = found.unknown_arrivals.iter().map(|arrival| (arrival.blob.clone(), arrival.reason, arrival.by.as_deref())).collect();
+    assert_eq!(arrivals, [(id("p"), UnknownArrivalReason::BeforeTheLog, Some("2025-01-01T00:04:00Z"))]);
+    let entry = entry(&[found]).expect("an entry");
+    assert_eq!((entry.unknown, entry.actor), (Some(UnknownArrivalReason::BeforeTheLog), None));
 }
 
 #[test]
@@ -142,13 +160,14 @@ fn a_repository_with_nothing_carried_is_review_or_clean() {
 }
 
 #[test]
-fn unread_versions_are_counted_and_an_unlisted_history_counts_as_one() {
+fn unread_versions_keep_a_repository_from_reading_clean_and_an_unlisted_history_counts_as_one() {
     let judgement = StoredJudgement { blobs: Vec::new(), unread: BTreeSet::from(["app/big.bin".to_string()]), enumerated: true };
     let stored = StoredBlobs::of(&judgement);
     let mut repo = history();
     repo.named("refs/heads/main", "c0");
     let found = investigate(&repo, &[], &stored);
-    assert_eq!((found.state, found.unread_versions), (RepositoryState::Clean, 1));
+    assert_eq!((found.state, found.unread_versions), (RepositoryState::NotChecked, 1));
+    assert_eq!(found.not_checked.as_deref(), Some("its reading is incomplete: 1 stored versions could not be read"));
     assert_eq!(StoredBlobs::of(&StoredJudgement { enumerated: false, ..StoredJudgement::default() }).unread_versions, 1);
 }
 
@@ -160,7 +179,8 @@ fn a_push_whose_time_is_not_rfc3339_is_kept_as_unknown_and_never_first() {
     let found = investigate(&repo, &log, &stored());
     let times: Vec<(&str, Option<&str>)> = found.events.iter().map(|event| (event.time.as_str(), event.unknown.as_deref())).collect();
     assert_eq!(times, [("2025-01-01T00:05:00Z", None), ("yesterday", Some(TIME_UNREADABLE))]);
-    assert_eq!((found.events[0].effect, found.events[1].first_arrival_of.len()), (PushEffect::NewPayload, 0));
+    assert!(found.events.iter().all(|event| event.first_arrival_of.is_empty() && !event.new_payload), "{:?}", found.events);
+    assert_eq!(found.unknown_arrivals.iter().map(|arrival| (arrival.reason, arrival.by.as_deref())).collect::<Vec<_>>(), [(UnknownArrivalReason::PushPartlyRead, Some("2025-01-01T00:05:00Z"))]);
 }
 
 #[test]
