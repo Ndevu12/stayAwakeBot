@@ -132,8 +132,8 @@ fn a_high_entropy_value_is_found_under_a_jwt_secret_or_signing_key_only() {
     let found = found(&[("config/application.yml", &format!("app:\n  jwt:\n    secret: \"{secret}\"\n"))]);
     assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [("committed-signing-secret", 3)]);
     assert!(found[0].2.contains("secret holds a high-entropy secret") && !found[0].2.contains(&secret[..12]), "{found:?}");
-    for line in [format!("JWT_SIGNING_KEY={secret}"), format!("signingKey: '{secret}'"), format!("CLIENT_SECRET = \"{secret}\"")] {
-        assert_eq!(ids("settings.env", &line), ["committed-signing-secret"], "{line}");
+    for (case, line) in [format!("JWT_SIGNING_KEY={secret}"), format!("signingKey: '{secret}'"), format!("CLIENT_SECRET = \"{secret}\"")].iter().enumerate() {
+        assert_eq!(ids("settings.env", line), ["committed-signing-secret"], "case {case}");
     }
     let hex = "0123456789abcdef".repeat(4);
     let quiet = [
@@ -144,8 +144,8 @@ fn a_high_entropy_value_is_found_under_a_jwt_secret_or_signing_key_only() {
         format!("jwt.secret: ${{APP_JWT_SECRET:{secret}}}"),
         "jwt.secret: ${APP_JWT_SECRET}".to_string(),
     ];
-    for line in quiet {
-        assert_eq!(ids("config/application.yml", &line), Vec::<String>::new(), "{line}");
+    for (case, line) in quiet.iter().enumerate() {
+        assert_eq!(ids("config/application.yml", line), Vec::<String>::new(), "case {case}");
     }
 }
 
