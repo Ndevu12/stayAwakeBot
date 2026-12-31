@@ -305,6 +305,18 @@ registered! {
     /// Clone a GitHub repository with its whole history, every branch and its tags, no hooks, into a folder of a saw run.
     CLONE_GITHUB_WHOLE = operator_push("clone", &[Fixed("--quiet"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository), Value(RunFolderPath)])
         .given_saw_settings();
+    /// Fetch every pull request's head from a GitHub repository into the origin's remote-tracking refs, in a clone saw made.
+    FETCH_GITHUB_PULL_HEADS = operator_push("fetch", &[
+        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--"), Value(GithubRepository), Fixed("+refs/pull/*/head:refs/remotes/origin/pull/*"),
+    ])
+    .given_saw_settings();
+    /// Clone a GitHub repository to a bare mirror of every ref, pull-request refs included, no hooks, into a folder of a saw run.
+    CLONE_GITHUB_MIRROR = operator_push("clone", &[
+        Fixed("--quiet"), Fixed("--mirror"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository), Value(RunFolderPath),
+    ])
+    .given_saw_settings();
+    /// Fetch the named commits from a GitHub repository into a mirror saw made, no tags and no ref written.
+    FETCH_GITHUB_COMMITS = operator_push("fetch", &[Fixed("--quiet"), Fixed("--no-tags"), Fixed("--"), Value(GithubRepository), Each(ObjectId)]).given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// Delete a branch of a GitHub repository while it names the commit given, from an empty repository saw owns.
@@ -753,4 +765,8 @@ registered! {
     BUNDLE_UNBUNDLE_IN_A_COPY = saw_owned("bundle", &[Fixed("unbundle"), Fixed("--"), Value(AbsolutePath)]);
     /// List the names of the refs whose history holds any of the commits.
     FOR_EACH_REF_NAMES_CONTAINING_ANY = untrusted("for-each-ref", &[Fixed("--format=%(refname)"), EachAfter("--contains", ObjectId)]);
+    /// List every commit a branch or a pull-request ref reaches.
+    REV_LIST_BRANCHES_AND_PULL_REFS = untrusted("rev-list", &[Fixed("--branches"), Fixed("--glob=refs/pull/*"), Fixed("--")]);
+    /// Write every ref and the objects they reach to one bundle file at a whole path.
+    BUNDLE_CREATE_EVERY_REF = untrusted("bundle", &[Fixed("create"), Fixed("--"), Value(AbsolutePath), Fixed("--all")]);
 }

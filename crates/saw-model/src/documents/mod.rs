@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth_status;
 pub mod capabilities;
 pub mod doctor;
+pub mod evidence_manifest;
 pub mod fix;
 pub mod govern;
 pub mod guard_drift;

@@ -21,6 +21,7 @@ reader, not the mechanism or the weakness it closed.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 - `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
 - `saw scan --base` tells a finding in a commit that only another branch holds from one the change brings: it says `in history this checkout does not hold`, and `--json` marks it `outside_checked_out_history`.
+- `saw scan --history` reads a GitHub repository you name whole: every branch, tag and earlier commit, and the head of every pull request, a version a later push hid from its branch included.
 - `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
 
 ### Changed
