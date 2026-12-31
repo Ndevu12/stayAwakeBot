@@ -43,7 +43,7 @@ fn repository(account: &str, name: &str, state: RepositoryState, refs: Vec<RefSt
     } else {
         vec![StoredPayload { blob: PAYLOAD_BLOB.to_string(), signature_ids: texts(&["known-worm-loader"]), confirmed: true, paths: texts(&[PAYLOAD_PATH, "package.json"]), bytes: 4096 }]
     };
-    RepositoryInvestigation { account: account.to_string(), name: name.to_string(), state, payload_blobs, review_blobs: Vec::new(), carrying_commits: commits, refs, events, unretrievable: Vec::new(), unread_versions: 0, push_log_from }
+    RepositoryInvestigation { account: account.to_string(), name: name.to_string(), state, payload_blobs, review_blobs: Vec::new(), carrying_commits: commits, refs, events, unretrievable: Vec::new(), unread_versions: 0, not_checked: None, push_log_from }
 }
 
 fn reference(name: &str, at_tip: bool) -> RefState {
@@ -94,9 +94,10 @@ pub fn investigation() -> Investigation {
     Investigation {
         generated_at: "2026-12-31T09:00:00Z".to_string(),
         saw_version: "1.3.0".to_string(),
+        evidence_manifest_sha256: "ab".repeat(32),
         accounts: texts(&["example-org", "dev-beta"]),
         repositories: vec![web, api, tools, notes],
-        bursts: vec![ForcePushBurst { actor: ACTORS[1].to_string(), start: "2026-11-12T10:05:00Z".to_string(), count: 3, targets: texts(&["example-org/web:main", "example-org/api:main", "dev-beta/tools:dev"]) }],
+        bursts: vec![ForcePushBurst { actor: ACTORS[1].to_string(), start: "2026-11-12T10:05:00Z".to_string(), count: 3, targets: texts(&["example-org/web:main", "example-org/api:main", "dev-beta/tools:dev"]), removals_only: false }],
         entry: Some(Entry { account: "example-org".to_string(), repository: "web".to_string(), time: "2026-11-12T10:00:00Z".to_string(), actor: Some(ACTORS[0].to_string()), reference: "refs/heads/main".to_string(), commit: ENTRY_COMMIT.to_string(), blobs: texts(&[PAYLOAD_BLOB]), how: PushEffect::NewPayload }),
         at_risk: vec![
             AtRisk { account: "dev-beta".to_string(), repository: "notes".to_string(), reasons: texts(&["dev-alpha pushed to it before, and pushed a new payload to example-org/web"]) },

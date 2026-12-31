@@ -37,13 +37,18 @@ fn block_markdown(block: &Block) -> String {
 fn line_markdown(line: &Line, in_table: bool) -> String {
     line.iter()
         .map(|span| match span {
-            Span::Words(text) if in_table => text.replace('|', "\\|"),
-            Span::Words(text) => text.clone(),
+            Span::Words(text) if in_table => markup_free(text).replace('|', "\\|"),
+            Span::Words(text) => markup_free(text),
             Span::Prose(text) => escaped_prose(text),
             Span::Value(text) if in_table => table_cell(&SurrogateText::from(text.as_str()), SHOWN_PATH_LIMIT),
             Span::Value(text) => code(&SurrogateText::from(text.as_str()), SHOWN_PATH_LIMIT),
         })
         .collect()
+}
+
+/// Give saw's own words with the characters that would start HTML escaped.
+fn markup_free(text: &str) -> String {
+    text.replace('&', "\\&").replace('<', "\\<").replace('>', "\\>")
 }
 
 /// Write prose from the evidence on one line, each character Markdown or HTML would read as markup escaped.

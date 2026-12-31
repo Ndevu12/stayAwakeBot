@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_detect::dependencies::advisories::iso_time::from_iso_format;
 use saw_model::documents::investigation::{Entry, ForcePushBurst, PushEffect, RepositoryInvestigation};
 
 /// The longest a burst lasts from its first force-push, in seconds.
@@ -14,10 +13,9 @@ const BURST_MINIMUM: usize = 3;
 /// The effects of a push that brought new content or a new payload.
 const BRINGS_NEW: [PushEffect; 3] = [PushEffect::NewPayload, PushEffect::NewContentViaMerge, PushEffect::NewCarrierEditsOnly];
 
-/// Read a logged time as microseconds after 1970 in UTC.
+/// Give a logged RFC 3339 time as microseconds after 1970 in UTC, or None.
 pub fn utc_microseconds(time: &str) -> Option<i128> {
-    let read = from_iso_format(&time.chars().map(u32::from).collect::<Vec<u32>>())?;
-    Some(i128::from(read.days) * 86_400_000_000 + i128::from(read.microseconds) - i128::from(read.offset_microseconds.unwrap_or(0)))
+    saw_utils::rfc3339::utc_microseconds(time)
 }
 
 /// Give a repository's full name, its account and its name.
@@ -27,16 +25,17 @@ pub fn full_name(repository: &RepositoryInvestigation) -> String {
 
 /// Give every run of three or more force-pushes by one account within two minutes of the first.
 pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
-    let mut by_actor: BTreeMap<&str, Vec<(i128, &str, String)>> = BTreeMap::new();
+    let mut by_actor: BTreeMap<&str, Vec<(i128, &str, String, bool)>> = BTreeMap::new();
     for repository in repositories {
         for event in repository.events.iter().filter(|event| event.kind == "force_push") {
             let (Some(actor), Some(at)) = (event.actor.as_deref(), utc_microseconds(&event.time)) else { continue };
-            by_actor.entry(actor).or_default().push((at, &event.time, format!("{}:{}", full_name(repository), event.reference)));
+            let removal = event.effect == PushEffect::RemovedFromTip;
+            by_actor.entry(actor).or_default().push((at, &event.time, format!("{}:{}", full_name(repository), event.reference), removal));
         }
     }
     let mut found = Vec::new();
     for (actor, mut pushes) in by_actor {
-        pushes.sort_by_key(|(at, _, _)| *at);
+        pushes.sort_by_key(|(at, _, _, _)| *at);
         let mut start = 0;
         while start < pushes.len() {
             let mut end = start;
@@ -44,8 +43,9 @@ pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
                 end += 1;
             }
             if end - start + 1 >= BURST_MINIMUM {
-                let targets: BTreeSet<String> = pushes[start..=end].iter().map(|(_, _, target)| target.clone()).collect();
-                found.push(ForcePushBurst { actor: actor.to_string(), start: pushes[start].1.to_string(), count: (end - start + 1) as u32, targets: targets.into_iter().collect() });
+                let targets: BTreeSet<String> = pushes[start..=end].iter().map(|(_, _, target, _)| target.clone()).collect();
+                let removals_only = pushes[start..=end].iter().all(|(_, _, _, removal)| *removal);
+                found.push(ForcePushBurst { actor: actor.to_string(), start: pushes[start].1.to_string(), count: (end - start + 1) as u32, targets: targets.into_iter().collect(), removals_only });
                 start = end + 1;
             } else {
                 start += 1;

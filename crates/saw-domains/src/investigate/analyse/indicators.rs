@@ -53,7 +53,7 @@ pub fn indicators(repositories: &[RepositoryInvestigation], sha256_of: &BTreeMap
             let time = earliest(repository.events.iter().filter(|event| event.brought_commits.contains(&carrying.commit)));
             add(IndicatorKind::Commit, &carrying.commit, &name, &signatures_of(&carrying.blobs), time);
         }
-        for event in repository.events.iter().filter(|event| event.new_payload) {
+        for event in repository.events.iter().filter(|event| event.pushed_a_payload()) {
             if let Some(actor) = &event.actor {
                 add(IndicatorKind::Actor, actor, &name, &signatures_of(&event.first_arrival_of), Some(&event.time));
             }

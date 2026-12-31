@@ -17,7 +17,7 @@ use saw_utils::data_value::Value;
 
 pub use evidence_files::file_digest;
 pub use github::GithubActivity;
-pub use verification::{EvidenceRefusal, verify_evidence};
+pub use verification::{EvidenceRefusal, VerifiedEvidence, verify_evidence};
 
 /// Reads what GitHub says about an account's repositories and what was pushed to them.
 pub trait ActivitySource {
@@ -62,7 +62,11 @@ pub struct Collected {
 pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[Account<'_>], named_repositories: &[String], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
     let mut slugs = Vec::new();
     let mut unlisted_accounts = Vec::new();
-    for account in accounts {
+    let accounts: Vec<Account<'_>> = accounts.iter().copied().filter(|account| repository::safe_name(account_name(*account)) || {
+        warn(&format!("{} was not collected: it is not a GitHub account name", account_name(*account)));
+        false
+    }).collect();
+    for account in &accounts {
         match source.repositories(*account) {
             Ok(listed) => slugs.extend(listed),
             Err(why) => {
@@ -75,7 +79,7 @@ pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopi
     let mut seen = std::collections::HashSet::new();
     slugs.retain(|slug| seen.insert(slug.to_ascii_lowercase()));
     let mut names: Vec<String> = accounts.iter().map(|account| account_name(*account).to_string()).collect();
-    for owner in named_repositories.iter().filter_map(|slug| slug.split_once('/').map(|(owner, _)| owner)) {
+    for owner in named_repositories.iter().filter_map(|slug| slug.split_once('/').map(|(owner, _)| owner)).filter(|owner| repository::safe_name(owner)) {
         if !names.iter().any(|name| name.eq_ignore_ascii_case(owner)) {
             names.push(owner.to_string());
         }
@@ -87,6 +91,9 @@ pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopi
 /// Collects the named repositories into the evidence folder and writes its manifest.
 pub fn collect_repositories(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[String], slugs: &[String], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
     evidence_files::make_folder(run.evidence)?;
+    for account in accounts.iter().filter(|account| repository::safe_name(account)) {
+        evidence_files::make_folder(&run.evidence.join(account))?;
+    }
     let mut files = Vec::new();
     let mut repositories = Vec::new();
     for slug in slugs {

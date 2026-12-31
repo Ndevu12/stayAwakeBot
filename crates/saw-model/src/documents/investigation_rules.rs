@@ -1,0 +1,59 @@
+//! The rules every reader of an investigation shares: what kind of ref a ref is, and which pushes
+//! brought a payload.
+
+use super::investigation::{Investigation, PushEvent, RefState};
+
+/// What a ref is to the clean-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefKind {
+    Branch,
+    Tag,
+    PullRequest,
+    /// A commit GitHub still serves after a push overwrote it, pinned at collection.
+    Overwritten,
+    Other,
+}
+
+impl RefState {
+    /// Give what kind of ref this is.
+    pub fn kind(&self) -> RefKind {
+        ref_kind(&self.reference)
+    }
+
+    /// Give the ref's short name: a branch or tag without its folder, an overwritten commit's id.
+    pub fn short_name(&self) -> &str {
+        ["refs/heads/", "refs/tags/", "refs/recovered/"].iter().find_map(|folder| self.reference.strip_prefix(folder)).unwrap_or(&self.reference)
+    }
+}
+
+/// Give what kind of ref a ref name is.
+pub fn ref_kind(reference: &str) -> RefKind {
+    if reference.starts_with("refs/heads/") {
+        RefKind::Branch
+    } else if reference.starts_with("refs/tags/") {
+        RefKind::Tag
+    } else if reference.starts_with("refs/pull/") {
+        RefKind::PullRequest
+    } else if reference.starts_with("refs/recovered/") {
+        RefKind::Overwritten
+    } else {
+        RefKind::Other
+    }
+}
+
+impl PushEvent {
+    /// Whether this push or force-push brought a new payload, which the pushing machine holds.
+    pub fn pushed_a_payload(&self) -> bool {
+        self.new_payload && matches!(self.kind.as_str(), "push" | "force_push")
+    }
+}
+
+impl Investigation {
+    /// Give every account that pushed a payload, sorted, each once.
+    pub fn payload_pushers(&self) -> Vec<String> {
+        let mut actors: Vec<String> = self.repositories.iter().flat_map(|repository| &repository.events).filter(|event| event.pushed_a_payload()).filter_map(|event| event.actor.clone()).collect();
+        actors.sort();
+        actors.dedup();
+        actors
+    }
+}

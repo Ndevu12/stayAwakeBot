@@ -18,13 +18,15 @@ saw investigate --from EVIDENCE [-o OUTPUT] [-c FILE]
 | `--org NAME` | Investigate this GitHub organization. Repeatable. |
 | `--user NAME` | Investigate this GitHub user. Repeatable. |
 | `--repo OWNER/NAME` | Investigate this repository, alone or beside the accounts named; each repository is collected once, under its owner's folder. Repeatable. For example, `saw investigate --repo your-org/web` investigates only the repositories you suspect first. |
-| `--from EVIDENCE` | Analyse an evidence folder collected before, with no network. saw checks every file against the folder's manifest first, and stops, naming the file, when one changed, went missing or was added. The accounts are the ones the evidence names. |
-| `-o`, `--output OUTPUT` | The folder to write into. Default: a new `~/saw-investigations/<UTC date-time>/` holding `evidence/` and `report/`; with `--from`, `report/` beside the evidence folder. |
+| `--from EVIDENCE` | Analyse an evidence folder collected before, with no network. saw checks the folder against its manifest first, and stops, naming the file, when a file changed, went missing or was added, when the folder holds a link, or when its account folders and the manifest's accounts differ. The accounts are the ones the evidence names. |
+| `-o`, `--output OUTPUT` | The folder to write into. Default: a new `~/saw-investigations/<UTC date-time>/`, holding `evidence/` and `report/`, or `report/` alone with `--from`. saw writes `report/` as a new folder and stops when an entry of that name is already there. |
 | `-c`, `--config FILE` | As for [`saw scan`](scan.md). |
 
 Without `--from`, saw says first that it goes online, then reads GitHub with your GitHub sign-in
 ([credentials](credentials.md)). saw only reads: it sends none of what it finds anywhere. Collect once,
-then run `--from` as often as you like; the evidence stays as GitHub served it.
+then run `--from` as often as you like. The check finds the files changed, added or missing since the
+manifest was written. To know the evidence is the one collected, compare the evidence manifest SHA-256
+saw prints, and records in the reports, with the one the collector shared.
 
 saw prints one line per repository with its state and what to do next, then the full path of the
 report folder and of the evidence folder.
@@ -40,6 +42,7 @@ report folder and of the evidence folder.
 | `timeline.csv`, `timeline.jsonl` | Every push in time order, with what it did | whoever reconstructs the incident |
 | `redacted/` | The same reports with account logins and commit authors left out | anyone outside the organization |
 
-A repository is `clean`, `needs review`, `residue only`, `compromised history`, `traces of a known worm
-at a branch tip` or `infected now`. When part of a repository's history could not be checked, the
-incident report says so.
+A repository is `clean`, `could not be checked`, `needs review`, `residue only`, `compromised history`,
+`traces of a known worm at a branch or tag tip` or `infected now`. A tag counts as a branch. A repository
+could not be checked when its evidence is missing or unreadable: run `saw investigate --repo OWNER/NAME`
+again. When part of a repository's history could not be checked, its line and the incident report say so.

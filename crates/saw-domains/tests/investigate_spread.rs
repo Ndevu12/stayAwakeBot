@@ -27,7 +27,7 @@ fn event(kind: &str, actor: &str, time: &str, effect: PushEffect) -> PushEvent {
 }
 
 fn repository(name: &str, state: RepositoryState, events: Vec<PushEvent>) -> RepositoryInvestigation {
-    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unread_versions: 0, push_log_from: None }
+    RepositoryInvestigation { account: "acct".into(), name: name.into(), state, payload_blobs: Vec::new(), review_blobs: Vec::new(), carrying_commits: Vec::new(), refs: Vec::new(), events, unretrievable: Vec::new(), unread_versions: 0, not_checked: None, push_log_from: None }
 }
 
 fn carrying(commit: &str) -> CarryingCommit {
@@ -95,4 +95,18 @@ fn indicators_name_blobs_files_commits_actors_and_file_names() {
         ]
     );
     assert!(found.iter().all(|indicator| indicator.first_seen.as_deref() == Some("2025-01-01T00:00:00Z") && indicator.signature_ids == ["sig"] && indicator.repositories == ["acct/infected"]));
+}
+
+#[test]
+fn a_burst_of_removals_only_is_marked_and_a_merge_bringing_a_payload_accuses_no_account() {
+    let removals: Vec<PushEvent> = ["2025-01-01T00:00:00Z", "2025-01-01T00:00:30Z", "2025-01-01T00:01:00Z"].iter().map(|time| event("force_push", "cleaner", time, PushEffect::RemovedFromTip)).collect();
+    let mut mixed = removals.clone();
+    mixed[2] = event("force_push", "cleaner", "2025-01-01T00:01:00Z", PushEffect::NewPayload);
+    let found = bursts(&[repository("one", RepositoryState::Clean, removals)]);
+    assert_eq!(found.iter().map(|burst| burst.removals_only).collect::<Vec<_>>(), [true]);
+    assert_eq!(bursts(&[repository("one", RepositoryState::Clean, mixed)]).iter().map(|burst| burst.removals_only).collect::<Vec<_>>(), [false]);
+
+    let merged = repository("two", RepositoryState::InfectedNow, vec![event("pr_merge", "merger", "2025-01-01T00:00:00Z", PushEffect::NewPayload)]);
+    let actors: Vec<String> = indicators(&[merged], &BTreeMap::new()).into_iter().filter(|indicator| indicator.kind == IndicatorKind::Actor).map(|indicator| indicator.value).collect();
+    assert!(actors.is_empty(), "{actors:?}");
 }

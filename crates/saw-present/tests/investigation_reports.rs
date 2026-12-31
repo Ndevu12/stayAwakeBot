@@ -139,8 +139,8 @@ fn the_incident_names_the_entry_and_every_repository_state_in_plain_words() {
     let incident = report("incident.md");
     assert!(incident.contains(&format!("The first bad change is commit `{}` on `refs/heads/main` in `example-org/web`, pushed by `dev-alpha`", &ENTRY_COMMIT[..12])), "{incident}");
     for (repository, state) in [
-        ("example-org/web", "infected now: a branch tip holds a payload"),
-        ("example-org/api", "compromised history: a payload is in a branch's past commits, not at its tip"),
+        ("example-org/web", "infected now: a branch or tag tip holds a payload"),
+        ("example-org/api", "compromised history: a payload is in the past commits of a branch or tag, not at its tip"),
         ("dev-beta/tools", "residue only: pull request refs or overwritten commits hold it"),
         ("dev-beta/notes", "clean"),
     ] {

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use saw_model::documents::investigation::{RefState, RepositoryState};
+use saw_model::documents::investigation_rules::RefKind;
 
 use super::git_facts::{GitFacts, TipBlobs};
 use super::stored::StoredBlobs;
@@ -28,9 +29,9 @@ pub fn ref_states(facts: &dyn GitFacts, carrying: &BTreeSet<String>, tips: &TipB
     states
 }
 
-/// Give the state a repository is in from its carrying refs and its stored blobs.
+/// Give the state a repository is in from its carrying branches, tags and other refs and its stored blobs.
 pub fn repository_state(states: &[RefState], stored: &StoredBlobs) -> RepositoryState {
-    let branches: Vec<&RefState> = states.iter().filter(|state| state.reference.starts_with(BRANCHES)).collect();
+    let branches: Vec<&RefState> = states.iter().filter(|state| matches!(state.kind(), RefKind::Branch | RefKind::Tag)).collect();
     let at_tip: BTreeSet<&String> = branches.iter().flat_map(|state| &state.tip_blobs).collect();
     if at_tip.iter().any(|blob| stored.confirmed.contains(*blob)) {
         RepositoryState::InfectedNow
@@ -54,6 +55,7 @@ pub fn state_rank(state: RepositoryState) -> u8 {
         RepositoryState::TracesAtTip | RepositoryState::CompromisedHistory => 1,
         RepositoryState::ResidueOnly => 2,
         RepositoryState::Review => 3,
-        RepositoryState::Clean => 4,
+        RepositoryState::NotChecked => 4,
+        RepositoryState::Clean => 5,
     }
 }

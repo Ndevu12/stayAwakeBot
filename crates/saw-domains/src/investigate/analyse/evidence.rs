@@ -11,6 +11,12 @@ use super::push_log::{LoggedPush, read_push_log};
 /// The ending of a repository's push log file.
 const PUSH_LOG: &str = ".pushlog.json";
 
+/// The ending of a repository's collection record.
+const COLLECT_RECORD: &str = ".collect.json";
+
+/// The ending of a repository's copy.
+const BUNDLE: &str = ".bundle";
+
 /// One repository the evidence holds.
 pub struct CollectedRepository {
     pub account: String,
@@ -19,6 +25,8 @@ pub struct CollectedRepository {
     pub bundle: Option<PathBuf>,
     pub log: Vec<LoggedPush>,
     pub unretrievable: Vec<String>,
+    /// Why the repository's evidence cannot be checked, None when it is whole.
+    pub not_checked: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +39,10 @@ struct Manifest {
 struct CollectionRecord {
     #[serde(default)]
     unretrievable: Vec<String>,
+    #[serde(default)]
+    empty_repository: bool,
+    #[serde(default)]
+    failure: Option<String>,
 }
 
 /// Give the accounts the manifest names, or each account folder when it names none.
@@ -53,21 +65,39 @@ pub fn account_folders(evidence: &Path) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
-/// Read every repository an account's folder holds a push log for.
+/// Read every repository an account's folder holds any evidence file of, none left out.
 pub fn repositories(evidence: &Path, account: &str) -> Result<Vec<CollectedRepository>, String> {
     let folder = evidence.join(account);
     let listed = fs::read_dir(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let names: BTreeSet<String> = listed.filter_map(Result::ok).filter_map(|entry| entry.file_name().into_string().ok()?.strip_suffix(PUSH_LOG).map(String::from)).collect();
-    names.into_iter().map(|name| repository(&folder, account, name)).collect()
+    let file_names: Vec<String> = listed.filter_map(Result::ok).filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    let names: BTreeSet<String> = file_names.iter().filter_map(|file| [PUSH_LOG, COLLECT_RECORD, BUNDLE].iter().find_map(|ending| file.strip_suffix(ending))).map(String::from).collect();
+    Ok(names.into_iter().map(|name| repository(&folder, account, name)).collect())
 }
 
-fn repository(folder: &Path, account: &str, name: String) -> Result<CollectedRepository, String> {
-    let log_file = folder.join(format!("{name}{PUSH_LOG}"));
-    let log = read_push_log(&read_text(&log_file)?).map_err(|error| format!("{}: {error}", log_file.display()))?;
-    let record_file = folder.join(format!("{name}.collect.json"));
-    let record: CollectionRecord = serde_json::from_str(&read_text(&record_file)?).map_err(|error| format!("{}: {error}", record_file.display()))?;
-    let bundle = Some(folder.join(format!("{name}.bundle"))).filter(|bundle| bundle.is_file());
-    Ok(CollectedRepository { account: account.to_string(), name, bundle, log, unretrievable: record.unretrievable })
+fn repository(folder: &Path, account: &str, name: String) -> CollectedRepository {
+    let mut repository = CollectedRepository { account: account.to_string(), name, bundle: None, log: Vec::new(), unretrievable: Vec::new(), not_checked: None };
+    let record_text = read_text(&folder.join(format!("{}{COLLECT_RECORD}", repository.name)));
+    let Some(record) = record_text.ok().and_then(|text| serde_json::from_str::<CollectionRecord>(&text).ok()) else {
+        repository.not_checked = Some("its collection record is missing or unreadable".into());
+        return repository;
+    };
+    repository.unretrievable = record.unretrievable;
+    if let Some(failure) = record.failure {
+        repository.not_checked = Some(format!("collection failed: {failure}"));
+        return repository;
+    }
+    match read_text(&folder.join(format!("{}{PUSH_LOG}", repository.name))).ok().map(|text| read_push_log(&text)) {
+        Some(Ok(log)) => repository.log = log,
+        _ => {
+            repository.not_checked = Some("its push log is missing or unreadable".into());
+            return repository;
+        }
+    }
+    repository.bundle = Some(folder.join(format!("{}{BUNDLE}", repository.name))).filter(|bundle| bundle.is_file());
+    if repository.bundle.is_none() && !record.empty_repository {
+        repository.not_checked = Some("its copy is missing".into());
+    }
+    repository
 }
 
 fn read_text(file: &Path) -> Result<String, String> {

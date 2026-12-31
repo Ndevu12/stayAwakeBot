@@ -8,7 +8,7 @@ mod support {
 
 use std::collections::BTreeSet;
 
-use saw_domains::investigate::analyse::events::{OVERWRITTEN_UNKNOWN, PUSHED_UNKNOWN};
+use saw_domains::investigate::analyse::events::{OVERWRITTEN_UNKNOWN, PUSHED_UNKNOWN, TIME_UNREADABLE};
 use saw_domains::investigate::analyse::push_log::LoggedPush;
 use saw_domains::investigate::analyse::repository::{Collected, investigated};
 use saw_domains::investigate::analyse::stored::StoredBlobs;
@@ -147,4 +147,25 @@ fn unread_versions_are_counted_and_an_unlisted_history_counts_as_one() {
     let found = investigate(&repo, &[], &stored);
     assert_eq!((found.state, found.unread_versions), (RepositoryState::Clean, 1));
     assert_eq!(StoredBlobs::of(&StoredJudgement { enumerated: false, ..StoredJudgement::default() }).unread_versions, 1);
+}
+
+#[test]
+fn a_push_whose_time_is_not_rfc3339_is_kept_as_unknown_and_never_first() {
+    let mut repo = history();
+    repo.named("refs/heads/main", "c1");
+    let log = [push("push", "a", "yesterday", Some("c0"), Some("c1")), push("push", "b", "2025-01-01T00:05:00Z", Some("c0"), Some("c1"))];
+    let found = investigate(&repo, &log, &stored());
+    let times: Vec<(&str, Option<&str>)> = found.events.iter().map(|event| (event.time.as_str(), event.unknown.as_deref())).collect();
+    assert_eq!(times, [("2025-01-01T00:05:00Z", None), ("yesterday", Some(TIME_UNREADABLE))]);
+    assert_eq!((found.events[0].effect, found.events[1].first_arrival_of.len()), (PushEffect::NewPayload, 0));
+}
+
+#[test]
+fn a_tag_whose_tip_holds_the_payload_makes_the_repository_infected_now() {
+    let mut repo = history();
+    repo.named("refs/heads/main", "c2");
+    repo.named("refs/tags/v1.0", "c1");
+    let found = investigate(&repo, &[], &stored());
+    assert_eq!(found.state, RepositoryState::InfectedNow, "{found:?}");
+    assert!(found.refs.iter().any(|state| state.reference == "refs/tags/v1.0" && !state.tip_blobs.is_empty()), "{:?}", found.refs);
 }

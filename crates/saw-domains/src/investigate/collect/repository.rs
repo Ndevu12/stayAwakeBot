@@ -102,7 +102,7 @@ impl Collection<'_> {
 }
 
 /// Tells whether a GitHub name can be a folder name: letters, digits, `.`, `-` and `_`, never `.` or `..` alone.
-fn safe_name(name: &str) -> bool {
+pub(super) fn safe_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
 }
 

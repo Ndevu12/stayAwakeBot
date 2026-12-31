@@ -32,7 +32,7 @@ fn pushers_of_a_payload_elsewhere(repository: &RepositoryInvestigation, reposito
     let pushers: BTreeSet<&str> = repository.events.iter().filter_map(|event| event.actor.as_deref()).collect();
     let mut given = BTreeSet::new();
     for other in repositories.iter().filter(|other| full_name(other) != full_name(repository)) {
-        for event in other.events.iter().filter(|event| event.new_payload) {
+        for event in other.events.iter().filter(|event| event.pushed_a_payload()) {
             if let Some(actor) = event.actor.as_deref().filter(|actor| pushers.contains(actor)) {
                 given.insert(format!("{actor} pushed to it before, and pushed a new payload to {}", full_name(other)));
             }

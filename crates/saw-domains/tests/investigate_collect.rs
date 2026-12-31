@@ -152,7 +152,7 @@ fn the_manifest_verifies_and_a_changed_byte_names_the_file_that_changed() {
     let (collected, evidence, _) = collect(&isolated, &github, &[SLUG]);
     let paths: Vec<&str> = collected.manifest.files.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(paths, ["your-org/your-repo.bundle", "your-org/your-repo.collect.json", "your-org/your-repo.pushlog.json"]);
-    assert_eq!(verify_evidence(&evidence), Ok(collected.manifest.clone()));
+    assert_eq!(verify_evidence(&evidence).map(|verified| verified.manifest), Ok(collected.manifest.clone()));
     let changed = evidence.join("your-org/your-repo.pushlog.json");
     let mut bytes = fs::read(&changed).unwrap();
     bytes[3] ^= 1;
@@ -193,4 +193,38 @@ fn a_named_repository_is_collected_alone_or_once_beside_its_account() {
         assert_eq!((slugs, collected.manifest.accounts.clone()), (vec![SLUG], vec!["your-org".to_string()]), "{folder}");
         assert!(evidence.join("your-org").join("your-repo.bundle").is_file(), "{folder}");
     }
+}
+
+#[test]
+fn a_link_in_the_evidence_or_accounts_that_differ_from_its_folders_are_refused_before_any_digest() {
+    use saw_model::documents::evidence_manifest::{EvidenceFile, EvidenceManifest};
+    let isolated = Isolated::new("investigate-collect-hostile").unwrap();
+    let mut github = FixtureGithub::new(&isolated);
+    infected_repository(&isolated, &mut github);
+    let (collected, evidence, _) = collect(&isolated, &github, &[SLUG]);
+    let outside = isolated.folder("outside").unwrap();
+    fs::write(outside.join("id_rsa"), "not a real key\n").unwrap();
+    let rewrite = |change: &dyn Fn(&mut EvidenceManifest)| {
+        let mut manifest = collected.manifest.clone();
+        change(&mut manifest);
+        fs::write(evidence.join("manifest.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    };
+
+    std::os::unix::fs::symlink(&outside, evidence.join("leak")).unwrap();
+    let sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string();
+    rewrite(&|manifest| manifest.files.push(EvidenceFile { path: "leak/id_rsa".into(), sha256: sha256.clone(), bytes: 15, source: "x".into(), collected_at: "x".into() }));
+    let refusal = verify_evidence(&evidence).unwrap_err();
+    assert_eq!((refusal.file.as_str(), refusal.reason.as_str()), ("leak", "is a link: an evidence folder holds none"));
+    fs::remove_file(evidence.join("leak")).unwrap();
+
+    rewrite(&|manifest| manifest.files.push(EvidenceFile { path: "../outside/id_rsa".into(), sha256: sha256.clone(), bytes: 15, source: "x".into(), collected_at: "x".into() }));
+    assert_eq!(verify_evidence(&evidence).unwrap_err().reason, "names a place outside the evidence folder");
+
+    rewrite(&|manifest| manifest.accounts.push("other-org".into()));
+    assert_eq!(verify_evidence(&evidence).unwrap_err().file, "other-org");
+    rewrite(&|_| {});
+    fs::create_dir(evidence.join("stray")).unwrap();
+    assert_eq!(verify_evidence(&evidence).unwrap_err().file, "stray");
+    fs::remove_dir(evidence.join("stray")).unwrap();
+    assert_eq!(verify_evidence(&evidence).map(|verified| verified.manifest), Ok(collected.manifest.clone()));
 }

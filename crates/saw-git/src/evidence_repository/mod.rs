@@ -27,7 +27,7 @@ pub struct WrittenAgainstParent {
 }
 
 /// The ref folders an investigation reads.
-const READ_REFS: [&str; 3] = ["refs/heads/", "refs/pull/", "refs/recovered/"];
+const READ_REFS: [&str; 4] = ["refs/heads/", "refs/tags/", "refs/pull/", "refs/recovered/"];
 
 /// The most commits one `--contains` question names.
 const CONTAINS_PER_CALL: usize = 200;

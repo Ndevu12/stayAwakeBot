@@ -5,10 +5,12 @@ mod cleanup;
 mod incident;
 mod incident_html;
 mod incident_markdown;
+mod incident_now;
 mod incident_spread;
 mod indicators_csv;
 mod json_values;
 mod misp;
+mod ref_groups;
 pub mod redaction;
 mod stix;
 pub mod stix_ids;
@@ -21,7 +23,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_model::documents::investigation::Investigation;
-use saw_platform::sandbox::write::{AtALink, Mode, make_folder, replace};
+use saw_platform::sandbox::write::{AtALink, Mode, new_folder, replace};
 use saw_utils::json::writing::{Style, to_string};
 
 pub use indicators_csv::INDICATOR_COLUMNS;
@@ -35,12 +37,12 @@ pub const REDACTED_FOLDER: &str = "redacted";
 const REPORT_FILE_MODE: u32 = 0o600;
 const REPORT_FOLDER_MODE: u32 = 0o700;
 
-/// Write `<output>/report/` with every report and its redacted copy in `redacted/`, and give the
-/// report folder's path.
+/// Write a new `<output>/report/` with every report and its redacted copy in `redacted/`, and give the
+/// report folder's path, refusing any entry of either name that is already there.
 pub fn write_report_folder(output: &Path, investigation: &Investigation) -> io::Result<PathBuf> {
     let folder = output.join(REPORT_FOLDER);
-    write_reports(&folder, investigation)?;
-    write_reports(&folder.join(REDACTED_FOLDER), &redaction::redacted(investigation))?;
+    write_reports(output, REPORT_FOLDER, investigation)?;
+    write_reports(&folder, REDACTED_FOLDER, &redaction::redacted(investigation))?;
     Ok(folder)
 }
 
@@ -62,9 +64,15 @@ pub fn rendered_reports(investigation: &Investigation) -> Result<Vec<(&'static s
     ])
 }
 
-fn write_reports(folder: &Path, investigation: &Investigation) -> io::Result<()> {
+fn write_reports(parent: &Path, name: &str, investigation: &Investigation) -> io::Result<()> {
     let reports = rendered_reports(investigation).map_err(io::Error::other)?;
-    make_folder(folder, Some(REPORT_FOLDER_MODE))?;
+    let folder = parent.join(name);
+    if let Err(error) = new_folder(parent, name, REPORT_FOLDER_MODE, 1) {
+        return Err(match std::fs::symlink_metadata(&folder) {
+            Ok(_) => io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is already there: saw writes the report into a new folder", folder.display())),
+            Err(_) => io::Error::other(error.to_string()),
+        });
+    }
     for (name, text) in reports {
         replace(&folder.join(name), text.as_bytes(), Mode::Set(REPORT_FILE_MODE), AtALink::Refuse)?;
     }

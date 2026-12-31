@@ -27,6 +27,7 @@ pub mod plist;
 pub mod posix_paths;
 pub mod program_text;
 pub mod read_error;
+pub mod rfc3339;
 pub mod safe_text;
 pub mod shell_words;
 pub mod text_forms;

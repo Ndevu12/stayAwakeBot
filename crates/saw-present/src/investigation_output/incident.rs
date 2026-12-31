@@ -3,10 +3,12 @@
 
 use saw_model::documents::investigation::{Investigation, RepositoryState};
 
-use super::cleanup::{cleanup_order, payload_pushers};
-use super::incident_spread::{at_risk, now, spread};
+use super::cleanup::cleanup_order;
+use super::incident_now::now;
+use super::incident_spread::{at_risk, spread};
+use super::ref_groups::ref_groups;
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
-use super::words::{counted, effect_words, full_name, short_id};
+use super::words::{counted, effect_words, event_effect_words, full_name, short_id};
 
 /// Give the incident report's title.
 pub fn incident_title(investigation: &Investigation) -> String {
@@ -31,12 +33,13 @@ fn what_happened(investigation: &Investigation) -> Section {
     let mut opening = vec![words(format!("saw investigated {} of ", counted(investigation.repositories.len(), "repository", "repositories")))];
     opening.extend(value_list(&investigation.accounts));
     opening.push(words(format!(
-        ". Infected now: {}. Traces at a branch tip: {}. Compromised history: {}. Residue only: {}. To review: {}. Clean: {}.",
+        ". Infected now: {}. Traces at a branch or tag tip: {}. Compromised history: {}. Residue only: {}. To review: {}. Could not be checked: {}. Clean: {}.",
         count(RepositoryState::InfectedNow),
         count(RepositoryState::TracesAtTip),
         count(RepositoryState::CompromisedHistory),
         count(RepositoryState::ResidueOnly),
         count(RepositoryState::Review),
+        count(RepositoryState::NotChecked),
         count(RepositoryState::Clean)
     )));
     let mut blocks = vec![Block::Paragraph(opening)];
@@ -45,15 +48,16 @@ fn what_happened(investigation: &Investigation) -> Section {
         None => sentence("No push in GitHub's push log brought infected content into these repositories."),
     };
     blocks.push(Block::Paragraph(arrival));
-    let pushers = payload_pushers(investigation);
+    let pushers = investigation.payload_pushers();
     if !pushers.is_empty() {
         blocks.push(Block::Paragraph([sentence("These accounts pushed a payload, so the machines they pushed from are infected: "), value_list(&pushers), sentence(".")].concat()));
     }
     blocks.push(Block::Paragraph(sentence(format!(
-        "Bursts of force-pushes within two minutes: {}. Other repositories at risk: {}.",
+        "Bursts of force-pushes within two minutes: {}. Repositories at risk (of those investigated): {}.",
         investigation.bursts.len(),
         investigation.at_risk.len()
     ))));
+    blocks.push(Block::Paragraph(vec![words("Evidence manifest SHA-256: "), value(&investigation.evidence_manifest_sha256), words(". Compare it with the one the collector shared to know this is the evidence collected.")]));
     blocks.push(Block::Paragraph(sentence("Commit dates are not evidence: a known worm rewrites old commits and keeps their dates. Every time in this report comes from GitHub's push log.")));
     Section { heading: "What happened".to_string(), blocks }
 }
@@ -70,7 +74,8 @@ fn entry(investigation: &Investigation) -> Section {
         vec![words(" at "), value(&entry.time), words(".")],
     ]
     .concat();
-    let how = effect_words(entry.how);
+    let pushed = investigation.repositories.iter().filter(|repository| full_name(repository) == full).flat_map(|repository| &repository.events).find(|event| event.time == entry.time && event.after == entry.commit);
+    let how = pushed.map_or_else(|| effect_words(entry.how), event_effect_words);
     let mut blocks = vec![Block::Paragraph(opening)];
     if !how.is_empty() {
         blocks.push(Block::Paragraph(sentence(format!("This push {how}."))));
@@ -97,14 +102,14 @@ fn entry(investigation: &Investigation) -> Section {
 }
 
 fn github_support(investigation: &Investigation) -> Section {
-    let mut blocks = vec![Block::Paragraph(sentence("After the clean-up, GitHub still shows removed commits to anyone who has their id, and keeps the refs of pull requests. Only GitHub Support can purge those cached views and delete pull request refs."))];
+    let mut blocks = vec![Block::Paragraph(sentence("After the clean-up, GitHub still shows removed and overwritten commits to anyone who has their id, and keeps the refs of pull requests. Only GitHub Support can purge those cached views and delete pull request refs."))];
     let mut items = Vec::new();
     for repository in investigation.repositories.iter().filter(|repository| repository.state != RepositoryState::Clean) {
-        let pull_refs: Vec<&str> = repository.refs.iter().filter(|state| state.reference.starts_with("refs/pull/")).map(|state| state.reference.as_str()).collect();
-        if !pull_refs.is_empty() {
-            items.push([vec![value(full_name(repository)), words(": delete the pull request refs ")], value_list(&pull_refs)].concat());
+        let groups = ref_groups(repository);
+        if !groups.pull_refs.is_empty() {
+            items.push([vec![value(full_name(repository)), words(": delete the pull request refs ")], value_list(&groups.pull_refs)].concat());
         }
-        let commits: Vec<String> = repository.carrying_commits.iter().map(|commit| short_id(&commit.commit)).collect();
+        let commits: Vec<String> = repository.carrying_commits.iter().map(|commit| commit.commit.as_str()).chain(groups.overwritten.iter().copied()).map(short_id).collect();
         if !commits.is_empty() {
             items.push([vec![value(full_name(repository)), words(": purge the cached views of commits ")], value_list(&commits)].concat());
         }

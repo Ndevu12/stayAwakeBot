@@ -7,12 +7,16 @@ use saw_model::documents::investigation::{CarryingCommit, PushEffect, PushEvent}
 
 use super::git_facts::{GitFacts, NO_COMMIT, TipBlobs};
 use super::push_log::LoggedPush;
+use super::spread::utc_microseconds;
 
 /// Why a push whose replaced commit git no longer serves is never the basis of attribution.
 pub const OVERWRITTEN_UNKNOWN: &str = "overwritten commit not retrievable";
 
 /// Why a push whose pushed commit git no longer serves is unknown.
 pub const PUSHED_UNKNOWN: &str = "pushed commit not retrievable";
+
+/// Why a push whose logged time is not an RFC 3339 time is never placed in order.
+pub const TIME_UNREADABLE: &str = "logged time not readable";
 
 /// The push kinds whose first arrival may copy an older push the log does not hold.
 const BROUGHT_BY_A_MERGE: [&str; 3] = ["branch_creation", "pr_merge", "merge_queue_merge"];
@@ -30,7 +34,7 @@ pub struct Carried<'a> {
 /// Classify every logged push, oldest first.
 pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> Vec<PushEvent> {
     let mut ordered: Vec<&LoggedPush> = log.iter().collect();
-    ordered.sort_by(|one, other| one.timestamp.cmp(&other.timestamp));
+    ordered.sort_by_key(|push| utc_microseconds(&push.timestamp).map_or((1, 0), |at| (0, at)));
     let asked: Vec<String> = ordered.iter().flat_map(|push| [push.before.clone(), push.after.clone()]).flatten().collect();
     let present = if carried.any { carried.facts.existing_commits(&asked) } else { BTreeSet::new() };
     let mut events = Vec::new();
@@ -78,6 +82,9 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
         effect: PushEffect::None,
     };
     let mut blobs = BTreeSet::new();
+    if utc_microseconds(&push.timestamp).is_none() {
+        event.unknown = Some(TIME_UNREADABLE.to_string());
+    }
     if !carried.any {
         return (event, blobs);
     }
@@ -87,11 +94,11 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
         let brought: Vec<&CarryingCommit> = new.iter().filter_map(|commit| carried.carrying.get(commit)).collect();
         event.brought_commits = brought.iter().map(|commit| commit.commit.clone()).collect();
         blobs = brought.iter().flat_map(|commit| commit.blobs.iter().cloned()).collect();
-        if before != NO_COMMIT && !before_known {
+        if before != NO_COMMIT && !before_known && event.unknown.is_none() {
             event.unknown = Some(OVERWRITTEN_UNKNOWN.to_string());
         }
         event.after_tip_carries = Some(!carried.tips.of(&after).is_empty());
-    } else if after != NO_COMMIT {
+    } else if after != NO_COMMIT && event.unknown.is_none() {
         event.unknown = Some(PUSHED_UNKNOWN.to_string());
     }
     if before_known {

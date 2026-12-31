@@ -23,6 +23,7 @@ pub struct Investigated {
 }
 
 /// What names one repository and what was collected about it.
+#[derive(Clone)]
 pub struct Collected<'a> {
     pub account: &'a str,
     pub name: &'a str,
@@ -63,6 +64,7 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         events,
         unretrievable: collected.unretrievable,
         unread_versions: stored.unread_versions,
+        not_checked: None,
         push_log_from,
     };
     Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }

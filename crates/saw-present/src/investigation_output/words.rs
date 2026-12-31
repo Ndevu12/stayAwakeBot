@@ -1,7 +1,9 @@
 //! The plain words each report uses for a repository's state, a push's effect, a push's kind and an id.
 
-use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryInvestigation, RepositoryState};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, PushEvent, RepositoryInvestigation, RepositoryState};
 use saw_utils::json::writing::{Style, to_string};
+
+use super::story::{Line, value, words};
 
 /// The characters of a commit or blob id a sentence shows.
 pub const SHORT_ID: usize = 12;
@@ -9,11 +11,12 @@ pub const SHORT_ID: usize = 12;
 /// Give a repository's state in plain words.
 pub fn state_words(state: RepositoryState) -> &'static str {
     match state {
-        RepositoryState::InfectedNow => "infected now: a branch tip holds a payload",
-        RepositoryState::TracesAtTip => "traces of a known worm at a branch tip, with no payload",
-        RepositoryState::CompromisedHistory => "compromised history: a payload is in a branch's past commits, not at its tip",
+        RepositoryState::InfectedNow => "infected now: a branch or tag tip holds a payload",
+        RepositoryState::TracesAtTip => "traces of a known worm at a branch or tag tip, with no payload",
+        RepositoryState::CompromisedHistory => "compromised history: a payload is in the past commits of a branch or tag, not at its tip",
         RepositoryState::ResidueOnly => "residue only: pull request refs or overwritten commits hold it",
         RepositoryState::Review => "needs review: a finding the engine did not confirm",
+        RepositoryState::NotChecked => "could not be checked: its evidence is missing or unreadable",
         RepositoryState::Clean => "clean",
     }
 }
@@ -31,21 +34,35 @@ pub fn effect_words(effect: PushEffect) -> &'static str {
     }
 }
 
+/// Give what a push did in plain words, naming the pushing machine infected only for a push or
+/// force-push that brought a payload.
+pub fn event_effect_words(event: &PushEvent) -> &'static str {
+    if event.effect == PushEffect::NewPayload && !event.pushed_a_payload() { "brought a new payload" } else { effect_words(event.effect) }
+}
+
 /// Give an effect's name in the documents' own spelling.
 pub fn effect_name(effect: PushEffect) -> String {
     name_written(to_string(&effect, Style::LINE).ok())
 }
 
-/// Give the verb phrase for what a GitHub push kind did.
-pub fn push_kind_words(kind: &str) -> String {
+/// Give the verb phrase for what a GitHub push kind did, None for a kind not on GitHub's known list.
+pub fn push_kind_words(kind: &str) -> Option<&'static str> {
     match kind {
-        "push" => "pushed to".to_string(),
-        "force_push" => "force-pushed".to_string(),
-        "branch_creation" => "created the branch".to_string(),
-        "branch_deletion" => "deleted the branch".to_string(),
-        "pr_merge" => "merged a pull request into".to_string(),
-        "merge_queue_merge" => "merged through the merge queue into".to_string(),
-        other => format!("made a {} push to", other.replace('_', " ")),
+        "push" => Some("pushed to"),
+        "force_push" => Some("force-pushed"),
+        "branch_creation" => Some("created the branch"),
+        "branch_deletion" => Some("deleted the branch"),
+        "pr_merge" => Some("merged a pull request into"),
+        "merge_queue_merge" => Some("merged through the merge queue into"),
+        _ => None,
+    }
+}
+
+/// Give saw's verb phrase for a push's kind, or the logged kind itself in a value span.
+pub fn push_kind_line(kind: &str) -> Line {
+    match push_kind_words(kind) {
+        Some(phrase) => vec![words(format!(" {phrase} "))],
+        None => vec![words(" made a "), value(kind), words(" push to ")],
     }
 }
 
@@ -60,7 +77,7 @@ pub fn indicator_kind_words(kind: IndicatorKind) -> &'static str {
         IndicatorKind::FileSha256 => "The SHA-256 of a payload file",
         IndicatorKind::GitBlob => "The git blob id of a payload file",
         IndicatorKind::Commit => "A commit that carried a payload",
-        IndicatorKind::Actor => "A GitHub account that pushed infected content",
+        IndicatorKind::Actor => "A GitHub account that pushed a payload",
         IndicatorKind::Url => "A URL a payload reaches",
         IndicatorKind::Domain => "A domain a payload reaches",
         IndicatorKind::FileName => "The name of a payload file",

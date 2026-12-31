@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub struct Investigation {
     pub generated_at: String,
     pub saw_version: String,
+    /// The sha256 of the evidence manifest the investigation read.
+    pub evidence_manifest_sha256: String,
     pub accounts: Vec<String>,
     pub repositories: Vec<RepositoryInvestigation>,
     pub bursts: Vec<ForcePushBurst>,
@@ -32,6 +34,8 @@ pub struct RepositoryInvestigation {
     pub unretrievable: Vec<String>,
     /// The stored versions the engine could not read.
     pub unread_versions: u64,
+    /// Why the repository could not be checked, None when it was.
+    pub not_checked: Option<String>,
     pub push_log_from: Option<String>,
 }
 
@@ -44,6 +48,8 @@ pub enum RepositoryState {
     CompromisedHistory,
     ResidueOnly,
     Review,
+    /// Its evidence is missing or unreadable.
+    NotChecked,
     Clean,
 }
 
@@ -120,6 +126,8 @@ pub struct ForcePushBurst {
     pub start: String,
     pub count: u32,
     pub targets: Vec<String>,
+    /// Whether every push of the burst removed infected content from a tip.
+    pub removals_only: bool,
 }
 
 /// The first push that brought infected content into any repository investigated.

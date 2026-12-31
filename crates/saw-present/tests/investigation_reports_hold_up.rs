@@ -1,0 +1,111 @@
+//! Tests that the reports never show a repository cleaner than it is or say something false, and
+//! hold up against hostile evidence values and an entry already standing where the report goes.
+
+#[path = "../../saw-model/tests/support/investigation_fixture.rs"]
+mod investigation_fixture;
+
+use std::fs;
+
+use saw_model::documents::investigation::{Investigation, PushEffect, RefState, RepositoryState};
+use saw_platform::sandbox::Isolated;
+use saw_present::investigation_output::{rendered_reports, repository_lines, write_report_folder};
+
+use investigation_fixture::{ENTRY_COMMIT, LOST_COMMIT, PAYLOAD_BLOB, investigation};
+
+fn report(investigation: &Investigation, name: &str) -> String {
+    rendered_reports(investigation).unwrap().into_iter().find(|(file, _)| *file == name).unwrap().1
+}
+
+fn reference(name: &str, tip_blobs: Vec<String>) -> RefState {
+    RefState { reference: name.into(), commit: ENTRY_COMMIT.into(), tip_blobs, history_carries: true }
+}
+
+#[test]
+fn a_repository_that_could_not_be_checked_says_why_and_how_to_check_it_again() {
+    let mut found = investigation();
+    found.repositories[3].state = RepositoryState::NotChecked;
+    found.repositories[3].not_checked = Some("collection failed: GitHub API error: 502".into());
+    let lines = repository_lines(&found);
+    assert!(lines.contains(&"dev-beta/notes: could not be checked: collection failed: GitHub API error: 502; run saw investigate --repo dev-beta/notes again.".to_string()), "{lines:?}");
+    let incident = report(&found, "incident.md");
+    assert!(incident.contains("- `dev-beta/notes`: could not be checked: `collection failed: GitHub API error: 502`; run `saw investigate --repo dev-beta/notes` again."), "{incident}");
+    assert!(incident.contains("| `dev-beta/notes` | could not be checked: its evidence is missing or unreadable |"), "{incident}");
+    let cleanup = report(&found, "cleanup.md");
+    assert!(cleanup.contains("Run `saw investigate --repo dev-beta/notes` again: it could not be checked"), "{cleanup}");
+    assert!(!cleanup.contains("Nothing to clean in"), "{cleanup}");
+}
+
+#[test]
+fn a_tag_and_an_overwritten_commit_get_their_own_steps_and_the_last_step_investigates_again() {
+    let mut found = investigation();
+    found.repositories[0].refs.push(reference("refs/tags/v1.0", vec![PAYLOAD_BLOB.into()]));
+    found.repositories[2].refs.push(reference(&format!("refs/recovered/{LOST_COMMIT}"), Vec::new()));
+    let (incident, cleanup) = (report(&found, "incident.md"), report(&found, "cleanup.md"));
+    assert!(cleanup.contains("Delete these tags, or replace each with one on a clean commit, and withdraw any release made from them: `v1.0`."), "{cleanup}");
+    assert!(incident.contains("`main`, `tags/v1.0`"), "{incident}");
+    assert!(incident.contains("- `dev-beta/tools`: overwritten commits GitHub still serves: `dead00112233`."), "{incident}");
+    assert!(cleanup.contains("Run `saw investigate --repo example-org/web` again and check that it reads clean."), "{cleanup}");
+    for name in ["incident.md", "incident.html", "cleanup.md"] {
+        let text = report(&found, name);
+        assert!(!text.contains("refs/recovered/") && !text.contains("on a fresh clone"), "{name}");
+    }
+}
+
+#[test]
+fn only_a_push_or_force_push_of_a_payload_accuses_an_account_and_removals_are_named_apart() {
+    let mut found = investigation();
+    let mut merged = found.repositories[0].events[0].clone();
+    (merged.kind, merged.actor) = ("pr_merge".into(), Some("dev-gamma".into()));
+    found.repositories[3].events.push(merged);
+    let mut removal = found.repositories[1].events[0].clone();
+    removal.actor = Some("dev-delta".into());
+    found.repositories[1].events.push(removal);
+    found.bursts[0].removals_only = true;
+    let (incident, cleanup) = (report(&found, "incident.md"), report(&found, "cleanup.md"));
+    assert!(incident.contains("These accounts pushed a payload, so the machines they pushed from are infected: `dev-alpha`."), "{incident}");
+    assert!(cleanup.contains("so the machines they pushed from are infected: `dev-alpha`."), "{cleanup}");
+    assert!(incident.contains("Accounts whose pushes moved infected content: `dev-alpha`, `dev-beta`, `dev-gamma`."), "{incident}");
+    assert!(incident.contains("Accounts whose pushes removed infected content: `dev-beta`, `dev-delta`."), "{incident}");
+    assert!(incident.contains("each removing infected content, a clean-up, from"), "{incident}");
+    assert!(incident.contains("Repositories at risk (of those investigated): 2.") && !incident.contains("Other repositories"), "{incident}");
+}
+
+#[test]
+fn evidence_values_never_become_markup_or_a_formula_and_lose_their_control_characters() {
+    let mut found = investigation();
+    found.repositories[0].events[0].kind = "<img src=x onerror=alert(1)>".into();
+    found.repositories[0].events[1].actor = Some("=HYPERLINK(\"x\")\u{1b}[31m".into());
+    let incident = report(&found, "incident.md");
+    assert!(incident.matches("<img").count() == incident.matches("`<img").count() && incident.contains("made a `<img src=x onerror=alert(1)>` push to `main`: brought a new payload |"), "{incident}");
+    assert!(!report(&found, "incident.html").contains("<img"));
+    let (csv, jsonl) = (report(&found, "timeline.csv"), report(&found, "timeline.jsonl"));
+    assert!(csv.contains(",\"'=HYPERLINK(\"\"x\"\")[31m\",") && !csv.contains('\u{1b}'), "{csv}");
+    assert!(!jsonl.contains('\u{1b}') && !jsonl.contains("\\u001b") && !jsonl.contains("\\u001B"), "{jsonl}");
+    assert!(incident.contains("could not be fetched from GitHub") && !incident.contains("no longer serves"), "{incident}");
+    assert!(repository_lines(&found).iter().any(|line| line.starts_with("dev-beta/tools:") && line.ends_with("Part of its history could not be checked.")));
+    assert_eq!(found.repositories[1].events[0].effect, PushEffect::RemovedFromTip);
+}
+
+#[test]
+fn the_report_folder_is_made_new_and_never_through_an_entry_already_there() {
+    let isolated = Isolated::new("investigation-report-folder").unwrap();
+    let outside = isolated.folder("outside").unwrap();
+    let linked = isolated.folder("linked").unwrap();
+    std::os::unix::fs::symlink(&outside, linked.join("report")).unwrap();
+    let standing = isolated.folder("standing/report").unwrap();
+    for output in [linked.clone(), standing.parent().unwrap().to_path_buf()] {
+        let refused = write_report_folder(&output, &investigation()).unwrap_err().to_string();
+        assert!(refused.ends_with("report is already there: saw writes the report into a new folder"), "{refused}");
+    }
+    assert_eq!((fs::read_dir(&outside).unwrap().count(), fs::read_dir(&standing).unwrap().count()), (0, 0));
+    let written = write_report_folder(&isolated.folder("fresh").unwrap(), &investigation()).unwrap();
+    assert!(written.join("incident.md").is_file() && written.join("redacted").join("incident.md").is_file());
+}
+
+#[test]
+fn the_reports_record_the_evidence_manifest_sha256() {
+    let found = investigation();
+    let digest = "ab".repeat(32);
+    assert!(report(&found, "incident.md").contains(&format!("Evidence manifest SHA-256: `{digest}`.")));
+    assert!(report(&found, "investigation.json").contains(&format!("\"evidence_manifest_sha256\": \"{digest}\"")));
+}

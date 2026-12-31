@@ -12,8 +12,13 @@ pub fn repository_lines(investigation: &Investigation) -> Vec<String> {
 }
 
 fn repository_line(repository: &RepositoryInvestigation) -> String {
-    let name = plain(&SurrogateText::from(full_name(repository).as_str()), PLAIN_LIMIT);
-    let history_note = if repository.unread_versions > 0 { " Part of its history could not be checked." } else { "" };
+    let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
+    let name = shown(&full_name(repository));
+    if let Some(reason) = &repository.not_checked {
+        return format!("{name}: could not be checked: {}; run saw investigate --repo {name} again.", shown(reason));
+    }
+    let partly_checked = repository.unread_versions > 0 || !repository.unretrievable.is_empty();
+    let history_note = if partly_checked { " Part of its history could not be checked." } else { "" };
     format!("{name}: {}. {}{history_note}", state_words(repository.state), next_step(repository.state))
 }
 
@@ -21,6 +26,7 @@ fn next_step(state: RepositoryState) -> &'static str {
     match state {
         RepositoryState::InfectedNow | RepositoryState::TracesAtTip | RepositoryState::CompromisedHistory | RepositoryState::ResidueOnly => "Follow its steps in cleanup.md.",
         RepositoryState::Review => "Run saw scan on a clone of it and read what it found.",
+        RepositoryState::NotChecked => "Run saw investigate on it again.",
         RepositoryState::Clean => "Nothing to do.",
     }
 }

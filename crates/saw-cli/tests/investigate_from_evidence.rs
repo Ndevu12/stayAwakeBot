@@ -8,7 +8,9 @@ mod support;
 mod evidence_folders;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
 
 use evidence_folders::{collected, committed, loader_line, logged, manifested, repository};
 use saw_platform::sandbox::Isolated;
@@ -32,20 +34,23 @@ fn an_evidence_folder_is_reported_beside_it_and_a_changed_byte_is_refused() {
 
     let done = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
     let printed = String::from_utf8_lossy(&done.stdout);
-    assert!(printed.starts_with("acct/web: infected now: a branch tip holds a payload. Follow its steps in cleanup.md.\n"), "{}", done.said());
-    assert!(printed.ends_with(&format!("Report: {}\nEvidence: {evidence_text}\n", case.join("report").display())), "{}", done.said());
-    for report in ["investigation.json", "incident.md", "incident.html", "cleanup.md", "indicators.csv", "timeline.csv"] {
-        assert!(case.join("report").join(report).is_file(), "{report} missing: {}", done.said());
+    assert!(printed.starts_with("acct/web: infected now: a branch or tag tip holds a payload. Follow its steps in cleanup.md.\n"), "{}", done.said());
+    let report = printed.lines().find_map(|line| line.strip_prefix("Report: ")).map(PathBuf::from).expect("the report folder is named");
+    assert!(report.starts_with(home.dir.join("saw-investigations")) && report.ends_with("report"), "{}", done.said());
+    let manifest_sha256: String = Sha256::digest(fs::read(evidence.join("manifest.json")).unwrap()).iter().map(|byte| format!("{byte:02x}")).collect();
+    assert!(printed.ends_with(&format!("Evidence: {evidence_text}\nEvidence manifest SHA-256: {manifest_sha256}\n")), "{}", done.said());
+    for name in ["investigation.json", "incident.md", "incident.html", "cleanup.md", "indicators.csv", "timeline.csv"] {
+        assert!(report.join(name).is_file(), "{name} missing: {}", done.said());
     }
-    assert!(!done.said().contains("goes online"), "{}", done.said());
+    assert!(fs::read_to_string(report.join("investigation.json")).unwrap().contains(&manifest_sha256));
+    assert!(!case.join("report").exists() && !done.said().contains("goes online"), "{}", done.said());
 
     let log = evidence.join("acct").join("web.pushlog.json");
     let original = fs::read(&log).unwrap();
     let mut bytes = original.clone();
     bytes[0] = b' ';
     fs::write(&log, bytes).unwrap();
-    fs::remove_dir_all(case.join("report")).unwrap();
-    let refused = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
+    let refused = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text, "-o", "."], &case, &home.variables());
     assert!(!refused.success(), "{}", refused.said());
     assert!(refused.said().contains("the evidence file acct/web.pushlog.json does not have the sha256 the manifest records"), "{}", refused.said());
     assert!(!case.join("report").exists(), "{}", refused.said());

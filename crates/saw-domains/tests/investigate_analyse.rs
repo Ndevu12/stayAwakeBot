@@ -8,6 +8,8 @@ mod support {
     pub mod evidence_folders;
 }
 
+use std::fs;
+
 use saw_domains::investigate::analyse::{Made, analyse};
 use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryState};
 use saw_platform::sandbox::Isolated;
@@ -35,7 +37,7 @@ fn an_evidence_folder_gives_states_carrying_commits_effects_and_the_entry() {
     collected(&isolated, &two, &evidence, "acct", "two", &two_log);
 
     let (policy, session) = opened(&isolated);
-    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test" }).unwrap();
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
 
     let blob = git(&isolated, &one, &["rev-parse", "HEAD:app/run.js"]);
     assert_eq!(found.accounts, ["acct"]);
@@ -79,7 +81,7 @@ fn a_packaged_workflow_weakness_alone_leaves_a_repository_clean_and_a_heuristic_
     }
 
     let (policy, session) = opened(&isolated);
-    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test" }).unwrap();
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
 
     let named = |name: &str| found.repositories.iter().find(|repository| repository.name == name).expect("the repository is investigated");
     let weak = named("weak");
@@ -87,4 +89,36 @@ fn a_packaged_workflow_weakness_alone_leaves_a_repository_clean_and_a_heuristic_
     let risky = named("risky");
     assert_eq!(risky.state, RepositoryState::Review, "{risky:?}");
     assert!(risky.review_blobs.iter().any(|blob| blob.signature_ids.iter().any(|id| id == "workflow-injection-run")), "{risky:?}");
+}
+
+#[test]
+fn a_repository_whose_collection_failed_or_whose_evidence_is_missing_could_not_be_checked_and_is_never_clean() {
+    let isolated = Isolated::new("investigate-analyse-not-checked").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    for name in ["failed", "no-log", "no-copy", "tagged"] {
+        let repo = repository(&isolated, name);
+        let root = committed(&isolated, &repo, &[("README.md", Some("start\n"))], "start");
+        if name == "tagged" {
+            let infected = committed(&isolated, &repo, &[("app/run.js", Some(&loader_line()))], "update");
+            git(&isolated, &repo, &["-c", "user.name=Ada", "-c", "user.email=ada@example.test", "tag", "-a", "v1.0", "-m", "release", &infected]);
+            committed(&isolated, &repo, &[("app/run.js", None)], "clean");
+        }
+        collected(&isolated, &repo, &evidence, "acct", name, &format!("[{}]", logged("push", "dev", "2025-01-01T00:00:00Z", NO_COMMIT, &root)));
+    }
+    let folder = evidence.join("acct");
+    fs::remove_file(folder.join("failed.bundle")).unwrap();
+    fs::write(folder.join("failed.collect.json"), r#"{"recovered": [], "unretrievable": [], "failure": "the repository could not be cloned"}"#).unwrap();
+    fs::remove_file(folder.join("no-log.pushlog.json")).unwrap();
+    fs::remove_file(folder.join("no-copy.bundle")).unwrap();
+
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
+
+    let named = |name: &str| found.repositories.iter().find(|repository| repository.name == name).expect("the repository is listed");
+    for (name, reason) in [("failed", "collection failed: the repository could not be cloned"), ("no-log", "its push log is missing or unreadable"), ("no-copy", "its copy is missing")] {
+        assert_eq!((named(name).state, named(name).not_checked.as_deref()), (RepositoryState::NotChecked, Some(reason)), "{name}");
+    }
+    let tagged = named("tagged");
+    assert_eq!(tagged.state, RepositoryState::InfectedNow, "{tagged:?}");
+    assert!(tagged.refs.iter().any(|state| state.reference == "refs/tags/v1.0" && !state.tip_blobs.is_empty()), "{:?}", tagged.refs);
 }

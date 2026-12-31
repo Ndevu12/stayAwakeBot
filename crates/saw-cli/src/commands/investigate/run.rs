@@ -13,6 +13,7 @@ use saw_engine::scan::ScanSession;
 use saw_model::documents::investigation::{Investigation, RepositoryState};
 use saw_model::release::RELEASE;
 use saw_platform::deadline::Deadline;
+use saw_platform::sandbox::write::new_folder;
 use saw_present::investigation_output::{repository_lines, write_report_folder};
 use saw_utils::local_time::{Now, iso_text, utc_stamp};
 
@@ -20,7 +21,7 @@ use super::collecting::{NamedAccounts, collected};
 use crate::arguments::Parsed;
 use crate::commands::fix::FixRun;
 
-const FOUND_A_WORM: u8 = 1;
+const NOT_ALL_CLEAN: u8 = 1;
 const REFUSED: u8 = 2;
 const DID_NOT_RUN: u8 = 4;
 const EVIDENCE_FOLDER: &str = "evidence";
@@ -29,6 +30,8 @@ const GOES_ONLINE: &str = "saw goes online now to copy these accounts' repositor
 const NAME_AN_ACCOUNT: &str = "Name what to investigate with --org NAME, --user NAME or --repo OWNER/NAME, or an evidence folder with --from EVIDENCE.";
 const FROM_NAMES_ITS_ACCOUNTS: &str = "--from reads the accounts and repositories its evidence folder holds: leave out --org, --user and --repo.";
 const MICROSECONDS_PER_SECOND: i128 = 1_000_000;
+const INVESTIGATION_FOLDER_MODE: u32 = 0o700;
+const NAMES_TRIED: usize = 100;
 
 /// Run a `saw investigate` command line, giving the status it ends with.
 pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
@@ -63,18 +66,11 @@ fn investigated(parsed: &Parsed, needs: &FixRun<'_>, out: &mut dyn Write, err: &
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
     let made_at = utc_text(needs.now);
-    let output = parsed.path("output").map(|output| working_folder.join(output));
-    let (evidence, output) = match from {
-        Some(evidence) => {
-            let evidence = working_folder.join(evidence);
-            let beside = evidence.parent().map_or_else(|| working_folder.clone(), Path::to_path_buf);
-            (evidence, output.unwrap_or(beside))
-        }
-        None => {
-            let output = output.unwrap_or_else(|| needs.environment.home().join(INVESTIGATIONS_FOLDER).join(folder_stamp(needs.now)));
-            (output.join(EVIDENCE_FOLDER), output)
-        }
+    let output = match parsed.path("output") {
+        Some(output) => working_folder.join(output),
+        None => new_folder(&needs.environment.home().join(INVESTIGATIONS_FOLDER), &folder_stamp(needs.now), INVESTIGATION_FOLDER_MODE, NAMES_TRIED).map_err(io::Error::other)?,
     };
+    let evidence = from.map_or_else(|| output.join(EVIDENCE_FOLDER), |evidence| working_folder.join(evidence));
     let investigating = Investigating { session: &session, policy: &policy, named: &named, evidence: &evidence, output: &output, made_at: &made_at, needs };
     let outcome = reported(&investigating, out, err);
     for reason in session.release() {
@@ -102,10 +98,12 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
             return Ok(DID_NOT_RUN);
         }
     }
-    if let Err(refusal) = verify_evidence(evidence) {
-        return refused(err, &format!("saw investigate: {refusal}. Nothing was analysed."));
-    }
-    let investigation = match analyse(evidence, session, policy, Made { generated_at: made_at, saw_version: RELEASE }) {
+    let verified = match verify_evidence(evidence) {
+        Ok(verified) => verified,
+        Err(refusal) => return refused(err, &format!("saw investigate: {refusal}. Nothing was analysed.")),
+    };
+    let made = Made { generated_at: made_at, saw_version: RELEASE, evidence_manifest_sha256: &verified.manifest_sha256 };
+    let investigation = match analyse(evidence, session, policy, made) {
         Ok(investigation) => investigation,
         Err(why) => {
             writeln!(err, "saw investigate: the evidence could not be analysed: {why}")?;
@@ -118,7 +116,8 @@ fn reported(investigating: &Investigating<'_>, out: &mut dyn Write, err: &mut dy
     }
     writeln!(out, "Report: {}", report.display())?;
     writeln!(out, "Evidence: {}", evidence.display())?;
-    Ok(if holds_a_worm(&investigation) { FOUND_A_WORM } else { 0 })
+    writeln!(out, "Evidence manifest SHA-256: {}", verified.manifest_sha256)?;
+    Ok(if some_repository_not_clean(&investigation) { NOT_ALL_CLEAN } else { 0 })
 }
 
 fn refused(err: &mut dyn Write, said: &str) -> io::Result<u8> {
@@ -126,7 +125,7 @@ fn refused(err: &mut dyn Write, said: &str) -> io::Result<u8> {
     Ok(REFUSED)
 }
 
-fn holds_a_worm(investigation: &Investigation) -> bool {
+fn some_repository_not_clean(investigation: &Investigation) -> bool {
     investigation.repositories.iter().any(|repository| !matches!(repository.state, RepositoryState::Clean | RepositoryState::Review))
 }
 

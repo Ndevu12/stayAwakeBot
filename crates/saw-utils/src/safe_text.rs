@@ -99,3 +99,8 @@ pub fn html(text: &str) -> String {
     }
     escaped
 }
+
+/// Give a text with every C0 control character but tab, and DEL, left out.
+pub fn without_control_characters(text: &str) -> String {
+    text.chars().filter(|ch| *ch == '\t' || !ch.is_ascii_control()).collect()
+}
