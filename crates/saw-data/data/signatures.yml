@@ -764,6 +764,88 @@ signatures:
     confidence: heuristic
     claim: weakness
 
+  - id: committed-npm-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of an npm access token"
+    shown_as: "what looks like a committed npm access token"
+    credential: "an npm access token"
+    pattern: '(?<![A-Za-z0-9_])npm_([A-Za-z0-9]{36})(?![A-Za-z0-9_])'
+    value_group: 1
+    prefilters: [npm_]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-pypi-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a PyPI API token"
+    shown_as: "what looks like a committed PyPI API token"
+    credential: "a PyPI API token"
+    pattern: '(?<![A-Za-z0-9_-])pypi-AgEIcHlwaS5vcmc([A-Za-z0-9_-]{50,})(?![A-Za-z0-9_-])'
+    value_group: 1
+    prefilters: [pypi-AgEIcHlwaS5vcmc]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-docker-hub-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a Docker Hub personal or organization access token"
+    shown_as: "what looks like a committed Docker Hub access token"
+    credential: "a Docker Hub access token"
+    pattern: '(?<![A-Za-z0-9_])dckr_(?:pat|oat)_([A-Za-z0-9_]{27})(?![A-Za-z0-9_])'
+    value_group: 1
+    prefilters: [dckr_pat_, dckr_oat_]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-gitlab-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "A file commits what has the shape of a GitLab personal, project or group access token"
+    shown_as: "what looks like a committed GitLab access token"
+    credential: "a GitLab access token"
+    pattern: '(?<![A-Za-z0-9_])glpat-([A-Za-z0-9_-]{27,300}\.[0-9a-z]{2}(?:\.[0-9a-z]{2})?[0-9a-z]{7}|[A-Za-z0-9_-]{20})(?![A-Za-z0-9_-])'
+    value_group: 1
+    prefilters: [glpat-]
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: committed-registry-auth-token
+    category: committed-secret
+    severity: high
+    matcher: credential-shape
+    description: "An npm or Yarn registry setting commits a package registry token as a literal value"
+    shown_as: "what looks like a committed package registry token in an npm or Yarn setting"
+    credential: "a package registry token"
+    pattern: '(?<![A-Za-z0-9])(_authToken)["'']?(?:[ \t]*[=:][ \t]*|[ \t]+)["'']?([A-Za-z0-9][A-Za-z0-9_.+/=-]{19,})(?![A-Za-z0-9_.+/=$%{-])'
+    prefilters: [_authToken]
+    key_group: 1
+    value_group: 2
+    least_entropy: 3.0
+    example_markers: *credential_example_markers
+    skip_folders: *credential_skip_folders
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
   - id: committed-private-key
     category: committed-secret
     severity: high

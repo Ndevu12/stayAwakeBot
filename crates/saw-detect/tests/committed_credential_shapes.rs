@@ -84,6 +84,75 @@ fn a_known_example_or_one_repeated_character_is_no_provider_token() {
     }
 }
 
+/// Gives a made-up value in the shape of a legacy npm token, a UUID.
+fn made_up_uuid() -> String {
+    let hex = b"0123456789abcdef";
+    [8, 4, 4, 4, 12].iter().enumerate().map(|(part, length)| made_up(&hex[part..], *length)).collect::<Vec<_>>().join("-")
+}
+
+#[test]
+fn each_package_registry_token_shape_is_found_and_its_value_is_never_shown() {
+    let base64url = b"Q7mZ2kR9vT4pX8nB3wL6hJ5cF1gD0sY-_";
+    let pypi_prefix = format!("py{}", "pi-AgEIcHlwaS5vcmc");
+    let cases = [
+        ("committed-npm-token", format!("np{}", "m_") + &made_up(MIXED, 36)),
+        ("committed-pypi-token", pypi_prefix + &made_up(base64url, 150)),
+        ("committed-docker-hub-token", format!("dckr{}", "_pat_") + &made_up(MIXED, 20) + "_" + &made_up(UPPER, 6)),
+        ("committed-docker-hub-token", format!("dckr{}", "_oat_") + &made_up(MIXED, 27)),
+        ("committed-gitlab-token", format!("gl{}", "pat-") + &made_up(MIXED, 12) + "-" + &made_up(UPPER, 7)),
+        ("committed-gitlab-token", format!("acme-gl{}", "pat-") + &made_up(MIXED, 20)),
+        ("committed-gitlab-token", format!("gl{}", "pat-") + &made_up(MIXED, 31) + ".01." + &made_up(b"q7mz2kr9vt4px8nb", 9)),
+        ("committed-gitlab-token", format!("gl{}", "pat-") + &made_up(base64url, 120) + "." + &made_up(b"q7mz2kr9vt4px8nb", 9)),
+    ];
+    for (case, (expected, token)) in cases.iter().enumerate() {
+        let found = found(&[("deploy/docker-compose.yml", &format!("services:\n  REGISTRY_TOKEN: {token}\n"))]);
+        assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [(*expected, 2)], "case {case}");
+        let evidence = &found[0].2;
+        assert!(evidence.starts_with("deploy/docker-compose.yml:2 — ") && evidence.ends_with("(value redacted)"), "case {case}");
+        assert!(!evidence.contains(&token[token.len() - 12..]), "case {case}");
+    }
+}
+
+#[test]
+fn a_package_registry_example_or_misshapen_value_is_no_token() {
+    let pypi_prefix = format!("py{}", "pi-AgEIcHlwaS5vcmc");
+    let quiet = [
+        format!("np{}", "m_") + "Example" + &made_up(MIXED, 29),
+        format!("np{}", "m_") + &made_up(MIXED, 35),
+        pypi_prefix.clone() + "Dummy" + &made_up(MIXED, 80),
+        pypi_prefix + &"A".repeat(120),
+        format!("dckr{}", "_pat_") + "Placeholder" + &made_up(MIXED, 16),
+        format!("dckr{}", "_pat_") + &made_up(MIXED, 26),
+        format!("gl{}", "pat-") + &"x".repeat(20),
+        format!("gl{}", "pat-") + &made_up(MIXED, 24),
+    ];
+    for (case, value) in quiet.iter().enumerate() {
+        assert_eq!(ids("config/app.txt", &format!("token: {value}\n")), Vec::<String>::new(), "case {case}");
+    }
+}
+
+#[test]
+fn a_registry_auth_token_is_found_only_as_a_literal_setting() {
+    let token = made_up_uuid();
+    let npmrc = format!("registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_auth{}={token}\n", "Token");
+    let found = found(&[(".npmrc", &npmrc)]);
+    assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [("committed-registry-auth-token", 2)]);
+    assert!(found[0].2.contains("_authToken holds a package registry token") && !found[0].2.contains(&token[..13]), "case 0");
+    let yarnrc = format!("\"//registry.yarnpkg.com/:_auth{}\" \"{token}\"\n", "Token");
+    assert_eq!(ids(".yarnrc", &yarnrc), ["committed-registry-auth-token"], "case 1");
+    let quiet = [
+        "//registry.npmjs.org/:_authToken=${NPM_TOKEN}".to_string(),
+        "//registry.npmjs.org/:_authToken=\"${NPM_TOKEN}\"".to_string(),
+        "//registry.npmjs.org/:_authToken=$NPM_TOKEN".to_string(),
+        "//registry.npmjs.org/:_authToken=YOUR_NPM_AUTH_TOKEN_HERE".to_string(),
+        "//registry.npmjs.org/:_authToken=00000000-0000-0000-0000-000000000000".to_string(),
+        format!("//registry.npmjs.org/:_authToken={}${{SUFFIX}}", &token[..24]),
+    ];
+    for (case, line) in quiet.iter().enumerate() {
+        assert_eq!(ids(".npmrc", &format!("{line}\n")), Vec::<String>::new(), "case {}", case + 2);
+    }
+}
+
 #[test]
 fn a_private_key_block_is_found_only_with_its_key_material() {
     let body = made_up(MIXED, 64);

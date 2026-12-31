@@ -28,7 +28,7 @@ fn a_committed_credential_in_a_configuration_default_is_a_weakness() {
 fn every_committed_or_logged_credential_signature_is_a_weakness() {
     let signatures = load_signatures(None).expect("the packaged database loads");
     let (shapes, logged) = (signatures.for_matcher("credential-shape"), signatures.for_matcher("logged-credential"));
-    assert_eq!((shapes.len(), logged.len()), (9, 1));
+    assert_eq!((shapes.len(), logged.len()), (14, 1));
     for signature in shapes.iter().chain(logged) {
         assert_eq!(signature.text("claim"), Some("weakness"), "{}", signature.id());
     }
