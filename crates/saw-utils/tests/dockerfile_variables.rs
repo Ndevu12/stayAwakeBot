@@ -121,3 +121,14 @@ fn ten_thousand_chained_args_keep_a_bounded_list_of_names_each() {
     assert!(globals.get("A9999").is_some_and(|last| last.names_cut_short && last.unresolved.len() == MOST_LISTED_NAMES));
     assert!(read.notes.iter().any(|note| matches!(&note.problem, ReadProblem::ValueCutShort(name) if name == "A9999")));
 }
+
+#[test]
+fn an_env_key_cut_short_keeps_that_status() {
+    let read = read_dockerfile(&format!("FROM alpine\nENV P={}\nENV ${{P}}=ok\nRUN true\n", "A".repeat(MOST_SUBSTITUTED_CHARACTERS + 1)));
+    let scope = read.variables_before(3);
+    let key = "A".repeat(MOST_SUBSTITUTED_CHARACTERS);
+    let stored = scope.get(&key).expect("the key read within the limit is stored");
+    assert_eq!(stored.value.as_deref(), Some("ok"));
+    assert_eq!(stored.inexact, ["${P}"]);
+    assert!(read.expand_at(3, &format!("${{{key}}}")).inexact.contains(&"${P}".to_string()));
+}

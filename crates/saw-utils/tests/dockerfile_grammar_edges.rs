@@ -87,3 +87,21 @@ fn blanks_right_after_the_heredoc_operator_stay_in_the_marker() {
     assert!(dash_then_blank.instructions[1].heredocs.is_empty());
     assert_eq!(dash_then_blank.instructions[2].keyword, "USER");
 }
+
+#[test]
+fn bad_substitutions_are_noted_and_unset_references_are_not() {
+    let read = read_dockerfile("ARG A=${MISSING\nFROM alpine:${TAG\nENV B=${C:} ${}=x\nUSER ${U!x}\nLABEL ok=${MISSING}\n");
+    let found: Vec<(usize, &ReadProblem)> = read.notes.iter().map(|note| (note.line, &note.problem)).collect();
+    assert_eq!(
+        found,
+        [
+            (1, &ReadProblem::BadSubstitution("${MISSING".into())),
+            (2, &ReadProblem::BadSubstitution("alpine:${TAG".into())),
+            (3, &ReadProblem::BadSubstitution("${C:}".into())),
+            (3, &ReadProblem::BadSubstitution("${}".into())),
+            (4, &ReadProblem::BadSubstitution("${U!x}".into())),
+        ]
+    );
+    let valid = read_dockerfile("ARG E=${MISSING}\nFROM alpine:${TAG:-1}\nENV F=${G#x} H=${I:?msg} J=${K-d}${L+a}\nUSER $U\n");
+    assert!(valid.notes.is_empty(), "{:?}", valid.notes);
+}

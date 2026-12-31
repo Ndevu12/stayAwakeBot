@@ -9,14 +9,15 @@ const MOST_NESTED_REFERENCES: usize = 64;
 /// The most characters one word may take from variables, the rest of a longer value cut off.
 pub const MOST_SUBSTITUTED_CHARACTERS: usize = 1 << 13;
 
-/// Holds a word read: its text, the variables it names, those with no value, those not applied
-/// exactly, whether its text was cut at the size limit, and whether those name lists were.
+/// Holds a word read: its text, the variables it names, those with no value, not applied exactly
+/// or written badly, and whether its text, or those name lists, were cut short.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expanded {
     pub text: String,
     pub referenced: Vec<String>,
     pub unresolved: Vec<String>,
     pub inexact: Vec<String>,
+    pub malformed: Vec<String>,
     pub cut_short: bool,
     pub names_cut_short: bool,
 }
@@ -160,6 +161,7 @@ impl<'v> Lexer<'_, 'v> {
         let name = self.name();
         if name.is_empty() {
             self.found.inexact.push(String::from("${"));
+            self.found.malformed.push(String::from("${"));
             return;
         }
         let value = self.value_of(&name);
@@ -170,6 +172,7 @@ impl<'v> Lexer<'_, 'v> {
         let operator = self.take();
         if operator == Some('}') || operator.is_none() {
             if colon || operator.is_none() {
+                self.found.malformed.push(name.clone());
                 self.found.inexact.push(name);
             }
             return self.substitute(word, value.unwrap_or_default());
@@ -184,6 +187,10 @@ impl<'v> Lexer<'_, 'v> {
         let alternative = self.until(Some('}'));
         self.nesting -= 1;
         let closed = self.take() == Some('}');
+        let known_operator = matches!(operator, Some('-' | '+' | '?')) || (!colon && matches!(operator, Some('#' | '%' | '/')));
+        if !closed || !known_operator {
+            self.found.malformed.push(name.clone());
+        }
         let set = value.is_some_and(|text| !colon || !text.is_empty());
         let alternative_used = matches!((operator, closed, set), (Some('-'), true, false) | (Some('+'), true, true));
         if !alternative_used {

@@ -131,10 +131,10 @@ impl Variables {
                 let mut taken = 0;
                 let mut reads: Vec<(String, Expanded)> = Vec::new();
                 for pair in pairs {
-                    let key = self.expand_for(&pair.key, &pair.key, escape, taken).text;
-                    let read = self.expand_for(&key, &pair.raw_value, escape, taken + key.len());
-                    taken += key.len() + read.text.len();
-                    reads.push((key, read));
+                    let key = self.expand_for(&pair.key, &pair.key, escape, taken);
+                    let value = self.expand_for(&key.text, &pair.raw_value, escape, taken + key.text.len());
+                    taken += key.text.len() + value.text.len();
+                    reads.push((key.text.clone(), with_key_status(value, key)));
                 }
                 for (key, read) in reads {
                     if read.cut_short || read.names_cut_short {
@@ -154,6 +154,16 @@ fn held_again(variable: &Variable) -> Expanded {
     let text = variable.value.clone().unwrap_or_default();
     let (unresolved, inexact) = (variable.unresolved.clone(), variable.inexact.clone());
     Expanded { text, unresolved, inexact, names_cut_short: variable.names_cut_short, ..Expanded::default() }
+}
+
+/// Carries what an `ENV` key's reading found into the reading of its value.
+fn with_key_status(mut value: Expanded, key: Expanded) -> Expanded {
+    let (unresolved, unresolved_cut) = listed(value.unresolved.drain(..).chain(key.unresolved).collect());
+    let (inexact, inexact_cut) = listed(value.inexact.drain(..).chain(key.inexact).collect());
+    (value.unresolved, value.inexact) = (unresolved, inexact);
+    value.cut_short |= key.cut_short;
+    value.names_cut_short |= key.names_cut_short || unresolved_cut || inexact_cut;
+    value
 }
 
 /// Sorts a set of names and keeps the first few. Gives them and whether any were left out.
