@@ -92,7 +92,7 @@ fn fifty_thousand_chained_stages_read_and_query_on_a_small_stack() {
         .spawn(move || {
             let read = read_dockerfile(&text);
             let last = read.instructions.len() - 1;
-            let user = read.final_stage().and_then(|stage| read.user_in_effect(stage)).map(|user| user.line);
+            let user = read.final_stage().and_then(|stage| read.user_in_effect(stage)).map(|user| user.instruction.line);
             (read.stages.len(), read.final_stage().and_then(|stage| stage.base_stage), user, read.expand_at(last, "$ROOT_VALUE").text)
         })
         .expect("a thread starts")

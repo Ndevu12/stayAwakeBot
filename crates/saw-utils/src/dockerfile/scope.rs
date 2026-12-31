@@ -1,5 +1,6 @@
 //! The variables in effect at each instruction: those declared before the first `FROM`, and in a
-//! stage its own `ARG` and `ENV` values after those of the earlier stages it builds on.
+//! stage its own `ARG` and `ENV` values after those of the earlier stages it builds on and the
+//! `ONBUILD ARG` and `ONBUILD ENV` its base stage defers to it.
 
 use super::Dockerfile;
 use super::expansion::Expanded;
@@ -17,6 +18,14 @@ pub(crate) fn global_variables_noting(instructions: &[Instruction], escape: char
     (globals, cut_short)
 }
 
+/// Where in a stage its variables are read: before the trigger its base stage defers at this
+/// count, or before the instruction at this place, every trigger run.
+#[derive(Clone, Copy)]
+enum StagePoint {
+    Trigger(usize),
+    Instruction(usize),
+}
+
 impl Dockerfile {
     /// Gives the variables the `ARG` instructions before the first `FROM` declare.
     pub fn global_variables(&self) -> Variables {
@@ -27,7 +36,7 @@ impl Dockerfile {
     pub fn variables_before(&self, instruction: usize) -> Variables {
         let found = self.instructions.get(instruction);
         match found.and_then(|found| found.stage).filter(|_| !found.is_some_and(|found| found.is("FROM"))) {
-            Some(stage) => self.stage_variables(stage, instruction),
+            Some(stage) => self.stage_variables(stage, StagePoint::Instruction(instruction)),
             None => {
                 let first_from = self.instructions.iter().position(|found| found.is("FROM")).unwrap_or(self.instructions.len());
                 global_variables_noting(&self.instructions[..instruction.min(first_from)], self.escape).0
@@ -35,14 +44,20 @@ impl Dockerfile {
         }
     }
 
+    /// Gives the variables in effect when the trigger at this count, of those a stage's base stage
+    /// defers to it, runs.
+    pub fn variables_before_trigger(&self, stage: usize, trigger: usize) -> Variables {
+        self.stage_variables(stage, StagePoint::Trigger(trigger))
+    }
+
     /// Reads a word the way the instruction at this place would read it.
     pub fn expand_at(&self, instruction: usize, text: &str) -> Expanded {
         self.variables_before(instruction).expand(text, self.escape)
     }
 
-    /// Gives the variables in effect in a stage just before the instruction at `until`, replaying
-    /// the stages it builds on from the oldest.
-    fn stage_variables(&self, stage: usize, until: usize) -> Variables {
+    /// Gives the variables in effect at a point of a stage, replaying the stages it builds on from
+    /// the oldest, each after the triggers its base stage defers to it.
+    fn stage_variables(&self, stage: usize, point: StagePoint) -> Variables {
         let mut chain = Vec::new();
         let mut next = self.stages.get(stage).map(|found| found.index);
         while let Some(index) = next {
@@ -53,9 +68,16 @@ impl Dockerfile {
         let mut scope = Variables::default();
         for index in chain.iter().rev() {
             let found = &self.stages[*index];
+            let (triggers_run, until) = match point {
+                _ if *index != stage => (usize::MAX, found.instructions.end),
+                StagePoint::Trigger(count) => (count, found.instructions.start + 1),
+                StagePoint::Instruction(until) => (usize::MAX, until),
+            };
+            for trigger in self.inherited_triggers(found).take(triggers_run) {
+                scope.apply(trigger, self.escape, Some(&globals));
+            }
             let first = found.instructions.start + 1;
-            let end = if *index == stage { until.clamp(first, found.instructions.end) } else { found.instructions.end };
-            for instruction in &self.instructions[first..end] {
+            for instruction in &self.instructions[first..until.clamp(first, found.instructions.end)] {
                 scope.apply(instruction, self.escape, Some(&globals));
             }
             if *index != stage {

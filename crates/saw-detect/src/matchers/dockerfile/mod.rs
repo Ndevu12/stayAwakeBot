@@ -33,6 +33,9 @@ impl Matcher for DockerfileMatcher {
         for path in target.files().into_iter().filter(is_dockerfile) {
             let Some(text) = target.read_text(&path) else { continue };
             let dockerfile = read_dockerfile(&text);
+            for note in dockerfile.notes.iter().filter(|note| note.problem.leaves_instructions_unread()) {
+                target.record_unread(format!("{}: {}: line {}: a heredoc is never closed, so the rest of the file reads as its body", self.handles(), path.shown(), note.line));
+            }
             if let Some(signature) = by_kind("credential-in-build-variable") {
                 findings.extend(credentials::findings(signature, &path, &dockerfile));
             }

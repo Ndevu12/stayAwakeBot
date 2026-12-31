@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use saw_utils::dockerfile::{Arguments, Dockerfile};
+use saw_utils::dockerfile::{Arguments, Dockerfile, KeyValue};
 
 use crate::matchers::weakness::{clipped, weakness_finding};
 use crate::matchers::{FilePath, MatchedFinding};
@@ -67,19 +67,28 @@ fn sets_a_value(raw_value: &str) -> bool {
     !matches!(raw_value.trim(), "" | "\"\"" | "''")
 }
 
+/// Gives the keys an `ENV` gives a value, each read with the variables in effect before it, as
+/// BuildKit names the variable it sets.
+fn environment_keys(dockerfile: &Dockerfile, place: usize, pairs: &[KeyValue]) -> Vec<(String, bool)> {
+    let setting: Vec<&KeyValue> = pairs.iter().filter(|pair| sets_a_value(&pair.raw_value)).collect();
+    let variables = setting.iter().any(|pair| pair.key.contains('$')).then(|| dockerfile.variables_before(place));
+    let key_read = |key: &str| variables.as_ref().map_or_else(|| key.to_string(), |variables| variables.expand(key, dockerfile.escape).text);
+    setting.iter().map(|pair| (key_read(&pair.key), false)).collect()
+}
+
 /// Finds each credential-named variable an `ARG` declares or an `ENV` sets, once per name.
 pub fn findings(signature: &Signature, path: &FilePath, dockerfile: &Dockerfile) -> Vec<MatchedFinding> {
     let names = CredentialNames::listed_by(signature);
     let mut variables: Vec<CredentialVariable> = Vec::new();
-    for instruction in &dockerfile.instructions {
-        let set: Vec<(&str, bool)> = match &instruction.arguments {
-            Arguments::Declarations(declared) => declared.iter().map(|declaration| (declaration.name.as_str(), true)).collect(),
-            Arguments::Pairs(pairs) if instruction.is("ENV") => pairs.iter().filter(|pair| sets_a_value(&pair.raw_value)).map(|pair| (pair.key.as_str(), false)).collect(),
+    for (place, instruction) in dockerfile.instructions.iter().enumerate() {
+        let set: Vec<(String, bool)> = match &instruction.arguments {
+            Arguments::Declarations(declared) => declared.iter().map(|declaration| (declaration.name.clone(), true)).collect(),
+            Arguments::Pairs(pairs) if instruction.is("ENV") => environment_keys(dockerfile, place, pairs),
             _ => continue,
         };
         for (name, is_build_argument) in set.into_iter().filter(|(name, _)| names.names_a_credential(name)) {
             let index = variables.iter().position(|seen| seen.name == name).unwrap_or_else(|| {
-                variables.push(CredentialVariable { name: name.to_string(), line: instruction.line, is_build_argument: false, is_in_environment: false });
+                variables.push(CredentialVariable { name: name.clone(), line: instruction.line, is_build_argument: false, is_in_environment: false });
                 variables.len() - 1
             });
             let variable = &mut variables[index];
