@@ -9,8 +9,8 @@ const MOST_NESTED_REFERENCES: usize = 64;
 /// The most characters one word may take from variables, the rest of a longer value cut off.
 pub const MOST_SUBSTITUTED_CHARACTERS: usize = 1 << 13;
 
-/// Holds the text the builder makes of a word, the variables it names, the ones with no value, the
-/// references not applied exactly, and whether substitution stopped at the size limit.
+/// Holds a word read: its text, the variables it names, those with no value, those not applied
+/// exactly, whether its text was cut at the size limit, and whether those name lists were.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expanded {
     pub text: String,
@@ -18,6 +18,7 @@ pub struct Expanded {
     pub unresolved: Vec<String>,
     pub inexact: Vec<String>,
     pub cut_short: bool,
+    pub names_cut_short: bool,
 }
 
 /// Reads a word, each variable looked up in `lookup`. Gives the word and what its references found.
@@ -178,14 +179,19 @@ impl<'v> Lexer<'_, 'v> {
             self.at = self.chars.len();
             return;
         }
+        let (room_before, cut_short_before) = (self.room, self.found.cut_short);
         self.nesting += 1;
         let alternative = self.until(Some('}'));
         self.nesting -= 1;
         let closed = self.take() == Some('}');
         let set = value.is_some_and(|text| !colon || !text.is_empty());
+        let alternative_used = matches!((operator, closed, set), (Some('-'), true, false) | (Some('+'), true, true));
+        if !alternative_used {
+            (self.room, self.found.cut_short) = (room_before, cut_short_before);
+        }
         match (operator, closed, set) {
             (Some('-' | '?'), true, true) => self.substitute(word, value.unwrap_or_default()),
-            (Some('-'), true, false) | (Some('+'), true, true) => word.push_str(&alternative),
+            _ if alternative_used => word.push_str(&alternative),
             (Some('+'), true, false) => {}
             _ => {
                 self.found.inexact.push(name);

@@ -10,6 +10,9 @@ use super::instruction::Instruction;
 /// The most characters all values together may hold before no more are taken from variables.
 pub const MOST_HELD_CHARACTERS: usize = 1 << 18;
 
+/// The most names a value keeps of the variables with no value, or not applied exactly, it rests on.
+pub const MOST_LISTED_NAMES: usize = 32;
+
 /// Names the instruction that last set a variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariableSource {
@@ -17,8 +20,8 @@ pub enum VariableSource {
     Env,
 }
 
-/// Holds one variable: its name, value (none for an `ARG` without one), source, and the variables
-/// with no value and the references not applied exactly that its value rests on.
+/// Holds one variable: its name, value (none for an `ARG` without one), source, the names with no
+/// value and not applied exactly that its value rests on, and whether those lists were cut short.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variable {
     pub name: String,
@@ -26,6 +29,7 @@ pub struct Variable {
     pub source: VariableSource,
     pub unresolved: Vec<String>,
     pub inexact: Vec<String>,
+    pub names_cut_short: bool,
 }
 
 /// Holds the variables in effect at one point of a Dockerfile, one entry per name.
@@ -65,11 +69,12 @@ impl Variables {
         for variable in read.referenced.iter().filter_map(|name| self.get(name)) {
             unresolved.extend(variable.unresolved.iter().cloned());
             inexact.extend(variable.inexact.iter().cloned());
+            read.names_cut_short |= variable.names_cut_short;
         }
-        read.unresolved = unresolved.into_iter().collect();
-        read.inexact = inexact.into_iter().collect();
-        read.unresolved.sort();
-        read.inexact.sort();
+        let (unresolved, unresolved_cut) = listed(unresolved);
+        let (inexact, inexact_cut) = listed(inexact);
+        (read.unresolved, read.inexact) = (unresolved, inexact);
+        read.names_cut_short |= unresolved_cut || inexact_cut;
         read
     }
 
@@ -86,12 +91,12 @@ impl Variables {
 
     /// Sets a variable from what its value read to, replacing any earlier entry of that name.
     fn set(&mut self, name: &str, read: Option<Expanded>, source: VariableSource) {
-        let (value, unresolved, inexact) = match read {
-            Some(read) => (Some(read.text), read.unresolved, read.inexact),
-            None => (None, Vec::new(), Vec::new()),
+        let (value, unresolved, inexact, names_cut_short) = match read {
+            Some(read) => (Some(read.text), read.unresolved, read.inexact, read.names_cut_short),
+            None => (None, Vec::new(), Vec::new(), false),
         };
         self.held += name.len() + value.as_ref().map_or(0, String::len);
-        let variable = Variable { name: name.to_string(), value, source, unresolved, inexact };
+        let variable = Variable { name: name.to_string(), value, source, unresolved, inexact, names_cut_short };
         match self.places.get(name) {
             Some(place) => {
                 self.held -= name.len() + self.entries[*place].value.as_ref().map_or(0, String::len);
@@ -114,7 +119,7 @@ impl Variables {
                         Some(default) => Some(self.expand_for(&declaration.name, default, escape, declaration.name.len())),
                         None => globals.and_then(|globals| globals.get(&declaration.name)).filter(|global| global.value.is_some()).map(held_again),
                     };
-                    if read.as_ref().is_some_and(|read| read.cut_short) {
+                    if read.as_ref().is_some_and(|read| read.cut_short || read.names_cut_short) {
                         cut_short.push(declaration.name.clone());
                     }
                     if read.is_some() || self.get(&declaration.name).is_none() {
@@ -132,7 +137,7 @@ impl Variables {
                     reads.push((key, read));
                 }
                 for (key, read) in reads {
-                    if read.cut_short {
+                    if read.cut_short || read.names_cut_short {
                         cut_short.push(key.clone());
                     }
                     self.set(&key, Some(read), VariableSource::Env);
@@ -147,5 +152,15 @@ impl Variables {
 /// Gives a held variable's value back in the form a new assignment takes.
 fn held_again(variable: &Variable) -> Expanded {
     let text = variable.value.clone().unwrap_or_default();
-    Expanded { text, unresolved: variable.unresolved.clone(), inexact: variable.inexact.clone(), ..Expanded::default() }
+    let (unresolved, inexact) = (variable.unresolved.clone(), variable.inexact.clone());
+    Expanded { text, unresolved, inexact, names_cut_short: variable.names_cut_short, ..Expanded::default() }
+}
+
+/// Sorts a set of names and keeps the first few. Gives them and whether any were left out.
+fn listed(names: HashSet<String>) -> (Vec<String>, bool) {
+    let mut sorted: Vec<String> = names.into_iter().collect();
+    sorted.sort();
+    let cut_short = sorted.len() > MOST_LISTED_NAMES;
+    sorted.truncate(MOST_LISTED_NAMES);
+    (sorted, cut_short)
 }

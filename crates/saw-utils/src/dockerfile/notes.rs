@@ -32,7 +32,7 @@ pub enum ReadProblem {
     UnreadableMount(String),
     /// Marks an `ONBUILD` that defers another `ONBUILD`, kept as text.
     ChainedOnBuild,
-    /// Marks a variable or image whose expanded value was cut at the size limit.
+    /// Marks a variable or image whose expanded value, or the names it rests on, was cut short.
     ValueCutShort(String),
     /// Marks a `${…}` reference that is not closed or not written as Docker writes one.
     BadSubstitution(String),
