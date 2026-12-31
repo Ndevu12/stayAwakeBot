@@ -19,15 +19,15 @@ review = "after the YAML review"
 review = "after the YAML review"
 features = ["raw_value"]
 [direct.roxmltree]
-review = "M5"
+review = "kept for tests only: the independent reader saw's own XML reader is checked against"
 [direct.flate2]
-review = "M8"
+review = "kept for tests only: the independent reader and writer saw's own compression is checked against"
 [direct.sha2]
 review = "kept: cryptography is never hand-written"
 [direct.libc]
-review = "M1"
+review = "kept: 150 system constants, types and functions on Linux and macOS, whose values and layouts differ by system and processor; a declaration of saw's own that lays one out wrong reads wrong values with no error, where libc is tested on every platform it supports"
 [direct.windows-sys]
-review = "M1"
+review = "kept: 38 Windows API items, published by Microsoft and generated from its own description of the API; a declaration of saw's own that lays one out wrong reads wrong values with no error"
 
 # Every outside crate in saw's lock files.
 [locked]

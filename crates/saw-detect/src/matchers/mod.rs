@@ -292,7 +292,7 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         reference: None,
         also_reads: Vec::new(),
         went_in: Some(None),
-        pre_existing: None,
+        pre_existing: None, outside_checked_out_history: false,
         matched_text: None,
         test: signature.is_a_test(),
         dated_with: Vec::new(),

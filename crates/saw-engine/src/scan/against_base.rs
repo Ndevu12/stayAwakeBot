@@ -41,10 +41,21 @@ impl BaseName {
     }
 }
 
+/// Where a finding stands beside the base.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    InTheBase,
+    Brought,
+    /// Its commit is in neither the base's history nor the history checked out.
+    OutsideCheckedOutHistory,
+}
+
 /// What the base holds beside a target's findings, and the files of HEAD for a repository with none on disk.
 struct Base<'a> {
     repo: GitRepo<'a>,
     commit: String,
+    /// The commit checked out, None when git gives none.
+    head: Option<String>,
     whole_history: bool,
     files: CommitCopy<'a>,
     bare: Option<CommitCopy<'a>>,
@@ -56,21 +67,26 @@ struct Base<'a> {
 /// Mark each finding of a target as already in the base or brought by the change, and note how many of each there are.
 pub fn compare_with_base(session: &ScanSession, policy: &Policy, name: &BaseName, planned: &PlannedTarget, result: &mut ScanResult) {
     let judged = base_of(session, policy, name, planned, result).and_then(|base| {
-        let answers: Option<Vec<bool>> = every_finding(result).map(|finding| (!session.deadline_passed()).then(|| base.has(&planned.root, finding))).collect();
+        let answers: Option<Vec<Standing>> = every_finding(result).map(|finding| (!session.deadline_passed()).then(|| base.standing(&planned.root, finding))).collect();
         Ok((base, answers.ok_or_else(|| out_of_time(name))?))
     });
     let (base, answers) = judged.map_or_else(|why| (Err(why), Vec::new()), |(base, answers)| (Ok(base), answers));
-    let mut counted = [0_usize; 2];
-    for (finding, there) in every_finding(result).zip(answers.into_iter().chain(std::iter::repeat(false))) {
-        finding.pre_existing = Some(there);
-        counted[usize::from(there)] += 1;
+    let (mut brought, mut there, mut outside) = (0_usize, 0_usize, 0_usize);
+    for (finding, standing) in every_finding(result).zip(answers.into_iter().chain(std::iter::repeat(Standing::Brought))) {
+        finding.pre_existing = Some(standing == Standing::InTheBase);
+        finding.outside_checked_out_history = standing == Standing::OutsideCheckedOutHistory;
+        match standing {
+            Standing::InTheBase => there += 1,
+            Standing::Brought => brought += 1,
+            Standing::OutsideCheckedOutHistory => outside += 1,
+        }
     }
     let reference = name.0.clone();
     let note = match &base {
         Ok(base) => {
-            let [brought, there] = counted;
             let short = &base.commit[..SHORT_ID];
-            format!("Compared with {reference} ({short}): {brought} finding(s) brought by this change, {there} already there.")
+            let elsewhere = if outside > 0 { format!(", {outside} in history this checkout does not hold") } else { String::new() };
+            format!("Compared with {reference} ({short}): {brought} finding(s) brought by this change, {there} already there{elsewhere}.")
         }
         Err(why) => format!("{why} Every finding counts as brought by this change."),
     };
@@ -109,7 +125,8 @@ fn base_of<'a>(session: &'a ScanSession, policy: &Policy, name: &BaseName, plann
     names.dedup();
     let run = session.local_run(policy, false);
     let judged = finished_before_deadline(|| run.judged(&files.planned(names), &path_text(root))).ok_or_else(|| out_of_time(name))?;
-    Ok(Base { repo, commit, whole_history, files, bare, found: ScanResult::from(&judged), unchanged: RefCell::default() })
+    let head = Some(commit_named(&repo, "HEAD")).filter(|commit| !commit.is_empty());
+    Ok(Base { repo, commit, head, whole_history, files, bare, found: ScanResult::from(&judged), unchanged: RefCell::default() })
 }
 
 fn out_of_time(name: &BaseName) -> String {
@@ -132,12 +149,24 @@ fn repository_that_brought(git: &Git, root: &Path) -> Option<PathBuf> {
 }
 
 impl Base<'_> {
-    /// Tell whether the base has a finding: its commit in the base's history with no file the change brought back, or the same finding in the base's own files.
-    fn has(&self, root: &Path, finding: &Finding) -> bool {
-        if let Some(commit) = names_a_commit(finding) {
-            let brought_back = written_by_its_commit(finding).any(|name| self.brought_back(root, commit, &name));
-            return self.whole_history && !brought_back && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
+    /// Tell where a finding stands: in the base, outside the history checked out, or brought by the change.
+    fn standing(&self, root: &Path, finding: &Finding) -> Standing {
+        let Some(commit) = names_a_commit(finding) else {
+            return if self.has(root, finding) { Standing::InTheBase } else { Standing::Brought };
+        };
+        let brought_back = written_by_its_commit(finding).any(|name| self.brought_back(root, commit, &name));
+        if !self.whole_history || brought_back {
+            return Standing::Brought;
         }
+        if is_ancestor(&self.repo, commit, &self.commit) == Some(true) {
+            return Standing::InTheBase;
+        }
+        let checked_out = self.head.as_deref().map(|head| is_ancestor(&self.repo, commit, head));
+        if checked_out == Some(Some(false)) { Standing::OutsideCheckedOutHistory } else { Standing::Brought }
+    }
+
+    /// Tell whether the base has a finding in a file: the same finding in the base's own files.
+    fn has(&self, root: &Path, finding: &Finding) -> bool {
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
         let accepted = self.found.accepted.iter().map(|accepted| &accepted.finding);
         let mut found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).filter(|there| same(there));
