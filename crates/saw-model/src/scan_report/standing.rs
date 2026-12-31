@@ -34,9 +34,9 @@ impl TargetResult {
         }
     }
 
-    /// Give each finding, advisory and accepted finding, to change its words.
+    /// Give each finding, advisory, weakness and accepted finding, to change its words.
     pub fn every_finding_mut(&mut self) -> impl Iterator<Item = &mut Finding> {
-        self.findings.iter_mut().chain(self.advisories.iter_mut()).chain(self.accepted.iter_mut().map(|accepted| &mut accepted.finding))
+        self.findings.iter_mut().chain(self.advisories.iter_mut()).chain(self.weaknesses.iter_mut()).chain(self.accepted.iter_mut().map(|accepted| &mut accepted.finding))
     }
 }
 

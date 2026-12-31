@@ -72,6 +72,24 @@ pub fn advised(ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String>
     out
 }
 
+/// Write the weaknesses of each target that has any: ways in to close by hand, beside the verdict.
+pub fn weaknesses(ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String> {
+    let weak: Vec<&TargetResult> = ordered.iter().copied().filter(|result| !result.weaknesses.is_empty()).collect();
+    if weak.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![String::new(), "## Weaknesses".to_string(), String::new(), "_Ways in to close by hand. These do **not** affect the verdict._".to_string(), String::new()];
+    for result in weak {
+        out.push(format!("### {}", code(&result.target, FIELD_LIMIT)));
+        for weakness in &result.weaknesses {
+            out.push(format!("- **[{}]** `{}` — {}", weakness.severity.name(), weakness.signature_id, location(weakness, code)));
+            out.push(format!("  - {}", described(words, &weakness.signature_id, &weakness.category, &weakness.description)));
+        }
+        out.push(String::new());
+    }
+    out
+}
+
 /// Write the findings the allowlist accepts, each target's in turn.
 pub fn accepted(document: &ScanDocument, ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String> {
     let Some(heading) = heading(document) else { return Vec::new() };

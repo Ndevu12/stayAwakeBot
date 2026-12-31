@@ -39,6 +39,13 @@ vulnerable dependency is a thing to plan, not an infection to contain, and foldi
 would make the gate meaningless in both directions. See [the advisory
 database](../reference/advisory-db.md).
 
+## Weaknesses are reported beside the verdict
+
+A weakness is a way in, not an infection: a credential committed as a configuration default is one.
+saw lists each weakness under its own heading, **Weaknesses**, and as `weaknesses` in `--json` and
+in the SARIF log, and a weakness **never changes the verdict**. Close each one by hand; the allowlist
+accepts one the same way it accepts a finding.
+
 ## The host verdict is its own thing
 
 `saw audit` does not report clean or infected. It reports whether rotating credentials from this
