@@ -1,0 +1,111 @@
+//! Gives the investigation for sharing outside: every actor login and commit author replaced by a
+//! pseudonym that stays the same throughout one run.
+
+use saw_model::documents::investigation::{IndicatorKind, Investigation};
+
+/// The actor logins and commit authors of one investigation and the pseudonym of each.
+struct Pseudonyms {
+    logins: Vec<(String, String)>,
+    authors: Vec<(String, String)>,
+}
+
+/// Give the investigation with each actor login as `actor-N` and each commit author as `author-N`,
+/// numbered in the order the document first names them.
+pub fn redacted(investigation: &Investigation) -> Investigation {
+    let names = Pseudonyms::of(investigation);
+    let mut shared = investigation.clone();
+    shared.accounts = shared.accounts.iter().map(|account| names.login(account)).collect();
+    for repository in &mut shared.repositories {
+        repository.account = names.login(&repository.account);
+        repository.name = names.in_text(&repository.name);
+        for commit in &mut repository.carrying_commits {
+            commit.author = names.author(&commit.author);
+        }
+        for state in &mut repository.refs {
+            state.reference = names.in_text(&state.reference);
+        }
+        for event in &mut repository.events {
+            event.actor = event.actor.as_deref().map(|actor| names.login(actor));
+            event.reference = names.in_text(&event.reference);
+            event.unknown = event.unknown.as_deref().map(|why| names.in_text(why));
+        }
+    }
+    for burst in &mut shared.bursts {
+        burst.actor = names.login(&burst.actor);
+        burst.targets = burst.targets.iter().map(|target| names.in_text(target)).collect();
+    }
+    if let Some(entry) = &mut shared.entry {
+        entry.account = names.login(&entry.account);
+        entry.repository = names.in_text(&entry.repository);
+        entry.actor = entry.actor.as_deref().map(|actor| names.login(actor));
+        entry.reference = names.in_text(&entry.reference);
+    }
+    for risk in &mut shared.at_risk {
+        risk.account = names.login(&risk.account);
+        risk.repository = names.in_text(&risk.repository);
+        risk.reasons = risk.reasons.iter().map(|reason| names.in_text(reason)).collect();
+    }
+    for indicator in &mut shared.indicators {
+        indicator.repositories = indicator.repositories.iter().map(|repository| names.in_text(repository)).collect();
+        if matches!(indicator.kind, IndicatorKind::Actor | IndicatorKind::Url) {
+            indicator.value = names.in_text(&indicator.value);
+        }
+    }
+    shared
+}
+
+impl Pseudonyms {
+    fn of(investigation: &Investigation) -> Pseudonyms {
+        let mut logins: Vec<String> = Vec::new();
+        let events = investigation.repositories.iter().flat_map(|repository| &repository.events).filter_map(|event| event.actor.clone());
+        let entry = investigation.entry.iter().filter_map(|entry| entry.actor.clone());
+        let bursts = investigation.bursts.iter().map(|burst| burst.actor.clone());
+        let indicators = investigation.indicators.iter().filter(|indicator| indicator.kind == IndicatorKind::Actor).map(|indicator| indicator.value.clone());
+        for login in entry.chain(events).chain(bursts).chain(indicators).filter(|login| !login.is_empty()) {
+            if !logins.iter().any(|known| known.eq_ignore_ascii_case(&login)) {
+                logins.push(login);
+            }
+        }
+        let mut authors: Vec<String> = Vec::new();
+        for commit in investigation.repositories.iter().flat_map(|repository| &repository.carrying_commits) {
+            if !authors.contains(&commit.author) {
+                authors.push(commit.author.clone());
+            }
+        }
+        let mut logins: Vec<(String, String)> = logins.into_iter().enumerate().map(|(at, login)| (login, format!("actor-{}", at + 1))).collect();
+        logins.sort_by_key(|(login, _)| std::cmp::Reverse(login.len()));
+        Pseudonyms { logins, authors: authors.into_iter().enumerate().map(|(at, author)| (author, format!("author-{}", at + 1))).collect() }
+    }
+
+    fn login(&self, text: &str) -> String {
+        self.logins.iter().find(|(login, _)| login.eq_ignore_ascii_case(text)).map_or_else(|| self.in_text(text), |(_, pseudonym)| pseudonym.clone())
+    }
+
+    fn author(&self, text: &str) -> String {
+        self.authors.iter().find(|(author, _)| author == text).map_or_else(|| text.to_string(), |(_, pseudonym)| pseudonym.clone())
+    }
+
+    /// Give text with each login it names in whole words replaced, in one pass from the left.
+    fn in_text(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        while at < text.len() {
+            let after_a_word = text[..at].chars().next_back().is_some_and(|ch| ch.is_ascii_alphanumeric());
+            let found = (!after_a_word)
+                .then(|| self.logins.iter().find(|(login, _)| text.get(at..at + login.len()).is_some_and(|piece| piece.eq_ignore_ascii_case(login)) && !text[at + login.len()..].starts_with(|ch: char| ch.is_ascii_alphanumeric())))
+                .flatten();
+            match found {
+                Some((login, pseudonym)) => {
+                    out.push_str(pseudonym);
+                    at += login.len();
+                }
+                None => {
+                    let ch = text[at..].chars().next().unwrap_or_default();
+                    out.push(ch);
+                    at += ch.len_utf8().max(1);
+                }
+            }
+        }
+        out
+    }
+}

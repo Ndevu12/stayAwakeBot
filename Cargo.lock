@@ -262,6 +262,7 @@ dependencies = [
 name = "saw-present"
 version = "0.0.0"
 dependencies = [
+ "saw-git",
  "saw-model",
  "saw-platform",
  "saw-ui",
