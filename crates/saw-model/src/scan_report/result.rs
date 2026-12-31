@@ -25,6 +25,9 @@ pub struct ScanResult {
     pub notes: Vec<SurrogateText>,
     #[serde(default)]
     pub informational: Vec<Finding>,
+    /// The weaknesses found, which do not count in the verdict.
+    #[serde(default)]
+    pub weaknesses: Vec<Finding>,
     #[serde(default)]
     pub stored_payload: Option<String>,
     #[serde(default)]
@@ -115,6 +118,7 @@ impl ScanResult {
             accepted: self.accepted.clone(),
             notes: self.notes.clone(),
             informational: undated(&self.informational),
+            weaknesses: undated(&self.weaknesses),
             stored_payload: self.stored_payload.clone().filter(|stored| !stored.is_empty()),
             base: self.base.clone(),
             branches: self.branches.clone(),

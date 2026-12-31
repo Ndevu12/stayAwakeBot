@@ -155,7 +155,7 @@ impl Scanning<'_> {
 /// both once, compared without the files each scan reached a finding through, and findings without when they went in.
 pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
     let undated = |finding: &Finding| Finding { went_in: None, ..finding.without_files_read() };
-    for (kept, added) in [(&mut first.findings, second.findings), (&mut first.advisories, second.advisories), (&mut first.informational, second.informational)] {
+    for (kept, added) in [(&mut first.findings, second.findings), (&mut first.advisories, second.advisories), (&mut first.informational, second.informational), (&mut first.weaknesses, second.weaknesses)] {
         let seen: Vec<Finding> = kept.iter().map(undated).collect();
         kept.extend(added.into_iter().filter(|item| !seen.contains(&undated(item))));
     }
@@ -193,6 +193,7 @@ fn nothing_found(folder: &Path) -> ScanResult {
         accepted: Vec::new(),
         notes: Vec::new(),
         informational: Vec::new(),
+        weaknesses: Vec::new(),
         stored_payload: None,
         merges_left_unchecked: None,
         base: None,

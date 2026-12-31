@@ -119,6 +119,17 @@ signatures:
     remediation: recover
     confidence: confirmed
 
+  - id: loader-given-global-and-require
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: '\}\s*\)?\s*\(\s*(?:global|globalThis)\s*,\s*require\s*\)'
+    prefilter: "require"   # cheap required-literal reject before the regex
+    description: "Function called with the global object and require as its arguments — module code has both in scope and no legitimate reason to hand them over"
+    shown_as: "code that slips a hidden payload into the program"
+    remediation: recover
+    confidence: confirmed
+
   # ── Camouflage README (heuristic content) ────────────────────────────────────
   - id: camouflage-blockchain-readme
     category: camouflage
@@ -131,6 +142,21 @@ signatures:
     shown_as: "a decoy file a worm leaves beside its payload"
     remediation: remove-file
     confidence: confirmed
+
+  # ── A file known byte for byte from a real compromise ──────────────────────────
+  - id: known-payload-file
+    category: code-loader
+    severity: critical
+    matcher: known-file
+    description: "A file is, byte for byte, a payload file found in a real compromise"
+    shown_as: "a file identical to a known payload file"
+    remediation: remove-file
+    confidence: confirmed
+    files:
+      - size: 32680
+        sha256: "155f30004d6ce9e92950bc6d11dd16c1d75154b6e5375f6af063c61f466c6081"
+      - size: 30933
+        sha256: "748cd8ad3fbde64647ef71982860f4b898b9591c2bd7de0d571755da3e0658d5"
 
   # ── Fake font payload (filename + content cross-check via heuristic) ─────────
   - id: fake-font-fa-solid-400
@@ -371,6 +397,18 @@ signatures:
     description: "Injected .gitignore markers for the worm's auto-push tooling"
     shown_as: "entries a worm adds to .gitignore"
     remediation: strip-gitignore-markers
+    confidence: confirmed
+
+  - id: forged-amend-script
+    category: camouflage
+    severity: high
+    matcher: content
+    pattern: '(?:^|[\r\n])[ \t]*@?(?:(?:sudo[ \t]+)?date[ \t]+(?:-s\b|--set\b|%[^%\r\n]+%)|set-date\b|timedatectl[ \t]+set-time\b)[\s\S]{0,4000}?\bgit\b[^\r\n]*\bcommit\b[^\r\n]*--amend\b[\s\S]{0,4000}?\bgit\b[^\r\n]*\bpush\b[^\r\n]*[ \t](?:-[a-z]*f[a-z]*\b|--force\b)'
+    prefilter: "--amend"   # cheap required-literal reject before the regex
+    file_globs: ["*.bat", "*.cmd", "*.sh", "*.bash", "*.zsh", "*.ps1", "*.psm1"]
+    description: "Script that sets the system clock back, folds changes into an earlier commit and force-pushes it"
+    shown_as: "a script that hides changes inside an earlier commit and force-pushes them"
+    remediation: remove-file
     confidence: confirmed
 
   - id: gitignore-unignored-env
@@ -642,6 +680,7 @@ signatures:
     shown_as: "what looks like a committed credential in a configuration default"
     remediation: manual
     confidence: heuristic
+    claim: weakness
 
   # ── GitHub Actions workflow persistence / camouflage (.github/workflows/*.yml) ───
   - id: workflow-injection-run
@@ -663,6 +702,94 @@ signatures:
     description: "Workflow masquerading as Dependabot (name/filename) while using self-hosted runners, a remote-fetch-into-interpreter run step, or an untrusted-injection expression (T1036 camouflage)"
     shown_as: "a CI workflow that may be posing as Dependabot"
     remediation: manual
+
+  - id: workflow-unpinned-action
+    category: workflow-autorun
+    severity: medium
+    matcher: workflow-yaml
+    kind: action-not-pinned-to-a-commit
+    description: "Workflow runs third-party actions or reusable workflows at a tag or branch their owner can move, not at a full commit SHA"
+    shown_as: "a CI workflow that runs other people's actions at a version they can change"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-unpinned-github-action
+    category: workflow-autorun
+    severity: low
+    matcher: workflow-yaml
+    kind: github-action-not-pinned-to-a-commit
+    description: "Workflow runs actions published by GitHub (actions/, github/) at a tag or branch, not at a full commit SHA"
+    shown_as: "a CI workflow that runs GitHub's own actions at a version that can change"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-registry-personal-token
+    category: workflow-autorun
+    severity: medium
+    matcher: workflow-yaml
+    kind: registry-login-with-a-personal-token
+    description: "Workflow logs in to ghcr.io with a personal token from a secret, where the built-in GITHUB_TOKEN with packages: write would do"
+    shown_as: "a CI workflow that logs in to GitHub's registry with a personal token"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-setup-java-secret-value
+    category: workflow-autorun
+    severity: high
+    matcher: workflow-yaml
+    kind: setup-java-given-a-secret-value
+    description: "Workflow gives actions/setup-java a secret's value in server-password, server-username or gpg-passphrase, which take an environment variable's name; the value is written into the runner's Maven settings, readable by any build plugin"
+    shown_as: "a CI workflow that writes a secret's value into the build's settings file"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-checkout-keeps-token
+    category: workflow-autorun
+    severity: medium
+    matcher: workflow-yaml
+    kind: checkout-keeps-its-token-for-outsiders
+    description: "Workflow started by pull_request_target, workflow_run or issue_comment checks out code without persist-credentials: false, leaving its token on disk in a workflow outsiders can start"
+    shown_as: "a CI workflow outsiders can start that leaves its checkout token on disk"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-no-permissions
+    category: workflow-autorun
+    severity: low
+    matcher: workflow-yaml
+    kind: no-least-privilege-permissions
+    description: "Workflow sets no top-level permissions and has jobs without their own, so those jobs get the repository's default token rights"
+    shown_as: "a CI workflow that does not limit what its token can do"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-publishes-from-pull-request
+    category: workflow-autorun
+    severity: high
+    matcher: workflow-yaml
+    kind: publishes-from-a-pull-request
+    description: "Workflow triggered by a pull request pushes a container image with no condition that keeps the push to branches or tags"
+    shown_as: "a CI workflow that can publish an image from a pull request"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: workflow-secret-build-argument
+    category: workflow-autorun
+    severity: high
+    matcher: workflow-yaml
+    kind: secret-passed-as-a-build-argument
+    description: "Workflow passes a secret into a container image as a build argument, where it stays in the image's history; a build secret (secrets: or --secret) keeps it out"
+    shown_as: "a CI workflow that bakes a secret into an image, where anyone with the image can read it"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
 
   # ── Symlink escaping the repo root (traversal / scan-evasion anomaly) ─────────
   - id: symlink-escapes-repo

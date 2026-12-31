@@ -13,6 +13,7 @@ pub struct Judgement {
     pub(super) findings: Vec<Finding>,
     pub(super) advisories: Vec<Finding>,
     pub(super) informational: Vec<Finding>,
+    pub(super) weaknesses: Vec<Finding>,
     pub(super) accepted: Vec<AcceptedFinding>,
     pub(super) notes: Vec<SurrogateText>,
     pub(super) stored_payload: Option<String>,
@@ -34,6 +35,7 @@ impl Judgement {
             findings: Vec::new(),
             advisories: Vec::new(),
             informational: Vec::new(),
+            weaknesses: Vec::new(),
             accepted: Vec::new(),
             notes: Vec::new(),
             stored_payload: None,
@@ -74,6 +76,11 @@ impl Judgement {
     /// Return the informational findings.
     pub fn informational(&self) -> &[Finding] {
         &self.informational
+    }
+
+    /// Give the weaknesses found, which do not count in the verdict.
+    pub fn weaknesses(&self) -> &[Finding] {
+        &self.weaknesses
     }
 
     /// Return the findings the operator's allowlist accepts, most severe first.
