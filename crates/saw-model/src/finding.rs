@@ -121,6 +121,9 @@ pub struct Finding {
     /// Whether the finding was there before: in the folder an update came to, or in the base of `saw scan --base`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_existing: Option<bool>,
+    /// Whether the finding's commit is in neither the base of `saw scan --base` nor the history checked out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_checked_out_history: bool,
     /// The text a matcher matched, kept to date the finding and never written out.
     #[serde(skip)]
     pub matched_text: Option<String>,

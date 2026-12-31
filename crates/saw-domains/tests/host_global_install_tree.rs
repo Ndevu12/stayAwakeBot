@@ -36,6 +36,7 @@ fn host_in(isolated: &Isolated, variables: &[(&str, String)]) -> HostFacts {
         environment: Environment::from_variables(environment),
         temp_folder: isolated.root().join("tmp"),
         shared_temp_folder: isolated.root().join("shared-tmp"),
+        other_shared_temp_folders: Vec::new(),
         posix_install_prefixes: vec![isolated.root().join("usr-local")],
         working_folder: isolated.root().to_path_buf(),
         host_name: None,
