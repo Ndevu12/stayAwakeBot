@@ -11,9 +11,10 @@ mod support {
 use std::fs;
 
 use saw_domains::investigate::analyse::{Made, analyse};
+use saw_domains::investigate::collect::verify_evidence;
 use saw_model::documents::investigation::{IndicatorKind, PushEffect, RepositoryState};
 use saw_platform::sandbox::Isolated;
-use support::evidence_folders::{collected, committed, git, loader_line, logged, opened, repository};
+use support::evidence_folders::{collected, committed, git, loader_line, logged, manifested, opened, repository};
 
 const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
 
@@ -198,5 +199,19 @@ fn a_repository_reads_clean_only_after_a_complete_reading() {
         let repository = named(name);
         assert_eq!(repository.state, RepositoryState::NotChecked, "{repository:?}");
         assert!(repository.not_checked.as_deref().is_some_and(|said| said.contains(reason)), "{name}: {:?}", repository.not_checked);
+    }
+}
+
+#[test]
+fn evidence_naming_a_repository_or_account_outside_githubs_grammar_is_refused() {
+    let isolated = Isolated::new("investigate-analyse-grammar").unwrap();
+    for (account, file, refused) in [("acct", "web;$(id).pushlog.json", "acct/web;$(id).pushlog.json"), ("bad_acct", "web.pushlog.json", "bad_acct")] {
+        let evidence = isolated.folder(&format!("evidence-{account}")).unwrap();
+        fs::create_dir_all(evidence.join(account)).unwrap();
+        fs::write(evidence.join(account).join(file), "[]").unwrap();
+        manifested(&evidence, &[account]);
+        let refusal = verify_evidence(&evidence).expect_err("refused");
+        assert_eq!(refusal.file, refused);
+        assert!(refusal.reason.contains("is not") && refusal.reason.contains("name GitHub allows"), "{}", refusal.reason);
     }
 }

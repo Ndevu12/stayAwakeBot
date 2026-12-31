@@ -4,7 +4,7 @@ use saw_model::documents::investigation::{Investigation, RepositoryInvestigation
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
-use super::words::{full_name, state_words};
+use super::words::{full_name, investigate_again, state_words};
 
 /// Give one plain line per repository, in the order the investigation lists them.
 pub fn repository_lines(investigation: &Investigation) -> Vec<String> {
@@ -15,7 +15,7 @@ fn repository_line(repository: &RepositoryInvestigation) -> String {
     let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
     let name = shown(&full_name(repository));
     if let Some(reason) = &repository.not_checked {
-        return format!("{name}: could not be checked: {}; run saw investigate --repo {name} again.", shown(reason));
+        return format!("{name}: could not be checked: {}; run {} again.", shown(reason), shown(&investigate_again(repository)));
     }
     let partly_checked = repository.unread_versions > 0 || !repository.unretrievable.is_empty();
     let history_note = if partly_checked { " Part of its history could not be checked." } else { "" };

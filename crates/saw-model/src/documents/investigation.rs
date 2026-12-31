@@ -93,6 +93,8 @@ pub struct UnknownArrival {
     pub reference: String,
     /// The commit that held it then.
     pub commit: String,
+    /// The ref holding it that the push log does not show receiving it.
+    pub place: Option<String>,
 }
 
 /// Why a blob's arriving push cannot be named.
@@ -103,6 +105,8 @@ pub enum UnknownArrivalReason {
     PushPartlyRead,
     /// It was there before GitHub's push log begins.
     BeforeTheLog,
+    /// A ref holds it that the push log does not show receiving it.
+    OutsideTheLog,
 }
 
 /// A ref whose tip or history carries such a blob.

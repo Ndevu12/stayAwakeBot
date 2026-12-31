@@ -63,32 +63,34 @@ pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
     found
 }
 
-/// Give the earliest arrival in any repository: the push that brought new content or a new payload, or
-/// an arrival whose push cannot be named, which comes first on a tie.
+/// Give the first arrival of infected content: an arrival whose push cannot be named, one with no time
+/// first, at the earliest time the log shows infected content, else the earliest push that brought it.
 pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
+    let known = earliest_known_arrival(repositories);
+    let unknowns = repositories.iter().flat_map(|repository| repository.unknown_arrivals.iter().map(move |arrival| (repository, arrival)));
+    let Some((repository, arrival)) = unknowns.clone().min_by_key(|(_, arrival)| arrival.by.as_deref().and_then(utc_microseconds).map_or((0, 0), |at| (1, at))) else {
+        return known.map(|(_, found)| found);
+    };
+    let times = unknowns.filter_map(|(_, arrival)| arrival.by.as_deref().and_then(|by| Some((utc_microseconds(by)?, by.to_string()))));
+    let earliest_time = times.chain(known.map(|(at, found)| (at, found.time))).min().map(|(_, time)| time);
+    let blobs = repository.unknown_arrivals.iter().map(|other| other.blob.clone()).collect();
+    Some(Entry {
+        account: repository.account.clone(),
+        repository: repository.name.clone(),
+        time: earliest_time.unwrap_or_default(),
+        actor: None,
+        reference: arrival.reference.clone(),
+        commit: arrival.commit.clone(),
+        pushed_as: arrival.commit.clone(),
+        blobs,
+        how: PushEffect::None,
+        unknown: Some(arrival.reason),
+    })
+}
+
+/// Give the earliest fully read push in any repository that brought new content or a new payload.
+fn earliest_known_arrival(repositories: &[RepositoryInvestigation]) -> Option<(i128, Entry)> {
     let mut earliest: Option<(i128, Entry)> = None;
-    for repository in repositories {
-        for arrival in &repository.unknown_arrivals {
-            let at = arrival.by.as_deref().and_then(utc_microseconds).unwrap_or(i128::MIN);
-            if earliest.as_ref().is_some_and(|(known, _)| *known < at) {
-                continue;
-            }
-            let blobs = repository.unknown_arrivals.iter().filter(|other| other.by == arrival.by && other.reason == arrival.reason).map(|other| other.blob.clone()).collect();
-            let found = Entry {
-                account: repository.account.clone(),
-                repository: repository.name.clone(),
-                time: arrival.by.clone().unwrap_or_default(),
-                actor: None,
-                reference: arrival.reference.clone(),
-                commit: arrival.commit.clone(),
-                pushed_as: arrival.commit.clone(),
-                blobs,
-                how: PushEffect::None,
-                unknown: Some(arrival.reason),
-            };
-            earliest = Some((at, found));
-        }
-    }
     for repository in repositories {
         for event in &repository.events {
             if event.unknown.is_some() || !BRINGS_NEW.contains(&event.effect) {
@@ -113,5 +115,5 @@ pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
             earliest = Some((at, found));
         }
     }
-    earliest.map(|(_, found)| found)
+    earliest
 }

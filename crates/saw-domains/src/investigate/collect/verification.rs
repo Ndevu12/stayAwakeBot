@@ -54,6 +54,12 @@ pub fn verify_evidence(folder: &Path) -> Result<VerifiedEvidence, EvidenceRefusa
     if let Some((entry, reason)) = account_mismatch(folder, &manifest.accounts) {
         return Err(refused(&entry, reason.into()));
     }
+    if let Some(account) = manifest.accounts.iter().find(|account| !in_grammar(account, "-")) {
+        return Err(refused(account, "is not an account name GitHub allows: it may hold only letters, digits and `-`".into()));
+    }
+    if let Some(listed) = manifest.files.iter().find(|listed| !listed.path.split('/').all(|part| in_grammar(part, "._-"))) {
+        return Err(refused(&listed.path, "is not a name GitHub allows: it may hold only letters, digits, `.`, `_` and `-`".into()));
+    }
     for listed in &manifest.files {
         let (sha256, bytes) = file_digest(&folder.join(&listed.path)).map_err(|reason| refused(&listed.path, reason))?;
         if bytes != listed.bytes {
@@ -129,6 +135,11 @@ fn account_mismatch(folder: &Path, accounts: &[String]) -> Option<(String, &'sta
     }
     let unnamed = folders.into_iter().find(|name| !accounts.iter().any(|account| account.eq_ignore_ascii_case(name)));
     unnamed.map(|name| (name, "is a folder of an account the manifest does not name"))
+}
+
+/// Tell whether a name holds only ASCII letters, digits and the given marks.
+fn in_grammar(name: &str, marks: &str) -> bool {
+    !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || marks.contains(ch))
 }
 
 /// Tells whether a manifest path names a place inside the folder: plain names joined by `/`.

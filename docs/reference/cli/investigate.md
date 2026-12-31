@@ -40,7 +40,7 @@ report folder and of the evidence folder.
 | `investigation.json` | Everything the investigation found, as data | tools and scripts |
 | `indicators.stix.json`, `indicators.misp.json`, `indicators.csv` | The indicators: file hashes, git blobs, commits and the accounts that pushed a payload, with file names marked as context | a security team or threat-intelligence platform |
 | `timeline.csv`, `timeline.jsonl` | Every push in time order, with what it did | whoever reconstructs the incident |
-| `redacted/` | The same reports without account logins and commit authors; commit ids and repository names stay, as the indicators need them | anyone outside the organization |
+| `redacted/` | The same reports with every account login as `account_1`, `account_2` and so on, including the owner part of each repository name, every commit author as `author_1` and so on, and no account indicators; commit ids and the repository part of each name stay | anyone outside the organization |
 
 A repository is `clean`, `could not be checked`, `needs review`, `residue only`, `compromised history`,
 `traces of a known worm at a branch or tag tip` or `infected now`. A tag counts as a branch. A repository
@@ -50,6 +50,9 @@ unreadable, or when part of it could not be read and nothing worse was found: ru
 `saw investigate --repo OWNER/NAME` again. When part of a repository could not be read and something worse
 was found, its line and the incident report give that state and say what could not be read.
 
-When the first push that holds infected content could not be fully read, or the content was already there
-when GitHub's push log begins, the incident report says when it arrived by and names no account for it.
-The timeline marks each push that could not be fully read.
+An account is named for bringing a payload only when the push log shows how the payload reached every
+branch, tag, pull request and other ref that holds it. When it does not, or when the first push that holds
+it could not be fully read, or the payload was already there when GitHub's push log begins, the incident
+report says where it sits and when it was there by, and names no account for it. When any repository
+holds such a payload, the first bad change is not named, and the report gives the earliest time the push
+log shows infected content. The timeline marks each push that could not be fully read.

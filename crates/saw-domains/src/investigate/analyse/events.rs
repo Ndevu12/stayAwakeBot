@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_model::documents::investigation::{CarryingCommit, PushEffect, PushEvent, UnknownArrival, UnknownArrivalReason};
+use saw_model::documents::investigation::{CarryingCommit, PushEffect, PushEvent, RefState, UnknownArrival};
 
+use super::arrivals::arrivals;
 use super::git_facts::{GitFacts, NO_COMMIT, TipBlobs};
 use super::push_log::LoggedPush;
 use super::spread::utc_microseconds;
@@ -28,6 +29,8 @@ pub struct Carried<'a> {
     /// The carried blobs that are a payload and not only a carrier.
     pub payloads: &'a BTreeSet<String>,
     pub tips: &'a TipBlobs<'a>,
+    /// The refs whose tip or history carries a carried blob.
+    pub places: &'a [RefState],
     /// Whether the repository stores any carried blob.
     pub any: bool,
 }
@@ -37,7 +40,7 @@ pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> (Vec<PushEvent>,
     let mut ordered: Vec<&LoggedPush> = log.iter().collect();
     ordered.sort_by_key(|push| utc_microseconds(&push.timestamp).map_or((1, 0), |at| (0, at)));
     let asked: Vec<String> = ordered.iter().flat_map(|push| [push.before.clone(), push.after.clone()]).flatten().collect();
-    let present = if carried.any { carried.facts.existing_commits(&asked) } else { BTreeSet::new() };
+    let present = if asked.is_empty() { BTreeSet::new() } else { carried.facts.existing_commits(&asked) };
     let mut events: Vec<PushEvent> = ordered.into_iter().map(|push| read_push(push, carried, &present)).collect();
     let (first_by, unknown_arrivals) = arrivals(&events, carried, &present);
     for (at, event) in events.iter_mut().enumerate() {
@@ -48,64 +51,6 @@ pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> (Vec<PushEvent>,
         event.effect = effect_of(event);
     }
     (events, unknown_arrivals)
-}
-
-/// Give the push each carried blob first arrived in, and the blobs whose arriving push cannot be named:
-/// those the first push holding them could not be fully read for, or held before the push log begins.
-fn arrivals(events: &[PushEvent], carried: &Carried<'_>, present: &BTreeSet<String>) -> (BTreeMap<String, usize>, Vec<UnknownArrival>) {
-    let reach = Reach { carried, known: std::cell::RefCell::default() };
-    let readable = |event: &PushEvent| utc_microseconds(&event.time).is_some().then(|| event.time.clone());
-    let log_begins = events.first().and_then(readable);
-    let (mut first_by, mut unknown) = (BTreeMap::new(), Vec::new());
-    let mut placed = BTreeSet::new();
-    for (at, event) in events.iter().enumerate().filter(|(_, event)| present.contains(&event.after)) {
-        let new: Vec<String> = reach.of(&event.after).difference(&placed).cloned().collect();
-        if new.is_empty() {
-            continue;
-        }
-        let held_before = if event.unknown.is_none() && present.contains(&event.before) { reach.of(&event.before) } else { BTreeSet::new() };
-        for blob in new {
-            let (reason, by, commit) = if event.unknown.is_some() {
-                (UnknownArrivalReason::PushPartlyRead, readable(event), &event.after)
-            } else if held_before.contains(&blob) {
-                (UnknownArrivalReason::BeforeTheLog, log_begins.clone(), &event.before)
-            } else {
-                first_by.insert(blob.clone(), at);
-                placed.insert(blob);
-                continue;
-            };
-            unknown.push(UnknownArrival { blob: blob.clone(), reason, by, reference: event.reference.clone(), commit: commit.clone() });
-            placed.insert(blob);
-        }
-    }
-    for event in events.iter().filter(|event| event.unknown.as_deref() == Some(TIME_UNREADABLE) && present.contains(&event.after)) {
-        for blob in reach.of(&event.after) {
-            if let Some(at) = first_by.remove(&blob) {
-                let known = &events[at];
-                unknown.push(UnknownArrival { blob, reason: UnknownArrivalReason::PushPartlyRead, by: readable(known), reference: known.reference.clone(), commit: known.after.clone() });
-            }
-        }
-    }
-    (first_by, unknown)
-}
-
-/// The carried blobs each commit's history holds, asked of git once per commit.
-struct Reach<'a> {
-    carried: &'a Carried<'a>,
-    known: std::cell::RefCell<BTreeMap<String, BTreeSet<String>>>,
-}
-
-impl Reach<'_> {
-    /// Give the carried blobs the carrying commits in a commit's history introduced.
-    fn of(&self, commit: &str) -> BTreeSet<String> {
-        if let Some(known) = self.known.borrow().get(commit) {
-            return known.clone();
-        }
-        let history = self.carried.facts.brought(commit, None);
-        let held: BTreeSet<String> = history.iter().filter_map(|id| self.carried.carrying.get(id)).flat_map(|carrying| carrying.blobs.iter().cloned()).collect();
-        self.known.borrow_mut().insert(commit.to_string(), held.clone());
-        held
-    }
 }
 
 /// Read one push: the event without its first arrivals.
@@ -132,20 +77,20 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
     if utc_microseconds(&push.timestamp).is_none() {
         event.unknown = Some(TIME_UNREADABLE.to_string());
     }
+    let (before_known, after_known) = (before != NO_COMMIT && present.contains(&before), after != NO_COMMIT && present.contains(&after));
+    if before != NO_COMMIT && !before_known && after_known && event.unknown.is_none() {
+        event.unknown = Some(OVERWRITTEN_UNKNOWN.to_string());
+    } else if after != NO_COMMIT && !after_known && event.unknown.is_none() {
+        event.unknown = Some(PUSHED_UNKNOWN.to_string());
+    }
     if !carried.any {
         return event;
     }
-    let (before_known, after_known) = (before != NO_COMMIT && present.contains(&before), after != NO_COMMIT && present.contains(&after));
     if after_known {
         let new = carried.facts.brought(&after, before_known.then_some(before.as_str()));
         let brought: Vec<&CarryingCommit> = new.iter().filter_map(|commit| carried.carrying.get(commit)).collect();
         event.brought_commits = brought.iter().map(|commit| commit.commit.clone()).collect();
-        if before != NO_COMMIT && !before_known && event.unknown.is_none() {
-            event.unknown = Some(OVERWRITTEN_UNKNOWN.to_string());
-        }
         event.after_tip_carries = Some(!carried.tips.of(&after).is_empty());
-    } else if after != NO_COMMIT && event.unknown.is_none() {
-        event.unknown = Some(PUSHED_UNKNOWN.to_string());
     }
     if before_known {
         event.before_tip_carries = Some(!carried.tips.of(&before).is_empty());

@@ -1,11 +1,11 @@
 //! The incident report's Now section: each repository's state, the refs that carry the payload, and
 //! what could not be checked.
 
-use saw_model::documents::investigation::{Investigation, RepositoryInvestigation, UnknownArrivalReason};
+use saw_model::documents::investigation::{Investigation, RepositoryInvestigation};
 
 use super::ref_groups::ref_groups;
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
-use super::words::{counted, full_name, short_id, state_words, unknown_arrival_line};
+use super::words::{counted, full_name, investigate_again, short_id, state_words, unknown_arrival_line};
 
 /// Give each repository's state now, with the branches, tags and other refs that carry the payload.
 pub fn now(investigation: &Investigation) -> Section {
@@ -36,7 +36,7 @@ fn repository_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
     let name = full_name(repository);
     let mut notes = Vec::new();
     if let Some(reason) = &repository.not_checked {
-        notes.push(vec![value(&name), words(": could not be checked: "), value(reason), words("; run "), value(format!("saw investigate --repo {name}")), words(" again.")]);
+        notes.push(vec![value(&name), words(": could not be checked: "), value(reason), words("; run "), value(investigate_again(repository)), words(" again.")]);
     }
     if let Some(reason) = &repository.partly_read {
         notes.push(vec![value(&name), words(": part of it could not be read: "), value(reason), words(".")]);
@@ -53,16 +53,7 @@ fn repository_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
     if !overwritten.is_empty() {
         notes.push([vec![value(&name), words(": overwritten commits GitHub still serves: ")], value_list(&overwritten), sentence(".")].concat());
     }
-    let mut arrivals: Vec<(UnknownArrivalReason, Option<&str>)> = Vec::new();
-    for arrival in &repository.unknown_arrivals {
-        if !arrivals.contains(&(arrival.reason, arrival.by.as_deref())) {
-            arrivals.push((arrival.reason, arrival.by.as_deref()));
-        }
-    }
-    for (reason, by) in arrivals {
-        let blobs: Vec<String> = repository.unknown_arrivals.iter().filter(|arrival| arrival.reason == reason && arrival.by.as_deref() == by).map(|arrival| short_id(&arrival.blob)).collect();
-        notes.push([vec![value(&name), words(": blobs ")], value_list(&blobs), vec![words(" ")], unknown_arrival_line(reason, by), sentence(".")].concat());
-    }
+    notes.extend(unknown_arrival_notes(repository));
     let unreachable: Vec<String> = repository.unreachable_blobs.iter().map(|blob| short_id(blob)).collect();
     if !unreachable.is_empty() {
         notes.push([vec![value(&name), words(": blobs stored in the repository, reachable from no branch or tag: ")], value_list(&unreachable), sentence(".")].concat());
@@ -72,4 +63,22 @@ fn repository_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
         notes.push([place, sentence(" needs review: a finding the engine did not confirm ("), value_list(&blob.signature_ids), sentence(").")].concat());
     }
     notes
+}
+
+/// Give one line per way a repository's blobs arrived whose arriving push cannot be named, each with its blobs.
+pub fn unknown_arrival_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
+    let mut ways: Vec<Line> = Vec::new();
+    let mut notes: Vec<(Line, Vec<String>)> = Vec::new();
+    for arrival in &repository.unknown_arrivals {
+        let line = unknown_arrival_line(arrival);
+        match ways.iter().position(|known| *known == line) {
+            Some(at) => notes[at].1.push(short_id(&arrival.blob)),
+            None => {
+                ways.push(line.clone());
+                notes.push((line, vec![short_id(&arrival.blob)]));
+            }
+        }
+    }
+    let name = full_name(repository);
+    notes.into_iter().map(|(line, blobs)| [vec![value(&name), words(": blobs ")], value_list(&blobs), vec![words(" ")], line, sentence(".")].concat()).collect()
 }

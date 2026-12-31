@@ -4,7 +4,7 @@ use saw_model::documents::investigation::{Investigation, RepositoryInvestigation
 
 use super::story::{Block, Line, Section, sentence, value, value_list, words};
 use super::ref_groups::{commits_to_purge, ref_groups};
-use super::words::{full_name, short_id};
+use super::words::{full_name, investigate_again, short_id};
 
 /// Give the clean-up checklist: what comes first, one section per repository to clean, and what comes last.
 pub fn cleanup_sections(investigation: &Investigation) -> Vec<Section> {
@@ -46,7 +46,7 @@ fn first_steps(investigation: &Investigation) -> Vec<Line> {
 
 fn repository_steps(repository: &RepositoryInvestigation) -> Vec<Line> {
     let groups = ref_groups(repository);
-    let check_again = vec![words("Run "), value(format!("saw investigate --repo {}", full_name(repository))), words(" again")];
+    let check_again = vec![words("Run "), value(investigate_again(repository)), words(" again")];
     let mut steps = Vec::new();
     if let Some(reason) = &repository.not_checked {
         steps.push([check_again, vec![words(": it could not be checked: "), value(reason), words(".")]].concat());

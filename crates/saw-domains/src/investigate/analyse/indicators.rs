@@ -11,6 +11,8 @@ use super::spread::{full_name, utc_microseconds};
 #[derive(Default)]
 struct Seen {
     first_seen: Option<String>,
+    /// Whether a repository holds it with no push log time for its arrival.
+    undated: bool,
     repositories: BTreeSet<String>,
     signature_ids: BTreeSet<String>,
 }
@@ -19,10 +21,10 @@ impl Seen {
     fn add(&mut self, repository: &str, signatures: &[String], time: Option<&str>) {
         self.repositories.insert(repository.to_string());
         self.signature_ids.extend(signatures.iter().cloned());
-        if let Some(time) = time {
-            if self.first_seen.as_deref().is_none_or(|known| utc_microseconds(time) < utc_microseconds(known)) {
-                self.first_seen = Some(time.to_string());
-            }
+        match time {
+            Some(time) if self.first_seen.as_deref().is_none_or(|known| utc_microseconds(time) < utc_microseconds(known)) => self.first_seen = Some(time.to_string()),
+            Some(_) => {}
+            None => self.undated = true,
         }
     }
 }
@@ -63,7 +65,7 @@ pub fn indicators(repositories: &[RepositoryInvestigation], sha256_of: &BTreeMap
         .map(|((_, value), (kind, seen))| Indicator {
             kind,
             value,
-            first_seen: seen.first_seen,
+            first_seen: seen.first_seen.filter(|_| !seen.undated),
             repositories: seen.repositories.into_iter().collect(),
             signature_ids: seen.signature_ids.into_iter().collect(),
         })

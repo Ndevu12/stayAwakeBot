@@ -9,8 +9,8 @@ struct Pseudonyms {
     authors: Vec<(String, String)>,
 }
 
-/// Give the investigation with each actor login as `actor-N` and each commit author as `author-N`,
-/// numbered in the order the document first names them.
+/// Give the investigation with no account indicator, each login as `account_N` and each commit author
+/// as `author_N`, numbered in the order the document first names them.
 pub fn redacted(investigation: &Investigation) -> Investigation {
     let names = Pseudonyms::of(investigation);
     let mut shared = investigation.clone();
@@ -23,6 +23,10 @@ pub fn redacted(investigation: &Investigation) -> Investigation {
         }
         for state in &mut repository.refs {
             state.reference = names.in_text(&state.reference);
+        }
+        for arrival in &mut repository.unknown_arrivals {
+            arrival.reference = names.in_text(&arrival.reference);
+            arrival.place = arrival.place.as_deref().map(|place| names.in_text(place));
         }
         for event in &mut repository.events {
             event.actor = event.actor.as_deref().map(|actor| names.login(actor));
@@ -45,9 +49,10 @@ pub fn redacted(investigation: &Investigation) -> Investigation {
         risk.repository = names.in_text(&risk.repository);
         risk.reasons = risk.reasons.iter().map(|reason| names.in_text(reason)).collect();
     }
+    shared.indicators.retain(|indicator| indicator.kind != IndicatorKind::Actor);
     for indicator in &mut shared.indicators {
         indicator.repositories = indicator.repositories.iter().map(|repository| names.in_text(repository)).collect();
-        if matches!(indicator.kind, IndicatorKind::Actor | IndicatorKind::Url) {
+        if indicator.kind == IndicatorKind::Url {
             indicator.value = names.in_text(&indicator.value);
         }
     }
@@ -72,9 +77,9 @@ impl Pseudonyms {
                 authors.push(commit.author.clone());
             }
         }
-        let mut logins: Vec<(String, String)> = logins.into_iter().enumerate().map(|(at, login)| (login, format!("actor-{}", at + 1))).collect();
+        let mut logins: Vec<(String, String)> = logins.into_iter().enumerate().map(|(at, login)| (login, format!("account_{}", at + 1))).collect();
         logins.sort_by_key(|(login, _)| std::cmp::Reverse(login.len()));
-        Pseudonyms { logins, authors: authors.into_iter().enumerate().map(|(at, author)| (author, format!("author-{}", at + 1))).collect() }
+        Pseudonyms { logins, authors: authors.into_iter().enumerate().map(|(at, author)| (author, format!("author_{}", at + 1))).collect() }
     }
 
     fn login(&self, text: &str) -> String {

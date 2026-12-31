@@ -159,19 +159,35 @@ fn the_clean_up_cleans_each_infected_tip_then_history_then_other_refs_and_purges
 }
 
 #[test]
-fn a_partly_read_push_and_an_arrival_whose_push_cannot_be_named_are_shown_and_accuse_no_one() {
+fn a_partly_read_push_and_arrivals_whose_push_cannot_be_named_are_shown_and_accuse_no_one() {
     let mut found = investigation();
     let entry = found.entry.as_mut().unwrap();
-    (entry.unknown, entry.actor) = (Some(UnknownArrivalReason::PushPartlyRead), None);
-    let arrival = UnknownArrival { blob: PAYLOAD_BLOB.into(), reason: UnknownArrivalReason::BeforeTheLog, by: Some("2026-11-12T10:06:30Z".into()), reference: "dev".into(), commit: PUSHED_TIP.into() };
-    found.repositories[2].unknown_arrivals.push(arrival);
+    (entry.unknown, entry.actor) = (Some(UnknownArrivalReason::OutsideTheLog), None);
+    let arrival = |reason, place: Option<&str>| UnknownArrival { blob: PAYLOAD_BLOB.into(), reason, by: Some("2026-11-12T10:06:30Z".into()), reference: "dev".into(), commit: PUSHED_TIP.into(), place: place.map(String::from) };
+    found.repositories[2].unknown_arrivals.extend([arrival(UnknownArrivalReason::BeforeTheLog, None), arrival(UnknownArrivalReason::OutsideTheLog, Some("refs/pull/1/head"))]);
+    found.repositories[0].unknown_arrivals.push(arrival(UnknownArrivalReason::OutsideTheLog, Some("refs/heads/evil")));
     let incident = report(&found, "incident.md");
-    assert!(incident.contains("The first bad change reached `example-org/web` on `refs/heads/main`, where commit `c0ffee001122` holds it: it arrived at or before `2026-11-12T10:00:00Z`; the push that brought it could not be fully read. No account is named for it."), "{incident}");
-    assert!(incident.contains("Infected content first reached `example-org/web`: it arrived at or before"), "{incident}");
+    assert!(incident.contains("The first bad change cannot be named: the push log does not show where all the infected content came from, so no account is named for it. The earliest time the push log shows infected content is `2026-11-12T10:00:00Z`."), "{incident}");
+    assert!(incident.contains("The first arrival of infected content cannot be named, and no account is named for it."), "{incident}");
+    assert!(incident.contains("- `example-org/web`: blobs `a1b2c3d4e5f6` sits on `evil`, which the push log never shows receiving it; it was there by `2026-11-12T10:06:30Z`."), "{incident}");
+    assert!(incident.contains("- `dev-beta/tools`: blobs `a1b2c3d4e5f6` came through pull request `1`, from outside the push log; it was there by"), "{incident}");
     assert!(incident.contains("- `dev-beta/tools`: blobs `a1b2c3d4e5f6` arrived before GitHub's push log begins (`2026-11-12T10:06:30Z`)."), "{incident}");
     assert!(incident.contains("this push could not be fully read: `overwritten commit not retrievable`"), "{incident}");
     let timeline = report(&found, "timeline.csv");
     assert!(timeline.lines().next().unwrap().ends_with(",partly_read") && timeline.lines().any(|line| line.ends_with(",overwritten commit not retrievable")), "{timeline}");
     let partly_read: Vec<serde_json::Value> = report(&found, "timeline.jsonl").lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["partly_read"].clone()).collect();
     assert!(partly_read.contains(&serde_json::Value::from("overwritten commit not retrievable")) && partly_read.contains(&serde_json::Value::Null), "{partly_read:?}");
+}
+
+#[test]
+fn a_suggested_command_quotes_the_repository_it_names() {
+    let mut found = investigation();
+    found.repositories[2].name = "tools;$(id)".into();
+    found.repositories[2].not_checked = Some("its copy is missing".into());
+    let quoted = "saw investigate --repo 'dev-beta/tools;$(id)'";
+    for name in ["incident.md", "cleanup.md"] {
+        let text = report(&found, name);
+        assert!(text.contains(quoted) && !text.contains("--repo dev-beta/tools;"), "{name}: {text}");
+    }
+    assert!(repository_lines(&found).iter().any(|line| line.contains(quoted)), "{:?}", repository_lines(&found));
 }

@@ -1,7 +1,9 @@
 //! The plain words each report uses for a repository's state, a push's effect, a push's kind and an id.
 
-use saw_model::documents::investigation::{IndicatorKind, PushEffect, PushEvent, RepositoryInvestigation, RepositoryState, UnknownArrivalReason};
+use saw_model::documents::investigation::{IndicatorKind, PushEffect, PushEvent, RepositoryInvestigation, RepositoryState, UnknownArrival, UnknownArrivalReason};
+use saw_model::documents::investigation_rules::{RefKind, ref_kind};
 use saw_utils::json::writing::{Style, to_string};
+use saw_utils::shell_words::shell_quoted;
 
 use super::story::{Line, value, words};
 
@@ -109,11 +111,30 @@ fn name_written(written: Option<String>) -> String {
 }
 
 /// Give how a blob whose arriving push cannot be named arrived, and by when.
-pub fn unknown_arrival_line(reason: UnknownArrivalReason, by: Option<&str>) -> Line {
-    match (reason, by) {
-        (UnknownArrivalReason::PushPartlyRead, Some(time)) => vec![words("arrived at or before "), value(time), words("; the push that brought it could not be fully read")],
-        (UnknownArrivalReason::PushPartlyRead, None) => vec![words("arrived at a time the push log does not give; the push that brought it could not be fully read")],
-        (UnknownArrivalReason::BeforeTheLog, Some(time)) => vec![words("arrived before GitHub's push log begins ("), value(time), words(")")],
-        (UnknownArrivalReason::BeforeTheLog, None) => vec![words("arrived before GitHub's push log begins")],
+pub fn unknown_arrival_line(arrival: &UnknownArrival) -> Line {
+    let by = arrival.by.as_deref();
+    let mut line = match (arrival.reason, by, arrival.place.as_deref()) {
+        (UnknownArrivalReason::PushPartlyRead, Some(time), _) => vec![words("arrived at or before "), value(time), words("; the push that brought it could not be fully read")],
+        (UnknownArrivalReason::PushPartlyRead, None, _) => vec![words("arrived at a time the push log does not give; the push that brought it could not be fully read")],
+        (UnknownArrivalReason::BeforeTheLog, Some(time), _) => vec![words("arrived before GitHub's push log begins ("), value(time), words(")")],
+        (UnknownArrivalReason::BeforeTheLog, None, _) => vec![words("arrived before GitHub's push log begins")],
+        (UnknownArrivalReason::OutsideTheLog, _, Some(place)) if ref_kind(place) == RefKind::PullRequest => {
+            let number = place.trim_start_matches("refs/pull/").split('/').next().unwrap_or(place);
+            vec![words("came through pull request "), value(number), words(", from outside the push log")]
+        }
+        (UnknownArrivalReason::OutsideTheLog, _, Some(place)) => {
+            let short = ["refs/heads/", "refs/tags/"].iter().find_map(|folder| place.strip_prefix(folder)).unwrap_or(place);
+            vec![words("sits on "), value(short), words(", which the push log never shows receiving it")]
+        }
+        (UnknownArrivalReason::OutsideTheLog, _, None) => vec![words("is stored where no branch or tag reaches it, and no push in the push log brought it")],
+    };
+    if let (UnknownArrivalReason::OutsideTheLog, Some(time)) = (arrival.reason, by) {
+        line.extend([words("; it was there by "), value(time)]);
     }
+    line
+}
+
+/// Give the command that investigates a repository again, its name quoted for a shell.
+pub fn investigate_again(repository: &RepositoryInvestigation) -> String {
+    format!("saw investigate --repo {}", shell_quoted(&full_name(repository)))
 }

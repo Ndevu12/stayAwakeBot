@@ -29,21 +29,36 @@ pub fn ref_states(facts: &dyn GitFacts, carrying: &BTreeSet<String>, tips: &TipB
     states
 }
 
-/// Give the state a repository is in from its carrying refs, its stored blobs and the logged commits
-/// GitHub no longer serves, with why it could not be checked when nothing worse is proven.
-pub fn repository_state(states: &[RefState], stored: &StoredBlobs, unretrievable: &[String]) -> (RepositoryState, Option<String>) {
+/// The logged commits a repository's reading could not hold.
+pub struct Missing<'a> {
+    /// The commits GitHub no longer serves.
+    pub unretrievable: &'a [String],
+    /// The count of other logged commits its copy does not hold.
+    pub from_the_copy: usize,
+}
+
+/// Give the state a repository is in from its carrying refs, its stored blobs and the logged commits it
+/// could not hold, with why it could not be checked when only review or nothing is proven.
+pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Missing<'_>) -> (RepositoryState, Option<String>) {
     let proven = proven_state(states, stored);
-    if proven != RepositoryState::Clean {
+    if !matches!(proven, RepositoryState::Review | RepositoryState::Clean) {
         return (proven, None);
     }
-    let mut missing = Vec::new();
+    let mut gaps = Vec::new();
     if stored.unread_versions > 0 {
-        missing.push(format!("{} stored versions could not be read", stored.unread_versions));
+        gaps.push(format!("{} stored versions could not be read", stored.unread_versions));
     }
-    if !unretrievable.is_empty() {
-        missing.push(format!("{} commits the push log names could not be fetched from GitHub", unretrievable.len()));
+    if !missing.unretrievable.is_empty() {
+        gaps.push(format!("{} commits the push log names could not be fetched from GitHub", missing.unretrievable.len()));
     }
-    if missing.is_empty() { (proven, None) } else { (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}", missing.join("; ")))) }
+    if missing.from_the_copy > 0 {
+        gaps.push(format!("{} commits the push log names are missing from its copy", missing.from_the_copy));
+    }
+    if gaps.is_empty() {
+        return (proven, None);
+    }
+    let review = if proven == RepositoryState::Review { format!("; {} stored files need review", stored.review.len()) } else { String::new() };
+    (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}{review}", gaps.join("; "))))
 }
 
 /// Give the worst state the carrying refs and stored blobs prove, never clean or to review while it

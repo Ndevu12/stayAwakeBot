@@ -1,6 +1,7 @@
 //! Analyses an evidence folder offline into the `Investigation` document: every stored blob judged
 //! by the one engine, then the rules of state, spread, entry, risk and indicators.
 
+pub mod arrivals;
 pub mod at_risk;
 mod bare_repository;
 pub mod carrying;

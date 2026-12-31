@@ -45,7 +45,7 @@ fn every_report_and_its_redacted_copy_is_written_and_parses() {
     let isolated = Isolated::new("investigation-reports").unwrap();
     let folder = write_report_folder(&isolated.root().join("case"), &investigation()).unwrap();
     assert_eq!(folder, isolated.root().join("case").join("report"));
-    for place in [folder.clone(), folder.join(REDACTED_FOLDER)] {
+    for (place, rows) in [(folder.clone(), 8), (folder.join(REDACTED_FOLDER), 7)] {
         for name in REPORTS {
             let text = fs::read_to_string(place.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
             if name.ends_with(".json") {
@@ -54,7 +54,7 @@ fn every_report_and_its_redacted_copy_is_written_and_parses() {
         }
         let indicators = csv_rows(&fs::read_to_string(place.join("indicators.csv")).unwrap());
         assert_eq!(indicators[0], INDICATOR_COLUMNS);
-        assert_eq!(indicators.len(), 8);
+        assert_eq!(indicators.len(), rows);
         assert!(indicators.iter().all(|row| row.len() == INDICATOR_COLUMNS.len()));
         let timeline = csv_rows(&fs::read_to_string(place.join("timeline.csv")).unwrap());
         assert_eq!(timeline[0], TIMELINE_COLUMNS);
@@ -137,7 +137,13 @@ fn the_redacted_copy_names_no_actor_login_and_no_commit_author() {
         }
     }
     let incident = fs::read_to_string(folder.join("incident.md")).unwrap();
-    assert!(incident.contains("`actor-1`") && incident.contains("`actor-2/tools`"), "{incident}");
+    assert!(incident.contains("`account_1`") && incident.contains("`account_2/tools`") && !incident.contains("actor-"), "{incident}");
+    let csv = fs::read_to_string(folder.join("indicators.csv")).unwrap();
+    assert!(!csv.lines().any(|line| line.starts_with("actor,")), "{csv}");
+    for name in ["indicators.stix.json", "indicators.misp.json"] {
+        let text = fs::read_to_string(folder.join(name)).unwrap();
+        assert!(!text.contains("github-username") && !text.contains("user-account"), "{name}: {text}");
+    }
 }
 
 #[test]
