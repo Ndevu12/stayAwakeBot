@@ -11,6 +11,9 @@ const WORKLOAD_KINDS: [&str; 7] = ["Deployment", "StatefulSet", "DaemonSet", "Jo
 /// The most values one walk of a manifest visits, past which a value held within itself stops it.
 const MOST_VALUES_WALKED: usize = 100_000;
 
+/// The most `List` kinds read one inside another.
+const MOST_NESTED_LISTS: usize = 8;
+
 /// One container of a workload: its settings, its pod's security settings, its name for a person,
 /// its image, and whether its pod runs on Windows.
 pub struct Container {
@@ -72,11 +75,13 @@ fn holds_a_template(value: &Value) -> bool {
 /// Gives the workload documents a document holds: itself, or the items of a `List` kind, in order.
 fn workload_documents(document: &Value) -> Vec<Value> {
     let mut found = Vec::new();
-    let mut waiting = vec![document.clone()];
-    while let Some(next) = waiting.pop().filter(|_| found.len() + waiting.len() < MOST_VALUES_WALKED) {
+    let mut waiting = vec![(document.clone(), 0)];
+    let mut visited = 0;
+    while let Some((next, depth)) = waiting.pop().filter(|_| visited < MOST_VALUES_WALKED) {
+        visited += 1;
         let is_a_list = next.get("kind").and_then(|kind| kind.as_text_replacing_surrogates()).is_some_and(|kind| kind.ends_with("List"));
-        match next.get("items").filter(|_| is_a_list).and_then(|items| items.as_list().map(|listed| listed.iter().collect::<Vec<Value>>())) {
-            Some(items) => waiting.extend(items.into_iter().rev()),
+        match next.get("items").filter(|_| is_a_list && depth < MOST_NESTED_LISTS).and_then(|items| items.as_list().map(|listed| listed.iter().collect::<Vec<Value>>())) {
+            Some(items) => waiting.extend(items.into_iter().rev().map(|item| (item, depth + 1))),
             None => found.push(next),
         }
     }

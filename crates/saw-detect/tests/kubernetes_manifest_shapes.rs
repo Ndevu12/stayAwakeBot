@@ -43,6 +43,12 @@ fn a_workload_inside_a_list_is_found_as_it_is_on_its_own() {
 }
 
 #[test]
+fn a_list_that_holds_itself_is_walked_to_an_end() {
+    let looped = format!("&listed\napiVersion: v1\nkind: List\nitems:\n- *listed\n{}", pod("", "", "web:1.4", "").replacen("apiVersion", "- apiVersion", 1).lines().map(|line| if line.starts_with("- ") { format!("{line}\n") } else { format!("  {line}\n") }).collect::<String>());
+    assert!(scan(&looped).is_ok_and(|found| found.len() <= 4 * 8));
+}
+
+#[test]
 fn a_null_container_setting_leaves_its_pod_s_setting_in_effect() {
     let user = pod("", "  securityContext:\n    runAsUser: 1000\n", "web:1.4", "    securityContext:\n      runAsUser:\n");
     assert!(found("kubernetes-container-may-run-as-root", &user).is_empty());
