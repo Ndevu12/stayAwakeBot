@@ -99,6 +99,7 @@ fn each_package_registry_token_shape_is_found_and_its_value_is_never_shown() {
         ("committed-pypi-token", pypi_prefix + &made_up(base64url, 150)),
         ("committed-docker-hub-token", format!("dckr{}", "_pat_") + &made_up(MIXED, 20) + "_" + &made_up(UPPER, 6)),
         ("committed-docker-hub-token", format!("dckr{}", "_oat_") + &made_up(MIXED, 27)),
+        ("committed-docker-hub-token", format!("dckr{}", "_pat_") + &made_up(MIXED, 13) + "-" + &made_up(MIXED, 13)),
         ("committed-gitlab-token", format!("gl{}", "pat-") + &made_up(MIXED, 12) + "-" + &made_up(UPPER, 7)),
         ("committed-gitlab-token", format!("acme-gl{}", "pat-") + &made_up(MIXED, 20)),
         ("committed-gitlab-token", format!("gl{}", "pat-") + &made_up(MIXED, 31) + ".01." + &made_up(b"q7mz2kr9vt4px8nb", 9)),

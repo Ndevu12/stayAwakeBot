@@ -803,7 +803,7 @@ signatures:
     description: "A file commits what has the shape of a Docker Hub personal or organization access token"
     shown_as: "what looks like a committed Docker Hub access token"
     credential: "a Docker Hub access token"
-    pattern: '(?<![A-Za-z0-9_])dckr_(?:pat|oat)_([A-Za-z0-9_]{27})(?![A-Za-z0-9_])'
+    pattern: '(?<![A-Za-z0-9_-])dckr_(?:pat|oat)_([A-Za-z0-9_-]{27})(?![A-Za-z0-9_-])'
     value_group: 1
     prefilters: [dckr_pat_, dckr_oat_]
     example_markers: *credential_example_markers
