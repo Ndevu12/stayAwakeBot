@@ -200,7 +200,6 @@ dependencies = [
 name = "saw-domains"
 version = "0.0.0"
 dependencies = [
- "roxmltree",
  "saw-data",
  "saw-detect",
  "saw-engine",

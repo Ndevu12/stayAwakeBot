@@ -145,6 +145,37 @@ fn a_payload_merge_is_in_the_base_only_when_the_history_of_the_base_holds_it() {
     assert_eq!(standing(BASE), [Some(false)], "a shallow clone");
 }
 
+/// Scan against the base and give each finding's standing: whether the base has it, and whether only history outside the checkout holds it.
+fn standings(sandbox: &Isolated, repo: &Path) -> Vec<(Option<bool>, Option<bool>, String)> {
+    let done = saw(sandbox, repo, &["scan", ".", "--json", "--base", BASE], None);
+    let document: Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
+    let result = &document["results"][0];
+    let note = result["notes"].as_array().unwrap().iter().filter_map(Value::as_str).find(|note| note.starts_with("Compared with")).unwrap_or_default().to_string();
+    result["findings"].as_array().unwrap().iter().map(|found| (found["pre_existing"].as_bool(), found["outside_checked_out_history"].as_bool(), note.clone())).collect()
+}
+
+#[test]
+fn a_payload_merge_only_another_branch_holds_is_told_apart_from_one_the_change_brings() {
+    let sandbox = Isolated::new("base-elsewhere").unwrap();
+    let repo = repository(&sandbox);
+    let start = git(&sandbox, &repo, &["rev-parse", "HEAD"]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    payload_merge(&sandbox, &repo);
+    git(&sandbox, &repo, &["update-ref", "refs/remotes/origin/other", "HEAD"]);
+    git(&sandbox, &repo, &["checkout", "-q", "--detach", &start]);
+    commit(&sandbox, &repo, &[("feature.txt", "mine\n")]);
+    git(&sandbox, &repo, &["branch", "-q", "-D", "main", "side"]);
+    let elsewhere = standings(&sandbox, &repo);
+    assert_eq!(elsewhere.iter().map(|(there, outside, _)| (*there, *outside)).collect::<Vec<_>>(), [(Some(false), Some(true))]);
+    assert!(elsewhere[0].2.ends_with(": 0 finding(s) brought by this change, 0 already there, 1 in history this checkout does not hold."), "{}", elsewhere[0].2);
+    let other = git(&sandbox, &repo, &["rev-parse", "refs/remotes/origin/other"]);
+    git(&sandbox, &repo, &["checkout", "-q", "--detach", &other]);
+    assert_eq!(standings(&sandbox, &repo).into_iter().map(|(there, outside, _)| (there, outside)).collect::<Vec<_>>(), [(Some(false), None)], "checked out");
+    git(&sandbox, &repo, &["checkout", "-q", "--detach", &start]);
+    fs::write(repo.join(".git/shallow"), format!("{start}\n")).unwrap();
+    assert_eq!(standings(&sandbox, &repo).into_iter().map(|(there, outside, _)| (there, outside)).collect::<Vec<_>>(), [(Some(false), None)], "a shallow clone");
+}
+
 #[test]
 fn a_tag_or_a_branch_with_the_name_of_the_base_is_never_taken_for_it() {
     let sandbox = Isolated::new("base-names").unwrap();

@@ -4,7 +4,8 @@ name: CI — install & test
 # every pull request and on pushes to main and the rebuild branch. Doc/report-only commits
 # (reports/**, README.md) are skipped so the per-run sentinel pushes don't trigger
 # a full test run. Mark this as a required status check in branch protection so
-# nothing merges to main without it passing.
+# nothing merges to main without it passing. Every night, and on request, the whole run goes
+# again on main, macOS included.
 on:
   pull_request:
   push:
@@ -12,13 +13,16 @@ on:
     paths-ignore:
       - 'reports/**'
       - 'README.md'
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch: {}
 
 permissions:
   contents: read
 
-# Cancel superseded runs for the same ref to save CI minutes.
+# Cancel superseded runs of the same kind for the same ref to save CI minutes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -166,27 +170,18 @@ jobs:
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
 
-  # Each part runs on Linux and on macOS. The last part takes every crate the others leave out, a
-  # new one included.
+  # The workspace's tests in three parts on each system, every test in one part, a new one
+  # included. A push was tested on macOS by its pull request, and the nightly run tests main there.
   tests:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
+    name: tests on ${{ matrix.system }} ${{ matrix.part }}/3
+    runs-on: ${{ matrix.system == 'macOS' && 'macos-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: tests (the program)
-            runner: ubuntu-latest
-            packages: -p saw-cli
-          - name: tests (git and detection)
-            runner: ubuntu-latest
-            packages: -p saw-git -p saw-detect
-          - name: tests (every other crate)
-            runner: ubuntu-latest
-            packages: --workspace --exclude saw-cli --exclude saw-git --exclude saw-detect
-          - name: tests on macOS
-            runner: macos-latest
-            packages: --workspace
+        system: ${{ fromJSON(github.event_name == 'push' && '["Linux"]' || '["Linux", "macOS"]') }}
+        part: [1, 2, 3]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -194,10 +189,29 @@ jobs:
       - name: Install Rust
         uses: ./.github/actions/rust
 
-      - name: Test these crates
+      - name: Install nextest
         env:
-          PACKAGES: ${{ matrix.packages }}
-        run: cargo test --locked --no-fail-fast $PACKAGES
+          NEXTEST: cargo-nextest-0.9.154
+        run: |
+          case "$RUNNER_OS" in
+            Linux) asset=x86_64-unknown-linux-gnu sha256=4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31 ;;
+            macOS) asset=universal-apple-darwin sha256=0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8 ;;
+            *) echo "::error::no nextest is pinned for $RUNNER_OS"; exit 1 ;;
+          esac
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$RUNNER_TEMP/nextest.tar.gz" \
+            "https://github.com/nextest-rs/nextest/releases/download/$NEXTEST/$NEXTEST-$asset.tar.gz"
+          echo "$sha256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin"
+          cargo nextest --version
+
+      - name: Test this part of the workspace
+        env:
+          PART: ${{ matrix.part }}
+        run: cargo nextest run --locked --workspace --no-fail-fast --partition "count:$PART/3"
+
+      - name: Test the documentation examples
+        if: matrix.system == 'Linux' && matrix.part == 1
+        run: cargo test --locked --doc --workspace
 
   builds:
     name: builds (${{ matrix.system }})
@@ -208,7 +222,7 @@ jobs:
         include:
           - system: Linux and macOS
             build: x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-            check: aarch64-apple-darwin x86_64-apple-darwin
+            check: x86_64-apple-darwin
           - system: Windows
             build: x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
     env:

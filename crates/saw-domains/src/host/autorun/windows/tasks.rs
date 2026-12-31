@@ -5,9 +5,9 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::xml::{Document, Node, NodeKind};
 
 use super::command_line::split_command;
 use super::startup::{regular_bytes, windows_folder};
@@ -46,9 +46,9 @@ pub fn tasks_folder(env: &Environment) -> Option<PathBuf> {
 
 /// Name an element as ElementTree does: `{namespace}name`, or the bare name outside a namespace.
 fn tag_of(node: Node<'_, '_>) -> String {
-    match node.tag_name().namespace() {
-        Some(namespace) if !namespace.is_empty() => format!("{{{namespace}}}{}", node.tag_name().name()),
-        _ => node.tag_name().name().to_string(),
+    match node.namespace() {
+        Some(namespace) if !namespace.is_empty() => format!("{{{namespace}}}{}", node.local_name()),
+        _ => node.local_name().to_string(),
     }
 }
 
@@ -57,9 +57,9 @@ fn tag_of(node: Node<'_, '_>) -> String {
 fn leading_text(node: Node<'_, '_>) -> String {
     let mut text = String::new();
     for child in node.children() {
-        match child.node_type() {
-            NodeType::Element => break,
-            NodeType::Text => text.push_str(child.text().unwrap_or("")),
+        match child.kind() {
+            NodeKind::Element => break,
+            NodeKind::Text => text.push_str(child.text().unwrap_or("")),
             _ => {}
         }
     }
@@ -85,7 +85,7 @@ fn without_declaration(text: &str) -> &str {
 /// Read one task definition. Takes its bytes. Returns it, or None for anything else.
 pub fn parse_task(raw: &[u8]) -> Option<TaskDefinition> {
     let decoded = windows_text(raw);
-    let document = Document::parse_with_options(without_declaration(&decoded), ParsingOptions { allow_dtd: true, ..ParsingOptions::default() }).ok()?;
+    let document = Document::parse(without_declaration(&decoded)).ok()?;
     let root = document.root_element();
     let root_tag = tag_of(root);
     if !root_tag.ends_with("Task") {

@@ -17,6 +17,7 @@ pub mod git_history;
 pub mod heuristic;
 pub mod installed_package_audit;
 pub mod logged_credential;
+pub mod known_file;
 pub mod npm_manifest;
 pub mod obfuscation;
 pub mod payload_command;
@@ -64,6 +65,7 @@ pub const MATCHER_NAMES: [&str; 18] = [
     "config-secret",
     "credential-shape",
     "logged-credential",
+    "known-file",
 ];
 
 /// What a matcher reads: the files of one scanned folder and their text.
@@ -294,7 +296,7 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         reference: None,
         also_reads: Vec::new(),
         went_in: Some(None),
-        pre_existing: None,
+        pre_existing: None, outside_checked_out_history: false,
         matched_text: None,
         test: signature.is_a_test(),
         dated_with: Vec::new(),

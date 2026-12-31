@@ -15,10 +15,15 @@ reader, not the mechanism or the weakness it closed.
 
 ### Added
 
+- `saw scan` reports a file identical to a payload file found in a real compromise as infected, and names it when it is only in the repository's history.
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
+- `saw audit` looks for a worm's staged files in every temporary folder the accounts on a machine share, including the one kept past a restart.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
 - `saw audit` also checks the code an application ships packed in its archive and the extensions an editor loads.
 - `saw scan` lists under **Weaknesses** a provider token, private key, mail app password, login token in a test plan or signing secret committed in a repository, and application code that writes a credential to a log, each with its file and line and never its value.
+- `saw scan` lists a repository's weak CI workflow settings under **Weaknesses**: actions not pinned to a commit, a personal token for GitHub's registry, a secret handed to `setup-java` or baked into an image, a checkout token left on disk in a workflow outsiders can start, no limit on what the token can do, and an image published from a pull request.
+- `saw scan --base` tells a finding in a commit that only another branch holds from one the change brings: it says `in history this checkout does not hold`, and `--json` marks it `outside_checked_out_history`.
+- `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
 
 ### Changed
 
@@ -27,6 +32,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 
+- A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.

@@ -10,9 +10,9 @@ saw-data = { path = "../saw-data" }
 saw-utils = { path = "../saw-utils" }
 saw-platform = { path = "../saw-platform" }
 sha2 = "0.11"
-flate2 = "1"
 
 [dev-dependencies]
+flate2 = "1"
 serde_json = "1"
 
 [lints]

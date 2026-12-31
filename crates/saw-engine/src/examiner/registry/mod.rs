@@ -16,6 +16,7 @@ use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAud
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::remote_loader::RemoteLoaderMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
+use saw_detect::matchers::known_file::KnownFileMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::git_history::GitHistoryMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
@@ -83,6 +84,7 @@ pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn
         Box::new(ConfigSecretMatcher),
         Box::new(CredentialShapeMatcher),
         Box::new(LoggedCredentialMatcher),
+        Box::new(KnownFileMatcher),
     ];
     MatcherSet::new(built)
 }
