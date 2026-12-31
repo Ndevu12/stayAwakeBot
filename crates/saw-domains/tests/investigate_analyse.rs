@@ -205,13 +205,13 @@ fn a_repository_reads_clean_only_after_a_complete_reading() {
 #[test]
 fn evidence_naming_a_repository_or_account_outside_githubs_grammar_is_refused() {
     let isolated = Isolated::new("investigate-analyse-grammar").unwrap();
-    for (account, file, refused) in [("acct", "web;$(id).pushlog.json", "acct/web;$(id).pushlog.json"), ("bad_acct", "web.pushlog.json", "bad_acct")] {
+    for (case, (account, file, refused)) in [("acct", "web;$(id).pushlog.json", "acct/web;$(id).pushlog.json"), ("bad_acct", "web.pushlog.json", "bad_acct")].into_iter().enumerate() {
         let evidence = isolated.folder(&format!("evidence-{account}")).unwrap();
         fs::create_dir_all(evidence.join(account)).unwrap();
         fs::write(evidence.join(account).join(file), "[]").unwrap();
         manifested(&evidence, &[account]);
         let refusal = verify_evidence(&evidence).expect_err("refused");
-        assert_eq!(refusal.file, refused);
-        assert!(refusal.reason.contains("is not") && refusal.reason.contains("name GitHub allows"), "{}", refusal.reason);
+        assert!(refusal.file == refused, "case {case}: another file was refused");
+        assert!(refusal.reason.contains("is not") && refusal.reason.contains("name GitHub allows"), "case {case}: another reason was given");
     }
 }

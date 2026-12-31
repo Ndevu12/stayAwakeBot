@@ -64,7 +64,7 @@ pub fn git(isolated: &Isolated, repo: &Path, args: &[&str]) -> String {
     let settings = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
     let argv: Vec<String> = std::iter::once(program).chain(settings.iter().chain(args).map(|arg| arg.to_string())).collect();
     let out = asker.ask(&argv).expect("git ran and finished in time");
-    assert!(out.code == Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.code == Some(0), "git failed: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 

@@ -135,6 +135,7 @@ nav:
           - reference/cli/amend.md
           - reference/cli/discard.md
           - reference/cli/audit.md
+          - reference/cli/investigate.md
           - reference/cli/harden.md
           - reference/cli/watch.md
           - reference/cli/guard.md
