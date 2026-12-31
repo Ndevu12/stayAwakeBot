@@ -1,6 +1,5 @@
-//! Sorts the engine's judgement of a repository's stored blobs into what the rules read: the blobs a
-//! worm carries, those of them that are a confirmed payload and not only a carrier, and those left
-//! to review.
+//! Sorts the engine's judgement of a repository's stored blobs into the blobs a worm carries, those
+//! that are a confirmed payload and not only a carrier, and those left to review.
 
 use std::collections::{BTreeMap, BTreeSet};
 

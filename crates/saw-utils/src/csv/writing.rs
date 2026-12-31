@@ -1,6 +1,5 @@
-//! Writes CSV records the reader beside it reads back: fields split by commas, and a field holding a
-//! comma, a double quote or a line end quoted, its double quotes doubled. Every cell is written safe
-//! for a spreadsheet, its control characters left out.
+//! Writes CSV records the reader beside it reads back, a field holding a comma, quote or line end
+//! quoted, and every cell safe for a spreadsheet, its control characters left out.
 
 use crate::safe_text::without_control_characters;
 
