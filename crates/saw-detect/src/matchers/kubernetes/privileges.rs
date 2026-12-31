@@ -30,6 +30,9 @@ fn run_as_user(container: &Container) -> Option<i64> {
 /// Finds a container whose settings let it run as root.
 pub fn root_finding(signature: &Signature, path: &FilePath, container: &Container, line: Option<u64>) -> Option<MatchedFinding> {
     let gap = match run_as_user(container) {
+        Some(0) if is_true(container.effective_setting("runAsNonRoot").as_ref()) => {
+            "runAsUser is 0 with runAsNonRoot true: the kubelet refuses to start the container".to_string()
+        }
         Some(0) => "runAsUser is 0: the container runs as root".to_string(),
         Some(_) => return None,
         None if is_true(container.effective_setting("runAsNonRoot").as_ref()) => return None,
@@ -44,7 +47,7 @@ pub fn root_finding(signature: &Signature, path: &FilePath, container: &Containe
 
 /// Finds a container that runs privileged.
 pub fn privileged_finding(signature: &Signature, path: &FilePath, container: &Container, line: Option<u64>) -> Option<MatchedFinding> {
-    if !is_true(container.own_setting("privileged").as_ref()) {
+    if !container.is_privileged() {
         return None;
     }
     let evidence = format!("{}: privileged is true: the container has every capability and the host's devices", container.shown);
@@ -67,7 +70,7 @@ fn added_past_baseline(signature: &Signature, container: &Container) -> Vec<Stri
 
 /// Finds a container, not privileged, that leaves privilege escalation on or adds capabilities past the baseline.
 pub fn escalation_finding(signature: &Signature, path: &FilePath, container: &Container, line: Option<u64>) -> Option<MatchedFinding> {
-    if is_true(container.own_setting("privileged").as_ref()) {
+    if container.is_privileged() {
         return None;
     }
     let mut gaps = Vec::new();

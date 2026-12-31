@@ -894,7 +894,7 @@ signatures:
     matcher: kubernetes-yaml
     kind: no-seccomp-profile
     confining_seccomp_types: [RuntimeDefault, Localhost]
-    description: "Neither a Kubernetes container nor its pod sets a seccomp profile of type RuntimeDefault or Localhost, so the container's system calls are not limited"
+    description: "A Kubernetes container is privileged, or neither it nor its pod sets a seccomp profile of type RuntimeDefault or Localhost, so nothing in the spec limits the container's system calls"
     shown_as: "a Kubernetes container with no seccomp profile"
     remediation: manual
     confidence: heuristic

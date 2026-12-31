@@ -1,5 +1,5 @@
 //! Matches Kubernetes workload manifests for the weak settings their containers run with: root,
-//! privilege, missing confinement, and an image pulled by a tag that can change.
+//! privilege, missing confinement (Linux pods only), and an image pulled by a tag that can change.
 
 mod confinement;
 mod images;
@@ -42,14 +42,25 @@ impl Matcher for KubernetesMatcher {
         let mut findings = Vec::new();
         for path in target.files().into_iter().filter(is_yaml_file) {
             let Some(text) = target.read_text(&path).filter(|text| may_hold_a_workload(text)) else { continue };
-            let Ok(documents) = yaml::load_all(&text) else { continue };
+            let documents = match yaml::load_all(&text) {
+                Ok(documents) => documents,
+                Err(error) if error.is_yaml_error() && text.contains("{{") => continue,
+                Err(error) if error.is_yaml_error() => {
+                    target.record_unread(format!("{}: {}: {error}", self.handles(), path.shown()));
+                    continue;
+                }
+                Err(error) => return Err(MatcherError::Unreadable { path, error: error.into() }),
+            };
             let mut image_lines = ImageLines::of(&text);
             for container in documents.iter().flat_map(containers) {
                 let line = image_lines.claim(&container.image);
                 findings.extend(root.and_then(|signature| privileges::root_finding(signature, &path, &container, line)));
                 findings.extend(privileged.and_then(|signature| privileges::privileged_finding(signature, &path, &container, line)));
-                findings.extend(escalation.and_then(|signature| privileges::escalation_finding(signature, &path, &container, line)));
                 findings.extend(mutable_image.and_then(|signature| images::mutable_image_finding(signature, &path, &container, line)));
+                if container.runs_on_windows {
+                    continue;
+                }
+                findings.extend(escalation.and_then(|signature| privileges::escalation_finding(signature, &path, &container, line)));
                 findings.extend(capabilities_kept.and_then(|signature| confinement::capabilities_finding(signature, &path, &container, line)));
                 findings.extend(no_seccomp.and_then(|signature| confinement::seccomp_finding(signature, &path, &container, line)));
             }

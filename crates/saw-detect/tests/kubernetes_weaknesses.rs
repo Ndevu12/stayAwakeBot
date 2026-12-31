@@ -44,9 +44,9 @@ fn a_container_with_no_user_settings_may_run_as_root_and_names_its_image() {
 #[test]
 fn run_as_user_zero_in_the_pod_or_the_container_is_root() {
     let in_pod = deployment("      securityContext:\n        runAsUser: 0\n        runAsNonRoot: true\n", "web:1.4", "");
-    assert_eq!(found("kubernetes-container-may-run-as-root", &in_pod)[0].0, "Deployment web, container app: runAsUser is 0: the container runs as root");
+    assert_eq!(found("kubernetes-container-may-run-as-root", &in_pod)[0].0, "Deployment web, container app: runAsUser is 0 with runAsNonRoot true: the kubelet refuses to start the container");
     let in_container = deployment("      securityContext:\n        runAsUser: 1000\n", "web:1.4", "        securityContext:\n          runAsUser: 0\n");
-    assert_eq!(found("kubernetes-container-may-run-as-root", &in_container).len(), 1);
+    assert_eq!(found("kubernetes-container-may-run-as-root", &in_container)[0].0, "Deployment web, container app: runAsUser is 0: the container runs as root");
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn capabilities_dropping_all_in_any_case_are_left_alone() {
 #[test]
 fn no_seccomp_profile_in_the_container_or_its_pod_is_found() {
     let findings = found("kubernetes-no-seccomp-profile", &deployment("", "web:1.4", HARDENED));
-    assert_eq!(findings, [("Deployment web, container app: neither the container nor its pod sets a seccompProfile, so its system calls are not limited".to_string(), Some(10))]);
+    assert_eq!(findings, [("Deployment web, container app: neither the container nor its pod sets a seccompProfile, so nothing in the spec limits its system calls".to_string(), Some(10))]);
 }
 
 #[test]

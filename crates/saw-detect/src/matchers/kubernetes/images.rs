@@ -18,7 +18,7 @@ fn pulled_on_every_start(container: &Container) -> Option<&'static str> {
     if reference.digest.is_some() {
         return None;
     }
-    let tag_can_move = reference.tag.as_deref().is_none_or(|tag| tag.eq_ignore_ascii_case("latest"));
+    let tag_can_move = reference.tag.as_deref().is_none_or(|tag| tag == "latest");
     let policy = container.body.get("imagePullPolicy").and_then(|policy| policy.as_text_replacing_surrogates());
     match policy.as_deref().map(str::trim) {
         Some("Always") => Some("imagePullPolicy is Always"),
