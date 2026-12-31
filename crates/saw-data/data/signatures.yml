@@ -119,6 +119,17 @@ signatures:
     remediation: recover
     confidence: confirmed
 
+  - id: loader-given-global-and-require
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: '\}\s*\)?\s*\(\s*(?:global|globalThis)\s*,\s*require\s*\)'
+    prefilter: "require"   # cheap required-literal reject before the regex
+    description: "Function called with the global object and require as its arguments — module code has both in scope and no legitimate reason to hand them over"
+    shown_as: "code that slips a hidden payload into the program"
+    remediation: recover
+    confidence: confirmed
+
   # ── Camouflage README (heuristic content) ────────────────────────────────────
   - id: camouflage-blockchain-readme
     category: camouflage
@@ -386,6 +397,18 @@ signatures:
     description: "Injected .gitignore markers for the worm's auto-push tooling"
     shown_as: "entries a worm adds to .gitignore"
     remediation: strip-gitignore-markers
+    confidence: confirmed
+
+  - id: forged-amend-script
+    category: camouflage
+    severity: high
+    matcher: content
+    pattern: '(?:^|[\r\n])[ \t]*@?(?:(?:sudo[ \t]+)?date[ \t]+(?:-s\b|--set\b|%[^%\r\n]+%)|set-date\b|timedatectl[ \t]+set-time\b)[\s\S]{0,4000}?\bgit\b[^\r\n]*\bcommit\b[^\r\n]*--amend\b[\s\S]{0,4000}?\bgit\b[^\r\n]*\bpush\b[^\r\n]*[ \t](?:-[a-z]*f[a-z]*\b|--force\b)'
+    prefilter: "--amend"   # cheap required-literal reject before the regex
+    file_globs: ["*.bat", "*.cmd", "*.sh", "*.bash", "*.zsh", "*.ps1", "*.psm1"]
+    description: "Script that sets the system clock back, folds changes into an earlier commit and force-pushes it"
+    shown_as: "a script that hides changes inside an earlier commit and force-pushes them"
+    remediation: remove-file
     confidence: confirmed
 
   - id: gitignore-unignored-env
