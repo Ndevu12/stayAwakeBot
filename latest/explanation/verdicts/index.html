@@ -1959,6 +1959,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#weaknesses-are-reported-beside-the-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Weaknesses are reported beside the verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-host-verdict-is-its-own-thing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2129,6 +2140,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#weaknesses-are-reported-beside-the-verdict" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Weaknesses are reported beside the verdict
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-host-verdict-is-its-own-thing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2210,6 +2232,11 @@ reported as what it is, with the findings shown.</p>
 vulnerable dependency is a thing to plan, not an infection to contain, and folding the two together
 would make the gate meaningless in both directions. See <a href="../../reference/advisory-db/">the advisory
 database</a>.</p>
+<h2 id="weaknesses-are-reported-beside-the-verdict">Weaknesses are reported beside the verdict<a class="headerlink" href="#weaknesses-are-reported-beside-the-verdict" title="Permanent link">&para;</a></h2>
+<p>A weakness is a way in, not an infection: a credential committed as a configuration default is one.
+saw lists each weakness under its own heading, <strong>Weaknesses</strong>, and as <code>weaknesses</code> in <code>--json</code> and
+in the SARIF log, and a weakness <strong>never changes the verdict</strong>. Close each one by hand; the allowlist
+accepts one the same way it accepts a finding.</p>
 <h2 id="the-host-verdict-is-its-own-thing">The host verdict is its own thing<a class="headerlink" href="#the-host-verdict-is-its-own-thing" title="Permanent link">&para;</a></h2>
 <p><code>saw audit</code> does not report clean or infected. It reports whether rotating credentials from this
 machine is safe — see <a href="../../how-to/audit-a-machine/">audit a
