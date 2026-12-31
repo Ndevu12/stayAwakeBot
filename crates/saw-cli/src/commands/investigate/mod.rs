@@ -18,11 +18,13 @@ pub fn command() -> Command {
         examples: &[
             ("saw investigate --org your-org", "collect, analyse and report on one organization"),
             ("saw investigate --user your-name --org your-org", "two accounts in one investigation"),
+            ("saw investigate --repo your-org/web", "investigate only the repositories you suspect first"),
             ("saw investigate --from ./evidence", "analyse collected evidence again, offline"),
         ],
         options: vec![
             Opt::repeated(&["--org"], "org", Some("NAME"), "investigate this GitHub organization (repeatable)"),
             Opt::repeated(&["--user"], "user", Some("NAME"), "investigate this GitHub user (repeatable)"),
+            Opt::repeated(&["--repo"], "repo", Some("OWNER/NAME"), "investigate this repository, alone or beside the accounts named (repeatable)"),
             Opt::value(&["--from"], "from", Some("EVIDENCE"), "analyse this evidence folder, offline, in place of collecting").naming_a_path(),
             Opt::value(&["-o", "--output"], "output", Some("OUTPUT"), "the folder to write into (default: a new folder under ~/saw-investigations, or beside the evidence with --from)").naming_a_path(),
             shared_options::config(),

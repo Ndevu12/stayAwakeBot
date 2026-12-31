@@ -9,7 +9,7 @@ name, whole, with each repository's push log, into an evidence folder. It then a
 on this machine through the same checks `saw scan` runs, and writes the incident reports.
 
 ```text
-saw investigate (--org NAME | --user NAME)... [-o OUTPUT] [-c FILE]
+saw investigate (--org NAME | --user NAME | --repo OWNER/NAME)... [-o OUTPUT] [-c FILE]
 saw investigate --from EVIDENCE [-o OUTPUT] [-c FILE]
 ```
 
@@ -17,6 +17,7 @@ saw investigate --from EVIDENCE [-o OUTPUT] [-c FILE]
 | --- | --- |
 | `--org NAME` | Investigate this GitHub organization. Repeatable. |
 | `--user NAME` | Investigate this GitHub user. Repeatable. |
+| `--repo OWNER/NAME` | Investigate this repository, alone or beside the accounts named; each repository is collected once, under its owner's folder. Repeatable. For example, `saw investigate --repo your-org/web` investigates only the repositories you suspect first. |
 | `--from EVIDENCE` | Analyse an evidence folder collected before, with no network. saw checks every file against the folder's manifest first, and stops, naming the file, when one changed, went missing or was added. The accounts are the ones the evidence names. |
 | `-o`, `--output OUTPUT` | The folder to write into. Default: a new `~/saw-investigations/<UTC date-time>/` holding `evidence/` and `report/`; with `--from`, `report/` beside the evidence folder. |
 | `-c`, `--config FILE` | As for [`saw scan`](scan.md). |

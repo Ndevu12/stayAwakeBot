@@ -57,8 +57,9 @@ pub struct Collected {
     pub unlisted_accounts: Vec<(String, String)>,
 }
 
-/// Collects every repository of the accounts, listed by the source, into the evidence folder.
-pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[Account<'_>], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
+/// Collects every repository of the accounts, listed by the source, and each named repository, each
+/// once, into the evidence folder.
+pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[Account<'_>], named_repositories: &[String], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
     let mut slugs = Vec::new();
     let mut unlisted_accounts = Vec::new();
     for account in accounts {
@@ -70,7 +71,15 @@ pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopi
             }
         }
     }
-    let names: Vec<String> = accounts.iter().map(|account| account_name(*account).to_string()).collect();
+    slugs.extend(named_repositories.iter().cloned());
+    let mut seen = std::collections::HashSet::new();
+    slugs.retain(|slug| seen.insert(slug.to_ascii_lowercase()));
+    let mut names: Vec<String> = accounts.iter().map(|account| account_name(*account).to_string()).collect();
+    for owner in named_repositories.iter().filter_map(|slug| slug.split_once('/').map(|(owner, _)| owner)) {
+        if !names.iter().any(|name| name.eq_ignore_ascii_case(owner)) {
+            names.push(owner.to_string());
+        }
+    }
     let collected = collect_repositories(source, copier, &names, &slugs, run, warn)?;
     Ok(Collected { unlisted_accounts, ..collected })
 }

@@ -55,3 +55,19 @@ fn an_evidence_folder_is_reported_beside_it_and_a_changed_byte_is_refused() {
     let added = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
     assert!(added.said().contains("the evidence file acct/added.pushlog.json is not one the manifest lists"), "{}", added.said());
 }
+
+#[test]
+fn a_named_repository_is_refused_beside_from_and_when_it_is_not_owner_and_name() {
+    let home = Home::new(Isolated::new("investigate-named-repository").unwrap());
+    let case = home.sandbox.folder("case").unwrap();
+    for (args, said) in [
+        (vec!["--repo", "your-org/web", "--from", "evidence"], "--from reads the accounts and repositories its evidence folder holds: leave out --org, --user and --repo."),
+        (vec!["--repo", "web"], "--repo takes OWNER/NAME, not web"),
+        (vec!["--org", "your-org", "--repo", "your-org/web/extra"], "--repo takes OWNER/NAME, not your-org/web/extra"),
+    ] {
+        let argv: Vec<&str> = ["investigate"].into_iter().chain(args.iter().copied()).collect();
+        let done = run_in(Path::new(SAW), &argv, &case, &home.variables());
+        assert!(!done.success() && done.said().contains(said), "{args:?}: {}", done.said());
+        assert!(!done.said().contains("goes online"), "{args:?}: {}", done.said());
+    }
+}

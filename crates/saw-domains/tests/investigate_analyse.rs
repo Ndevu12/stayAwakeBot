@@ -64,3 +64,27 @@ fn an_evidence_folder_gives_states_carrying_commits_effects_and_the_entry() {
     assert_eq!((blob_indicator.value.as_str(), blob_indicator.repositories.clone()), (blob.as_str(), vec!["acct/one".to_string(), "acct/two".to_string()]));
     assert_eq!(blob_indicator.first_seen.as_deref(), Some("2025-01-01T00:05:00Z"));
 }
+
+#[test]
+fn a_packaged_workflow_weakness_alone_leaves_a_repository_clean_and_a_heuristic_finding_asks_for_review() {
+    let isolated = Isolated::new("investigate-analyse-weakness").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    let unpinned = "on: push\npermissions: {}\njobs:\n  call:\n    uses: owner/repo/.github/workflows/build.yml@main\n";
+    let outsiders = "on: pull_request_target\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"${{ github.event.pull_request.title }}\"\n";
+    for (name, workflow) in [("weak", unpinned), ("risky", outsiders)] {
+        let repo = repository(&isolated, name);
+        let root = committed(&isolated, &repo, &[("README.md", Some("start\n"))], "start");
+        let head = committed(&isolated, &repo, &[(".github/workflows/build.yml", Some(workflow))], "ci");
+        collected(&isolated, &repo, &evidence, "acct", name, &format!("[{}]", logged("push", "dev", "2025-01-01T00:00:00Z", &root, &head)));
+    }
+
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test" }).unwrap();
+
+    let named = |name: &str| found.repositories.iter().find(|repository| repository.name == name).expect("the repository is investigated");
+    let weak = named("weak");
+    assert_eq!((weak.state, weak.review_blobs.len(), weak.payload_blobs.len()), (RepositoryState::Clean, 0, 0), "{weak:?}");
+    let risky = named("risky");
+    assert_eq!(risky.state, RepositoryState::Review, "{risky:?}");
+    assert!(risky.review_blobs.iter().any(|blob| blob.signature_ids.iter().any(|id| id == "workflow-injection-run")), "{risky:?}");
+}

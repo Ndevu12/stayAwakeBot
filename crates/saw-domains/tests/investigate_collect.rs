@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use saw_domains::investigate::collect::{ActivitySource, CollectRun, Collected, RepositoryCopier, collect_repositories, verify_evidence};
+use saw_domains::investigate::collect::{ActivitySource, CollectRun, Collected, RepositoryCopier, collect_accounts, collect_repositories, verify_evidence};
 use saw_git::branch_deletion::BranchTip;
 use saw_git::remote::GitRunner;
 use saw_git::{Folders, Git};
@@ -176,4 +176,21 @@ fn an_empty_repository_holds_no_bundle_and_says_so_and_a_failed_one_leaves_the_r
     assert!(empty_record.empty_repository && empty_record.failure.is_none(), "{empty_record:?}");
     assert!(!evidence.join("your-org/empty-repo.bundle").exists());
     assert!(verify_evidence(&evidence).is_ok());
+}
+
+#[test]
+fn a_named_repository_is_collected_alone_or_once_beside_its_account() {
+    let isolated = Isolated::new("investigate-collect-named").unwrap();
+    let mut github = FixtureGithub::new(&isolated);
+    infected_repository(&isolated, &mut github);
+    for (folder, accounts) in [("both", vec![Account::Organization("your-org")]), ("alone", Vec::new())] {
+        let mirrors = isolated.sandbox().scratch().new_dir("an investigation", None).unwrap();
+        let evidence = isolated.folder(folder).unwrap().join("evidence");
+        let run = CollectRun { saw_version: "9.9.9", collected_at: "2026-12-31T00:00:00Z", evidence: &evidence, mirrors: &mirrors };
+        let named = [SLUG.to_string(), SLUG.to_uppercase()];
+        let collected = collect_accounts(&github, &github, &accounts, &named, &run, &mut |_: &str| {}).unwrap();
+        let slugs: Vec<&str> = collected.repositories.iter().map(|(slug, _)| slug.as_str()).collect();
+        assert_eq!((slugs, collected.manifest.accounts.clone()), (vec![SLUG], vec!["your-org".to_string()]), "{folder}");
+        assert!(evidence.join("your-org").join("your-repo.bundle").is_file(), "{folder}");
+    }
 }

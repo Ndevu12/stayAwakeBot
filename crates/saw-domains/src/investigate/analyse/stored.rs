@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_engine::scan::{BlobFinding, JudgedBlob, StoredJudgement};
+use saw_engine::scan::{JudgedBlob, StoredJudgement};
 use saw_model::finding::Confidence;
 
 /// The signature that names a workflow that runs outsiders' code with the repository's secrets.
@@ -16,7 +16,7 @@ pub struct StoredBlobs {
     pub carried: BTreeMap<String, JudgedBlob>,
     /// The carried blobs a confirmed finding names.
     pub confirmed: BTreeSet<String>,
-    /// Each blob only a heuristic finding names, none of it a weakness.
+    /// Each blob only a heuristic finding names.
     pub review: BTreeMap<String, JudgedBlob>,
     /// The blobs that hold a workflow that runs outsiders' code with the repository's secrets.
     pub outsiders_workflows: BTreeSet<String>,
@@ -25,15 +25,14 @@ pub struct StoredBlobs {
 }
 
 impl StoredBlobs {
-    /// Sort the engine's judgement of every stored blob, weaknesses left out of every state.
+    /// Sort the engine's judgement of every stored blob.
     pub fn of(judgement: &StoredJudgement) -> StoredBlobs {
         let mut sorted = StoredBlobs::default();
         for judged in &judgement.blobs {
             if judged.findings.iter().any(|finding| finding.signature_id == WORKFLOW_RUNS_OUTSIDERS_CODE) {
                 sorted.outsiders_workflows.insert(judged.blob.clone());
             }
-            let counted: Vec<&BlobFinding> = judged.findings.iter().filter(|finding| !finding.weakness).collect();
-            let has = |confidence: Confidence| counted.iter().any(|finding| finding.confidence == confidence);
+            let has = |confidence: Confidence| judged.findings.iter().any(|finding| finding.confidence == confidence);
             if has(Confidence::Confirmed) || has(Confidence::Residue) {
                 if has(Confidence::Confirmed) {
                     sorted.confirmed.insert(judged.blob.clone());
@@ -54,8 +53,8 @@ impl StoredBlobs {
     }
 }
 
-/// Give the signatures that named a blob, weaknesses left out, each once.
+/// Give the signatures that named a blob, each once.
 pub fn signature_ids(judged: &JudgedBlob) -> Vec<String> {
-    let named: BTreeSet<String> = judged.findings.iter().filter(|finding| !finding.weakness).map(|finding| finding.signature_id.clone()).collect();
+    let named: BTreeSet<String> = judged.findings.iter().map(|finding| finding.signature_id.clone()).collect();
     named.into_iter().collect()
 }

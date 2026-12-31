@@ -26,8 +26,8 @@ const DID_NOT_RUN: u8 = 4;
 const EVIDENCE_FOLDER: &str = "evidence";
 const INVESTIGATIONS_FOLDER: &str = "saw-investigations";
 const GOES_ONLINE: &str = "saw goes online now to copy these accounts' repositories and push logs from GitHub.";
-const NAME_AN_ACCOUNT: &str = "Name the accounts to investigate with --org NAME or --user NAME, or an evidence folder with --from EVIDENCE.";
-const FROM_NAMES_ITS_ACCOUNTS: &str = "--from reads the accounts its evidence folder names: leave out --org and --user.";
+const NAME_AN_ACCOUNT: &str = "Name what to investigate with --org NAME, --user NAME or --repo OWNER/NAME, or an evidence folder with --from EVIDENCE.";
+const FROM_NAMES_ITS_ACCOUNTS: &str = "--from reads the accounts and repositories its evidence folder holds: leave out --org, --user and --repo.";
 const MICROSECONDS_PER_SECOND: i128 = 1_000_000;
 
 /// Run a `saw investigate` command line, giving the status it ends with.
@@ -43,7 +43,10 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 }
 
 fn investigated(parsed: &Parsed, needs: &FixRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let named = NamedAccounts { users: parsed.list("user"), orgs: parsed.list("org") };
+    let named = NamedAccounts { users: parsed.list("user"), orgs: parsed.list("org"), repositories: parsed.list("repo") };
+    if let Some(malformed) = named.malformed_repository() {
+        return refused(err, &format!("--repo takes OWNER/NAME, not {malformed}"));
+    }
     let from = parsed.path("from");
     match (from, named.is_empty()) {
         (None, true) => return refused(err, NAME_AN_ACCOUNT),

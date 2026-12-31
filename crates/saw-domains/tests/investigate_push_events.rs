@@ -22,7 +22,7 @@ fn stored() -> StoredBlobs {
     let judged = |name: &str, confidence: Confidence| JudgedBlob {
         blob: id(name),
         paths: BTreeSet::from([format!("{name}.js")]),
-        findings: vec![BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence, weakness: false }],
+        findings: vec![BlobFinding { signature_id: format!("sig-{name}"), category: "code-loader".into(), confidence }],
     };
     let mut stored = StoredBlobs::default();
     stored.carried.insert(id("p"), judged("p", Confidence::Confirmed));
@@ -139,22 +139,12 @@ fn a_repository_with_nothing_carried_is_review_or_clean() {
 }
 
 #[test]
-fn a_weakness_alone_leaves_a_repository_clean_and_unread_versions_are_counted() {
-    let weak = |name: &str, signature: &str, category: &str| JudgedBlob {
-        blob: id(name),
-        paths: BTreeSet::from([format!("{name}.yml")]),
-        findings: vec![BlobFinding { signature_id: signature.into(), category: category.into(), confidence: Confidence::Heuristic, weakness: true }],
-    };
-    let judgement = StoredJudgement {
-        blobs: vec![weak("w", "workflow-unpinned-action", "workflow-autorun"), weak("s", "config-credential-default", "committed-secret")],
-        unread: BTreeSet::from(["app/big.bin".to_string()]),
-        enumerated: true,
-    };
+fn unread_versions_are_counted_and_an_unlisted_history_counts_as_one() {
+    let judgement = StoredJudgement { blobs: Vec::new(), unread: BTreeSet::from(["app/big.bin".to_string()]), enumerated: true };
     let stored = StoredBlobs::of(&judgement);
-    assert!(stored.carried.is_empty() && stored.review.is_empty(), "{stored:?}");
     let mut repo = history();
     repo.named("refs/heads/main", "c0");
     let found = investigate(&repo, &[], &stored);
-    assert_eq!((found.state, found.review_blobs.len(), found.unread_versions), (RepositoryState::Clean, 0, 1));
+    assert_eq!((found.state, found.unread_versions), (RepositoryState::Clean, 1));
     assert_eq!(StoredBlobs::of(&StoredJudgement { enumerated: false, ..StoredJudgement::default() }).unread_versions, 1);
 }

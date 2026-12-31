@@ -15,21 +15,28 @@ use saw_platform::network::{self, Request};
 use crate::commands::fix::FixRun;
 use crate::commands::scan::github_sign_in;
 
-/// The accounts named on the command line.
+/// The accounts and repositories named on the command line.
 pub struct NamedAccounts<'a> {
     pub users: &'a [String],
     pub orgs: &'a [String],
+    pub repositories: &'a [String],
 }
 
 impl NamedAccounts<'_> {
-    /// Whether no account is named.
+    /// Whether no account and no repository is named.
     pub fn is_empty(&self) -> bool {
-        self.users.is_empty() && self.orgs.is_empty()
+        self.users.is_empty() && self.orgs.is_empty() && self.repositories.is_empty()
+    }
+
+    /// Give the first named repository that is not written as OWNER/NAME.
+    pub fn malformed_repository(&self) -> Option<&str> {
+        let well_formed = |slug: &str| slug.split_once('/').is_some_and(|(owner, name)| !owner.is_empty() && !name.is_empty() && !name.contains('/'));
+        self.repositories.iter().map(String::as_str).find(|slug| !well_formed(slug))
     }
 }
 
-/// Copy the named accounts' repositories and push logs into the evidence folder, naming on the error
-/// stream each account whose repositories could not be listed.
+/// Copy the named accounts' repositories and the named repositories, with their push logs, into the
+/// evidence folder, naming on the error stream what could not be collected.
 pub fn collected(needs: &FixRun<'_>, session: &ScanSession, named: &NamedAccounts<'_>, evidence: &Path, collected_at: &str, err: &mut dyn Write) -> io::Result<Result<(), String>> {
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -41,16 +48,9 @@ pub fn collected(needs: &FixRun<'_>, session: &ScanSession, named: &NamedAccount
     let accounts: Vec<Account<'_>> = named.users.iter().map(|user| Account::User(user)).chain(named.orgs.iter().map(|org| Account::Organization(org))).collect();
     let run = CollectRun { saw_version: RELEASE, collected_at, evidence, mirrors: &mirrors };
     let mut warnings = Vec::new();
-    let collected = collect_accounts(&source, &copier, &accounts, &run, &mut |line| warnings.push(line.to_string()));
+    let collected = collect_accounts(&source, &copier, &accounts, named.repositories, &run, &mut |line| warnings.push(line.to_string()));
     for line in &warnings {
         writeln!(err, "{line}")?;
     }
-    let collected = match collected {
-        Ok(collected) => collected,
-        Err(why) => return Ok(Err(why)),
-    };
-    for (account, why) in &collected.unlisted_accounts {
-        writeln!(err, "The repositories of {account} could not be listed, and none of them is in the evidence: {why}")?;
-    }
-    Ok(Ok(()))
+    Ok(collected.map(|_| ()))
 }
