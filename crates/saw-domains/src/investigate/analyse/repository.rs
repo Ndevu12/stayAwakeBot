@@ -45,7 +45,7 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let mut sha256_of = BTreeMap::new();
     let mut described = |blob: &String, judged: &JudgedBlob| {
         let file = facts.blob_file(blob);
-        let bytes = file.as_ref().map_or(0, |file| file.bytes);
+        let bytes = file.as_ref().map(|file| file.bytes);
         if let Some(file) = file {
             sha256_of.insert(blob.clone(), file.sha256);
         }

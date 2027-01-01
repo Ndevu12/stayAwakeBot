@@ -55,8 +55,9 @@ pub fn classified(log: &[LoggedPush], carried: &Carried<'_>) -> Classified {
     let (first_by, unknown_arrivals) = arrivals(&events, carried, &present);
     for (at, event) in events.iter_mut().enumerate() {
         let firsts: BTreeSet<String> = first_by.iter().filter(|(_, first)| **first == at).map(|(blob, _)| blob.clone()).collect();
-        event.new_payload = firsts.iter().any(|blob| carried.payloads.contains(blob));
-        event.first_carrying_commit = first_carrying_commit(event, &firsts, carried, &present);
+        let payloads: BTreeSet<String> = firsts.iter().filter(|blob| carried.payloads.contains(*blob)).cloned().collect();
+        event.new_payload = !payloads.is_empty();
+        event.first_carrying_commit = first_carrying_commit(event, if event.new_payload { &payloads } else { &firsts }, carried, &present);
         event.first_arrival_of = firsts.into_iter().collect();
         event.effect = effect_of(event);
     }
@@ -108,8 +109,8 @@ fn read_push(push: &LoggedPush, carried: &Carried<'_>, present: &BTreeSet<String
     event
 }
 
-/// Give the earliest commit a push brought that carried one of its first arrivals: the one no other
-/// such commit is an ancestor of, the earlier committed first.
+/// Give the earliest commit a push brought that carried one of the given first arrivals: the one no
+/// other such commit is an ancestor of, the earlier committed first.
 fn first_carrying_commit(event: &PushEvent, firsts: &BTreeSet<String>, carried: &Carried<'_>, present: &BTreeSet<String>) -> Option<String> {
     let candidates: Vec<&CarryingCommit> = event.brought_commits.iter().filter_map(|id| carried.carrying.get(id)).filter(|commit| commit.blobs.iter().any(|blob| firsts.contains(blob))).collect();
     if candidates.len() <= 1 {

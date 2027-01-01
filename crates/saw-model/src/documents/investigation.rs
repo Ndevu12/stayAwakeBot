@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use super::evidence_manifest::UnlistedAccount;
+
 /// The whole investigation: every repository's state, the spread, the entry, what is at risk and the indicators.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -11,6 +13,9 @@ pub struct Investigation {
     /// The sha256 of the evidence manifest the investigation read.
     pub evidence_manifest_sha256: String,
     pub accounts: Vec<String>,
+    /// The accounts whose repositories could not be listed, none of which the investigation covers.
+    #[serde(default)]
+    pub unlisted_accounts: Vec<UnlistedAccount>,
     pub repositories: Vec<RepositoryInvestigation>,
     pub bursts: Vec<ForcePushBurst>,
     pub entry: Option<Entry>,
@@ -67,7 +72,8 @@ pub struct StoredPayload {
     pub signature_ids: Vec<String>,
     pub confirmed: bool,
     pub paths: Vec<String>,
-    pub bytes: u64,
+    /// Its size, None when its content could not be read.
+    pub bytes: Option<u64>,
 }
 
 /// A commit that brought one or more such blobs.

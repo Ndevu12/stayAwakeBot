@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use saw_domains::investigate::analyse::events::OVERWRITTEN_UNKNOWN;
 use saw_domains::investigate::analyse::indicators::indicators;
+use saw_domains::investigate::analyse::partial_reading::checked_repository;
 use saw_domains::investigate::analyse::push_log::LoggedPush;
 use saw_domains::investigate::analyse::repository::{Collected, investigated};
 use saw_domains::investigate::analyse::spread::entry;
@@ -177,4 +178,29 @@ fn only_infected_content_outranks_an_incomplete_reading() {
     for (state, kept) in [(RepositoryState::ResidueOnly, true), (RepositoryState::InfectedNow, true), (RepositoryState::Review, false), (RepositoryState::Clean, false)] {
         assert_eq!(proven_harm(state), kept, "{state:?}");
     }
+}
+
+#[test]
+fn a_deletion_with_no_readable_time_of_a_branch_that_held_the_payload_accuses_no_one() {
+    let mut repo = infected();
+    repo.named("refs/heads/main", "c1");
+    let mut deletion = push("branch_deletion", "dev", "yesterday", Some("c1"), None);
+    deletion.reference = Some("refs/heads/old".into());
+    let log = [push("branch_creation", "dev", "2025-01-01T00:00:00Z", None, Some("c0")), push("push", "mallory", AT, Some("c0"), Some("c1")), deletion];
+    accuses_no_one(&investigate("one", &repo, &log, &payload()));
+}
+
+#[test]
+fn a_question_git_could_not_answer_keeps_the_proven_harm_and_accuses_no_one() {
+    let mut repo = infected();
+    repo.commit("c2", &[], &["p"], &[&[("p", "postcss.config.mjs")]]);
+    repo.named("refs/heads/main", "c1");
+    repo.named("refs/tags/v1", "c2");
+    repo.unreadable("c2");
+    let log = [push("branch_creation", "dev", "2025-01-01T00:00:00Z", None, Some("c0")), push("push", "mallory", AT, Some("c0"), Some("c1"))];
+    assert!(investigate("one", &repo, &log, &payload()).events.iter().any(|event| event.pushed_a_payload()), "case 0: the facts alone blame a push");
+    let done = checked_repository(Collected { account: "acct", name: "one", log: &log, unretrievable: Vec::new() }, &repo, &payload()).expect("case 1: harm proven");
+    assert_eq!((done.repository.state, done.repository.partly_read.is_some()), (RepositoryState::InfectedNow, true), "case 1");
+    accuses_no_one(&done.repository);
+    assert!(indicators(std::slice::from_ref(&done.repository), &BTreeMap::new()).iter().all(|indicator| indicator.kind != IndicatorKind::Actor), "case 1");
 }

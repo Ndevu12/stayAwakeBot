@@ -5,11 +5,12 @@ pub mod arrivals;
 pub mod at_risk;
 mod bare_repository;
 pub mod carrying;
-mod commit_record;
+pub mod commit_record;
 mod evidence;
 pub mod events;
 pub mod git_facts;
 pub mod indicators;
+pub mod partial_reading;
 pub mod push_log;
 pub mod repository;
 pub mod spread;
@@ -26,8 +27,9 @@ use saw_model::documents::investigation::{Investigation, RepositoryState};
 
 use evidence::CollectedRepository;
 use git_facts::NoRepository;
+use partial_reading::checked_repository;
 use repository::{Collected, Investigated, investigated};
-use states::{proven_harm, state_rank};
+use states::state_rank;
 use stored::StoredBlobs;
 
 /// When an investigation was made and by which saw.
@@ -41,7 +43,7 @@ pub struct Made<'a> {
 pub fn analyse(evidence: &Path, session: &ScanSession, policy: &Policy, made: Made<'_>) -> Result<Investigation, String> {
     let payload = policy.payload_signatures();
     let run = LocalRun { signatures: &payload, ..session.local_run(policy, false) };
-    let accounts = evidence::accounts(evidence)?;
+    let (accounts, unlisted_accounts) = evidence::accounts(evidence)?;
     let mut investigated_ones = Vec::new();
     for folder in &evidence::account_folders(evidence)? {
         for collected in evidence::repositories(evidence, folder)? {
@@ -67,6 +69,7 @@ pub fn analyse(evidence: &Path, session: &ScanSession, policy: &Policy, made: Ma
         saw_version: made.saw_version.to_string(),
         evidence_manifest_sha256: made.evidence_manifest_sha256.to_string(),
         accounts,
+        unlisted_accounts,
         bursts: spread::bursts(&repositories),
         entry: spread::entry(&repositories),
         at_risk: at_risk::at_risk(&repositories, &weak_workflows),
@@ -94,17 +97,13 @@ fn repository_investigated(run: &LocalRun<'_>, collected: CollectedRepository) -
 
 fn checked_copy(run: &LocalRun<'_>, bundle: &Path, named: &Collected<'_>) -> Result<Investigated, String> {
     let store = run.scratch.new_dir("an evidence repository", None).map_err(|error| format!("no folder to open its copy in: {error}"))?;
-    let repo = store.join("repo.git");
-    open_bundle(run.git, &repo, bundle).map_err(|error| format!("its copy could not be opened: {error}"))?;
-    let stored = StoredBlobs::of(&run.stored_judgement(&repo));
-    let facts = EvidenceRepository::new(run.git, &repo);
-    let mut done = investigated(named.clone(), &facts, &stored);
-    match facts.faults().first() {
-        Some(fault) if proven_harm(done.repository.state) => {
-            done.repository.partly_read = Some(format!("its copy could not be fully read: {fault}"));
-            Ok(done)
-        }
-        Some(fault) => Err(format!("its copy could not be read: {fault}")),
-        None => Ok(done),
-    }
+    let done = read_copy(run, bundle, &store.join("repo.git"), named);
+    run.scratch.release_path(&store);
+    done
+}
+
+fn read_copy(run: &LocalRun<'_>, bundle: &Path, repo: &Path, named: &Collected<'_>) -> Result<Investigated, String> {
+    open_bundle(run.git, repo, bundle).map_err(|error| format!("its copy could not be opened: {error}"))?;
+    let stored = StoredBlobs::of(&run.stored_judgement(repo));
+    checked_repository(named.clone(), &EvidenceRepository::new(run.git, repo), &stored)
 }

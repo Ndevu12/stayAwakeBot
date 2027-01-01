@@ -41,6 +41,7 @@ fn an_evidence_folder_gives_states_carrying_commits_effects_and_the_entry() {
     let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" }).unwrap();
 
     let blob = git(&isolated, &one, &["rev-parse", "HEAD:app/run.js"]);
+    assert!(session.scratch().held().iter().all(|(_, purpose)| purpose != "an evidence repository"), "case 1: every opened copy is released");
     assert_eq!(found.accounts, ["acct"]);
     let [first, second] = &found.repositories[..] else { panic!("two repositories: {:?}", found.repositories) };
     assert_eq!((first.name.as_str(), first.state), ("one", RepositoryState::InfectedNow));
@@ -48,7 +49,7 @@ fn an_evidence_folder_gives_states_carrying_commits_effects_and_the_entry() {
     for (repository, commit) in [(first, &one_infected), (second, &two_infected)] {
         assert_eq!(repository.payload_blobs.len(), 1, "{:?}", repository.payload_blobs);
         let stored = &repository.payload_blobs[0];
-        assert!(stored.confirmed && stored.blob == blob && stored.paths == ["app/run.js"] && stored.bytes == payload.len() as u64, "{stored:?}");
+        assert!(stored.confirmed && stored.blob == blob && stored.paths == ["app/run.js"] && stored.bytes == Some(payload.len() as u64), "{stored:?}");
         assert_eq!(repository.carrying_commits.iter().map(|carrying| &carrying.commit).collect::<Vec<_>>(), [commit]);
         assert!(!repository.carrying_commits[0].forged_merge);
     }
@@ -214,4 +215,14 @@ fn evidence_naming_a_repository_or_account_outside_githubs_grammar_is_refused() 
         assert!(refusal.file == refused, "case {case}: another file was refused");
         assert!(refusal.reason.contains("is not") && refusal.reason.contains("name GitHub allows"), "case {case}: another reason was given");
     }
+}
+
+#[test]
+fn an_evidence_entry_that_cannot_be_read_stops_the_analysis() {
+    let isolated = Isolated::new("investigate-analyse-unreadable-entry").unwrap();
+    let evidence = isolated.folder("evidence").unwrap();
+    std::os::unix::fs::symlink(evidence.join("gone"), evidence.join("acct")).unwrap();
+    let (policy, session) = opened(&isolated);
+    let found = analyse(&evidence, &session, &policy, Made { generated_at: "2026-12-31T00:00:00Z", saw_version: "test", evidence_manifest_sha256: "" });
+    assert!(found.is_err(), "case 1");
 }

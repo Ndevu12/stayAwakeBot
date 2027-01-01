@@ -154,7 +154,7 @@ fn a_repository_with_nothing_carried_is_review_or_clean() {
     let review = StoredBlobs { review: stored().review, ..StoredBlobs::default() };
     let found = investigate(&repo, &[push("push", "a", "2025-01-01T00:01:00Z", Some("c0"), Some("c1"))], &review);
     assert_eq!((found.state, effects(&found)), (RepositoryState::Review, vec![PushEffect::None]));
-    assert_eq!(found.review_blobs.iter().map(|blob| (blob.blob.clone(), blob.confirmed, blob.bytes)).collect::<Vec<_>>(), [(id("r"), false, 10)]);
+    assert_eq!(found.review_blobs.iter().map(|blob| (blob.blob.clone(), blob.confirmed, blob.bytes)).collect::<Vec<_>>(), [(id("r"), false, Some(10))]);
     assert_eq!(found.events[0].before_tip_carries, None);
     assert_eq!(investigate(&repo, &[], &StoredBlobs::default()).state, RepositoryState::Clean);
 }
@@ -226,4 +226,31 @@ fn a_carried_blob_no_ref_reaches_keeps_the_repository_from_reading_clean() {
     let found = investigate(&repo, &[], &stored_with(vec![judged("u", Confidence::Confirmed, false)]));
     assert_eq!(found.state, RepositoryState::ResidueOnly, "{found:?}");
     assert_eq!(found.unreachable_blobs, [id("u")]);
+}
+
+#[test]
+fn a_carrier_edit_before_a_payload_push_never_becomes_the_entry() {
+    let mut repo = history();
+    repo.commit("g1", &["c0"], &["k", "g"], &[&[("g", ".gitignore")]]);
+    repo.commit("g2", &["g1"], &["k", "g", "p"], &[&[("p", "postcss.config.mjs")]]);
+    repo.named("refs/heads/main", "g2");
+    let stored = stored_with(vec![judged("g", Confidence::Confirmed, true)]);
+    let log = [push("push", "editor", "2025-01-01T00:01:00Z", Some("c0"), Some("g1")), push("push", "mallory", "2025-01-01T00:02:00Z", Some("g1"), Some("g2"))];
+    let found = investigate(&repo, &log, &stored);
+    assert_eq!(effects(&found), [PushEffect::NewCarrierEditsOnly, PushEffect::NewPayload], "case 1");
+    let entry = entry(&[found]).expect("an entry");
+    assert_eq!((entry.actor.as_deref(), entry.commit.as_str()), (Some("mallory"), id("g2").as_str()), "case 1");
+}
+
+#[test]
+fn a_push_time_that_cannot_be_read_never_becomes_a_first_seen_time() {
+    let mut repo = history();
+    repo.named("refs/heads/main", "c1");
+    repo.named("refs/heads/copy", "c1");
+    let mut copied = push("push", "b", "yesterday", Some("c0"), Some("c1"));
+    copied.reference = Some("refs/heads/copy".into());
+    let found = investigate(&repo, &[push("push", "a", "2025-01-01T00:05:00Z", Some("c0"), Some("c1")), copied], &stored());
+    let listed = indicators(&[found], &BTreeMap::new());
+    let commit = listed.iter().find(|indicator| indicator.kind == IndicatorKind::Commit).expect("a commit indicator");
+    assert_eq!(commit.first_seen, None, "case 1");
 }

@@ -28,8 +28,8 @@ pub fn arrivals(events: &[PushEvent], carried: &Carried<'_>, present: &BTreeSet<
     (first_by, unknown)
 }
 
-/// Give each blob's first push in log order, and the blobs whose first push could not be fully read or
-/// that a logged push started from before any earlier logged push brought them.
+/// Give each blob's first push in log order, and the blobs whose first push was partly read, undated
+/// or started from a commit holding them before any logged push brought them.
 fn first_arrivals(events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<String>) -> (BTreeMap<String, usize>, Vec<UnknownArrival>) {
     let mut held_from: BTreeMap<String, usize> = BTreeMap::new();
     for (at, event) in events.iter().enumerate().filter(|(_, event)| present.contains(&event.before)) {
@@ -59,8 +59,9 @@ fn first_arrivals(events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<St
     for blob in held_from.keys().filter(|blob| !placed.contains(*blob)) {
         unknown.push(held_before(blob));
     }
-    for event in events.iter().filter(|event| event.unknown.as_deref() == Some(TIME_UNREADABLE) && present.contains(&event.after)) {
-        for blob in reach.of(&event.after) {
+    let undated = events.iter().filter(|event| event.unknown.as_deref() == Some(TIME_UNREADABLE));
+    for commit in undated.flat_map(|event| [&event.before, &event.after]).filter(|commit| present.contains(*commit)) {
+        for blob in reach.of(commit) {
             if let Some(at) = first_by.remove(&blob) {
                 let known = &events[at];
                 unknown.push(UnknownArrival { blob, reason: UnknownArrivalReason::PushPartlyRead, by: readable(known), reference: known.reference.clone(), commit: known.after.clone(), place: None });

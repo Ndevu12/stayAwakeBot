@@ -1,5 +1,6 @@
 //! Git facts held in memory, for testing the investigation rules without git.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_domains::investigate::analyse::git_facts::{BlobFile, CommitFacts, GitFacts, WrittenAgainstParent};
@@ -12,6 +13,9 @@ pub struct MemoryRepository {
     pub trees: BTreeMap<String, BTreeSet<String>>,
     pub diffs: Vec<WrittenAgainstParent>,
     pub refs: Vec<(String, String)>,
+    /// The commits no question about gets an answer, as when git cannot read their objects.
+    pub unanswered: BTreeSet<String>,
+    pub faults: RefCell<Vec<String>>,
 }
 
 /// Give a 40-character id from a short name.
@@ -36,6 +40,19 @@ impl MemoryRepository {
         self.refs.sort();
     }
 
+    /// Make every question about a commit go unanswered.
+    pub fn unreadable(&mut self, commit: &str) {
+        self.unanswered.insert(id(commit));
+    }
+
+    fn answered(&self, commits: &[&str]) -> bool {
+        let unanswered = commits.iter().any(|commit| self.unanswered.contains(*commit));
+        if unanswered {
+            self.faults.borrow_mut().push("a question went unanswered".into());
+        }
+        !unanswered
+    }
+
     fn reached(&self, commit: &str) -> BTreeSet<String> {
         let mut seen = BTreeSet::new();
         let mut waiting = vec![commit.to_string()];
@@ -58,11 +75,17 @@ impl GitFacts for MemoryRepository {
     }
 
     fn brought(&self, after: &str, before: Option<&str>) -> BTreeSet<String> {
+        if !self.answered(&[after, before.unwrap_or_default()]) {
+            return BTreeSet::new();
+        }
         let had = before.map(|before| self.reached(before)).unwrap_or_default();
         self.reached(after).difference(&had).cloned().collect()
     }
 
     fn tree_blobs(&self, commit: &str) -> BTreeSet<String> {
+        if !self.answered(&[commit]) {
+            return BTreeSet::new();
+        }
         self.trees.get(commit).cloned().unwrap_or_default()
     }
 
@@ -81,6 +104,10 @@ impl GitFacts for MemoryRepository {
 
     fn blob_file(&self, blob: &str) -> Option<BlobFile> {
         Some(BlobFile { bytes: 10, sha256: format!("sha256-of-{}", &blob[..4]) })
+    }
+
+    fn faults(&self) -> Vec<String> {
+        self.faults.borrow().clone()
     }
 }
 

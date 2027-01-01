@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_model::documents::evidence_manifest::UnlistedAccount;
 use serde::Deserialize;
 
 use super::push_log::{LoggedPush, read_push_log};
@@ -33,6 +34,8 @@ pub struct CollectedRepository {
 struct Manifest {
     #[serde(default)]
     accounts: Vec<String>,
+    #[serde(default)]
+    unlisted_accounts: Vec<UnlistedAccount>,
 }
 
 #[derive(Deserialize)]
@@ -45,22 +48,27 @@ struct CollectionRecord {
     failure: Option<String>,
 }
 
-/// Give the accounts the manifest names, or each account folder when it names none.
-pub fn accounts(evidence: &Path) -> Result<Vec<String>, String> {
+/// Give the accounts the manifest names, or each account folder when it names none, and the accounts
+/// whose repositories could not be listed.
+pub fn accounts(evidence: &Path) -> Result<(Vec<String>, Vec<UnlistedAccount>), String> {
     let manifest = evidence.join("manifest.json");
     if manifest.is_file() {
         let read: Manifest = serde_json::from_str(&read_text(&manifest)?).map_err(|error| format!("{}: {error}", manifest.display()))?;
         if !read.accounts.is_empty() {
-            return Ok(read.accounts);
+            return Ok((read.accounts, read.unlisted_accounts));
         }
     }
-    account_folders(evidence)
+    Ok((account_folders(evidence)?, Vec::new()))
 }
 
 /// Give each account folder the evidence holds, in name order.
 pub fn account_folders(evidence: &Path) -> Result<Vec<String>, String> {
-    let listed = fs::read_dir(evidence).map_err(|error| format!("{}: {error}", evidence.display()))?;
-    let mut folders: Vec<String> = listed.filter_map(Result::ok).filter(|entry| entry.path().is_dir()).filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    let mut folders = Vec::new();
+    for (name, path) in entries(evidence)? {
+        if fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?.is_dir() {
+            folders.push(name);
+        }
+    }
     folders.sort();
     Ok(folders)
 }
@@ -68,8 +76,7 @@ pub fn account_folders(evidence: &Path) -> Result<Vec<String>, String> {
 /// Read every repository an account's folder holds any evidence file of, none left out.
 pub fn repositories(evidence: &Path, account: &str) -> Result<Vec<CollectedRepository>, String> {
     let folder = evidence.join(account);
-    let listed = fs::read_dir(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let file_names: Vec<String> = listed.filter_map(Result::ok).filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    let file_names: Vec<String> = entries(&folder)?.into_iter().map(|(name, _)| name).collect();
     let names: BTreeSet<String> = file_names.iter().filter_map(|file| [PUSH_LOG, COLLECT_RECORD, BUNDLE].iter().find_map(|ending| file.strip_suffix(ending))).map(String::from).collect();
     Ok(names.into_iter().map(|name| repository(&folder, account, name)).collect())
 }
@@ -100,6 +107,17 @@ fn repository(folder: &Path, account: &str, name: String) -> CollectedRepository
         repository.not_checked = Some("it was collected as holding no commits, yet its push log holds pushes".into());
     }
     repository
+}
+
+/// Give every entry a folder lists by name and path, or the first that could not be read.
+fn entries(folder: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).map_err(|error| format!("{}: {error}", folder.display()))? {
+        let entry = entry.map_err(|error| format!("{}: an entry could not be read: {error}", folder.display()))?;
+        let name = entry.file_name().into_string().map_err(|name| format!("{}: {} is not a name saw wrote", folder.display(), name.to_string_lossy()))?;
+        found.push((name, entry.path()));
+    }
+    Ok(found)
 }
 
 fn read_text(file: &Path) -> Result<String, String> {

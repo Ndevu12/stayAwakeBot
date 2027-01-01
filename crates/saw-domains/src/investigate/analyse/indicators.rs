@@ -57,7 +57,7 @@ pub fn indicators(repositories: &[RepositoryInvestigation], sha256_of: &BTreeMap
         }
         for event in repository.events.iter().filter(|event| event.pushed_a_payload()) {
             if let Some(actor) = &event.actor {
-                add(IndicatorKind::Actor, actor, &name, &signatures_of(&event.first_arrival_of), Some(&event.time));
+                add(IndicatorKind::Actor, actor, &name, &signatures_of(&event.first_arrival_of), earliest(std::iter::once(event)));
             }
         }
     }
@@ -72,8 +72,10 @@ pub fn indicators(repositories: &[RepositoryInvestigation], sha256_of: &BTreeMap
         .collect()
 }
 
+/// Give the earliest of the events' times, None when any of them is not a readable time.
 fn earliest<'a>(events: impl Iterator<Item = &'a PushEvent>) -> Option<&'a str> {
-    events.min_by_key(|event| utc_microseconds(&event.time)).map(|event| event.time.as_str())
+    let times: Option<Vec<(i128, &str)>> = events.map(|event| Some((utc_microseconds(&event.time)?, event.time.as_str()))).collect();
+    times?.into_iter().min().map(|(_, time)| time)
 }
 
 fn kind_rank(kind: IndicatorKind) -> u8 {

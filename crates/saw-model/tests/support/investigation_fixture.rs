@@ -45,7 +45,7 @@ fn repository(account: &str, name: &str, state: RepositoryState, refs: Vec<RefSt
     let payload_blobs = if commits.is_empty() && refs.is_empty() {
         Vec::new()
     } else {
-        vec![StoredPayload { blob: PAYLOAD_BLOB.to_string(), signature_ids: texts(&["known-worm-loader"]), confirmed: true, paths: texts(&[PAYLOAD_PATH, "package.json"]), bytes: 4096 }]
+        vec![StoredPayload { blob: PAYLOAD_BLOB.to_string(), signature_ids: texts(&["known-worm-loader"]), confirmed: true, paths: texts(&[PAYLOAD_PATH, "package.json"]), bytes: Some(4096) }]
     };
     RepositoryInvestigation { account: account.to_string(), name: name.to_string(), state, payload_blobs, review_blobs: Vec::new(), carrying_commits: commits, refs, events, unretrievable: Vec::new(), unreachable_blobs: Vec::new(), unknown_arrivals: Vec::new(), unread_versions: 0, not_checked: None, partly_read: None, push_log_from }
 }
@@ -83,7 +83,7 @@ pub fn investigation() -> Investigation {
         vec![carrying(FORGED_MERGE, AUTHORS[1], true)],
         vec![push("2026-11-12T10:05:40Z", "force_push", ACTORS[1], "refs/heads/main", &[], &[], (Some(true), Some(false)), None, PushEffect::RemovedFromTip)],
     );
-    api.review_blobs = vec![StoredPayload { blob: "e".repeat(40), signature_ids: texts(&["oversized-config-line"]), confirmed: false, paths: texts(&["vite.config.js"]), bytes: 9000 }];
+    api.review_blobs = vec![StoredPayload { blob: "e".repeat(40), signature_ids: texts(&["oversized-config-line"]), confirmed: false, paths: texts(&["vite.config.js"]), bytes: Some(9000) }];
     let mut tools = repository(
         "dev-beta",
         "tools",
@@ -101,6 +101,7 @@ pub fn investigation() -> Investigation {
         saw_version: "1.3.0".to_string(),
         evidence_manifest_sha256: "ab".repeat(32),
         accounts: texts(&["example-org", "dev-beta"]),
+        unlisted_accounts: Vec::new(),
         repositories: vec![web, api, tools, notes],
         bursts: vec![ForcePushBurst { actor: ACTORS[1].to_string(), start: "2026-11-12T10:05:00Z".to_string(), count: 3, targets: texts(&["example-org/web:main", "example-org/api:main", "dev-beta/tools:dev"]), removed: 1, pushed_again: 1, brought_new: 0 }],
         entry: Some(Entry { account: "example-org".to_string(), repository: "web".to_string(), time: "2026-11-12T10:00:00Z".to_string(), actor: Some(ACTORS[0].to_string()), reference: "refs/heads/main".to_string(), commit: ENTRY_COMMIT.to_string(), pushed_as: PUSHED_TIP.to_string(), blobs: texts(&[PAYLOAD_BLOB]), how: PushEffect::NewPayload, unknown: None }),

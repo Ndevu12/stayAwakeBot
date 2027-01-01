@@ -39,6 +39,8 @@ pub trait GitFacts {
     fn commit(&self, id: &str) -> Option<CommitFacts>;
     /// Give a stored blob's size and the sha256 of its content.
     fn blob_file(&self, blob: &str) -> Option<BlobFile>;
+    /// Give each question these facts could not answer, in the order asked.
+    fn faults(&self) -> Vec<String>;
 }
 
 /// Each commit's tree blobs among the carried ones, asked of git once per commit.
@@ -99,5 +101,9 @@ impl GitFacts for NoRepository {
 
     fn blob_file(&self, _blob: &str) -> Option<BlobFile> {
         None
+    }
+
+    fn faults(&self) -> Vec<String> {
+        Vec::new()
     }
 }

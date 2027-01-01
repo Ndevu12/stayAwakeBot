@@ -64,7 +64,7 @@ pub fn bursts(repositories: &[RepositoryInvestigation]) -> Vec<ForcePushBurst> {
 }
 
 /// Give the first arrival of infected content: an arrival whose push cannot be named, one with no time
-/// first, at the earliest time the log shows infected content, else the earliest push that brought it.
+/// first, at the earliest time the log shows infected content, else the earliest push that brought a payload.
 pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
     let known = earliest_known_arrival(repositories);
     let unknowns = repositories.iter().flat_map(|repository| repository.unknown_arrivals.iter().map(move |arrival| (repository, arrival)));
@@ -88,12 +88,12 @@ pub fn entry(repositories: &[RepositoryInvestigation]) -> Option<Entry> {
     })
 }
 
-/// Give the earliest fully read push in any repository that brought new content or a new payload.
+/// Give the earliest fully read push in any repository that brought a new payload.
 fn earliest_known_arrival(repositories: &[RepositoryInvestigation]) -> Option<(i128, Entry)> {
     let mut earliest: Option<(i128, Entry)> = None;
     for repository in repositories {
         for event in &repository.events {
-            if event.unknown.is_some() || !BRINGS_NEW.contains(&event.effect) {
+            if event.unknown.is_some() || !event.new_payload {
                 continue;
             }
             let Some(at) = utc_microseconds(&event.time) else { continue };

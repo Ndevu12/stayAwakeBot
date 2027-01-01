@@ -47,11 +47,15 @@ fn three_force_pushes_by_one_account_within_two_minutes_are_a_burst() {
 }
 
 #[test]
-fn the_entry_is_the_earliest_known_push_that_brought_new_content() {
+fn the_entry_is_the_earliest_known_push_that_brought_a_payload() {
     let mut unknown = event("push", "early", "2025-01-01T00:00:00Z", PushEffect::NewPayload);
     unknown.unknown = Some("pushed commit not retrievable".into());
     let one = repository("one", RepositoryState::InfectedNow, vec![unknown, event("push", "late", "2025-01-03T00:00:00Z", PushEffect::NewPayload)]);
-    let two = repository("two", RepositoryState::InfectedNow, vec![event("push", "x", "2025-01-01T12:00:00Z", PushEffect::RePushed), event("pr_merge", "zero", "2025-01-02T00:00:00Z", PushEffect::NewContentViaMerge)]);
+    let mut carrier_only = event("pr_merge", "editor", "2025-01-01T06:00:00Z", PushEffect::NewContentViaMerge);
+    carrier_only.first_arrival_of = vec!["t".repeat(40)];
+    let mut merged = event("pr_merge", "zero", "2025-01-02T00:00:00Z", PushEffect::NewContentViaMerge);
+    (merged.new_payload, merged.first_arrival_of) = (true, vec!["p".repeat(40)]);
+    let two = repository("two", RepositoryState::InfectedNow, vec![carrier_only, event("push", "x", "2025-01-01T12:00:00Z", PushEffect::RePushed), merged]);
     let found = entry(&[one, two]).expect("an entry");
     assert_eq!((found.repository.as_str(), found.actor.as_deref(), found.how), ("two", Some("zero"), PushEffect::NewContentViaMerge));
     assert_eq!(entry(&[repository("three", RepositoryState::Clean, Vec::new())]), None);
@@ -64,13 +68,16 @@ fn each_rule_puts_a_repository_at_risk_with_its_reason() {
     let pushed_to = repository("pushed-to", RepositoryState::Clean, vec![event("push", "mallory", "2025-01-02T00:00:00Z", PushEffect::None)]);
     let mut pulled = repository("pulled", RepositoryState::CompromisedHistory, Vec::new());
     pulled.refs = vec![RefState { reference: "refs/pull/3/head".into(), commit: "d".repeat(40), tip_blobs: Vec::new(), history_carries: true }];
+    let mut partly_pulled = pulled.clone();
+    (partly_pulled.name, partly_pulled.partly_read) = ("partly-pulled".into(), Some("its copy could not be fully read".into()));
     let workflows = repository("workflows", RepositoryState::Clean, Vec::new());
     let mut sharing = repository("sharing", RepositoryState::ResidueOnly, Vec::new());
     sharing.carrying_commits = vec![carrying("c")];
     let weak = BTreeMap::from([("acct/workflows".to_string(), vec!["refs/heads/main".to_string()])]);
-    let found = at_risk(&[infected, pushed_to, pulled, workflows, sharing], &weak);
+    let found = at_risk(&[infected, pushed_to, pulled, partly_pulled, workflows, sharing], &weak);
     let reasons: BTreeMap<String, Vec<String>> = found.into_iter().map(|risk| (risk.repository, risk.reasons)).collect();
-    assert_eq!(reasons.keys().collect::<Vec<_>>(), ["pulled", "pushed-to", "sharing", "workflows"]);
+    assert_eq!(reasons.keys().collect::<Vec<_>>(), ["partly-pulled", "pulled", "pushed-to", "sharing", "workflows"]);
+    assert_eq!(reasons["partly-pulled"], ["pull request ref refs/pull/3/head carries a worm's blob"], "case 1");
     assert_eq!(reasons["pushed-to"], ["mallory pushed to it before, and pushed a new payload to acct/infected"]);
     assert_eq!(reasons["pulled"], ["pull request ref refs/pull/3/head carries a worm's blob while every branch tip is clean"]);
     assert_eq!(reasons["workflows"], ["a workflow on refs/heads/main runs on outsiders' events with the repository's secrets"]);
@@ -80,7 +87,7 @@ fn each_rule_puts_a_repository_at_risk_with_its_reason() {
 #[test]
 fn indicators_name_blobs_files_commits_actors_and_file_names() {
     let mut infected = repository("infected", RepositoryState::InfectedNow, vec![event("push", "mallory", "2025-01-01T00:00:00Z", PushEffect::NewPayload)]);
-    infected.payload_blobs = vec![StoredPayload { blob: "p".repeat(40), signature_ids: vec!["sig".into()], confirmed: true, paths: vec!["src/postcss.config.mjs".into()], bytes: 9 }];
+    infected.payload_blobs = vec![StoredPayload { blob: "p".repeat(40), signature_ids: vec!["sig".into()], confirmed: true, paths: vec!["src/postcss.config.mjs".into()], bytes: Some(9) }];
     infected.carrying_commits = vec![carrying("c")];
     infected.events[0].brought_commits = vec!["c".repeat(40)];
     let found = indicators(&[infected], &BTreeMap::from([("p".repeat(40), "f".repeat(64))]));

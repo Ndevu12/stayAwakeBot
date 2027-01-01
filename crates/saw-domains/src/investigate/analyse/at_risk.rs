@@ -41,13 +41,15 @@ fn pushers_of_a_payload_elsewhere(repository: &RepositoryInvestigation, reposito
     given.into_iter().collect()
 }
 
-/// Name each pull request ref that carries a worm's blob while no branch tip does.
+/// Name each pull request ref that carries a worm's blob while no branch tip does, saying the tips are
+/// clean only after a complete reading.
 fn pull_requests_carrying(repository: &RepositoryInvestigation) -> Vec<String> {
     if matches!(repository.state, RepositoryState::InfectedNow | RepositoryState::TracesAtTip) {
         return Vec::new();
     }
+    let tips_read = if repository.partly_read.is_none() { " while every branch tip is clean" } else { "" };
     let carrying = repository.refs.iter().filter(|state| state.reference.starts_with(PULL_REQUESTS));
-    carrying.map(|state| format!("pull request ref {} carries a worm's blob while every branch tip is clean", state.reference)).collect()
+    carrying.map(|state| format!("pull request ref {} carries a worm's blob{tips_read}", state.reference)).collect()
 }
 
 /// Name each infected repository that holds a carrying commit this one also holds.
