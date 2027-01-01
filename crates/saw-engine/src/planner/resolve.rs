@@ -81,6 +81,7 @@ impl LocalPlanner<'_> {
         let discovered = if shape.is_file { Discovered::default() } else { self.discover_local_repos(std::slice::from_ref(pattern)) };
         let asked = asked_about(spelled);
         let mut named_is_unreadable = false;
+        let only_repositories = self.walk_start(pattern).as_ref() == Some(&named) && !discovered.holds_more && discovered.unreadable.is_empty();
         for unreadable in discovered.unreadable {
             if was_asked_about(&unreadable, &asked) {
                 candidates.push(PlannedTarget::whole(unreadable, TargetKind::Directory));
@@ -91,7 +92,11 @@ impl LocalPlanner<'_> {
         }
         if !discovered.repositories.is_empty() {
             if self.judges_what_no_repository_holds && shape.is_dir && !named_is_unreadable && !discovered.repositories.contains(&real_path(&named)) {
-                candidates.push(PlannedTarget { repositories_apart: discovered.repositories.clone(), ..self.a_directory(&named) });
+                let (folder, here) = (self.a_directory(&named), real_path(&named));
+                if !only_repositories || folder.within.is_some() {
+                    let repositories_apart = discovered.repositories.iter().filter(|repository| repository.starts_with(&here)).cloned().collect();
+                    candidates.push(PlannedTarget { repositories_apart, ..folder });
+                }
             }
             candidates.extend(discovered.repositories.into_iter().map(|folder| self.discovered_target(folder)));
         } else if !named_is_unreadable && shape.is_dir {

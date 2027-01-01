@@ -7,12 +7,11 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 /// Walk a folder top-down without entering a linked folder: visit each folder before the folders
-/// under it, in the order the system lists them. Takes the folder to start at, the visitor, given
-/// each folder and the names of the folders in it to keep the ones to enter, and the receiver of
-/// each folder that could not be listed, with the error.
-pub fn walk_folders(start: &Path, visit: &mut dyn FnMut(&Path, &mut Vec<OsString>), unlisted: &mut dyn FnMut(&Path, io::Error)) {
-    walk(start, false, &mut |folder, folders, _| {
-        visit(folder, folders);
+/// under it, in the order the system lists them. The visitor is given each folder, the names of the
+/// folders in it to keep the ones to enter, and the names of everything else in it.
+pub fn walk_folders(start: &Path, visit: &mut dyn FnMut(&Path, &mut Vec<OsString>, &[OsString]), unlisted: &mut dyn FnMut(&Path, io::Error)) {
+    walk(start, false, &mut |folder, folders, others| {
+        visit(folder, folders, &others);
         ControlFlow::Continue(())
     }, unlisted);
 }

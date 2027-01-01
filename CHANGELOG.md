@@ -35,6 +35,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 
+- `saw scan <folder>` of a folder that holds only repositories lists those alone again and ends with their verdict. It showed the folder itself as `ERROR` and called the scan incomplete.
 - `saw fix --progress=jsonl` writes its progress events again and keeps the text for people off that stream. A run that stops early says why there.
 - `saw fix` shows what it scans while it scans. It was silent until the first repository was done.
 - A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
