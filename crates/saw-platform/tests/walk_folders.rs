@@ -18,7 +18,7 @@ fn each_folder_is_visited_before_the_folders_under_it_and_only_where_the_visitor
     let mut unlisted = Vec::new();
     walk_folders(
         &tree,
-        &mut |folder, folders| {
+        &mut |folder, folders, _| {
             visited.push(folder.strip_prefix(&tree).unwrap().to_path_buf());
             folders.retain(|name| name != "skipped");
         },
@@ -47,7 +47,7 @@ fn a_linked_folder_is_listed_and_not_entered_and_an_unlistable_folder_is_reporte
     let (mut visited, mut named, mut unlisted) = (Vec::new(), Vec::new(), Vec::new());
     walk_folders(
         &tree,
-        &mut |folder, folders| {
+        &mut |folder, folders, _| {
             visited.push(folder.to_path_buf());
             named.extend(folders.iter().cloned());
         },
@@ -66,6 +66,6 @@ fn a_start_that_is_no_folder_is_reported_unlisted() {
     let isolated = Isolated::new("walk-folders-file").unwrap();
     let file = isolated.file("only.txt", b"x").unwrap();
     let mut unlisted = Vec::new();
-    walk_folders(&file, &mut |_, _| panic!("a file is not visited"), &mut |folder, _| unlisted.push(folder.to_path_buf()));
+    walk_folders(&file, &mut |_, _, _| panic!("a file is not visited"), &mut |folder, _| unlisted.push(folder.to_path_buf()));
     assert_eq!(unlisted, [file]);
 }

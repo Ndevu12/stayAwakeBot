@@ -34,6 +34,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 
+- `saw scan <folder>` of a folder that holds only repositories lists those alone again and ends with their verdict. It showed the folder itself as `ERROR` and called the scan incomplete.
 - A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
