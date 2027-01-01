@@ -15,9 +15,9 @@ pub fn state_words(state: RepositoryState) -> &'static str {
     match state {
         RepositoryState::InfectedNow => "infected now: a branch or tag tip holds a payload",
         RepositoryState::TracesAtTip => "traces of a known worm at a branch or tag tip, with no payload",
-        RepositoryState::CompromisedHistory => "compromised history: a payload is in the past commits of a branch or tag, not at its tip",
-        RepositoryState::ResidueOnly => "residue only: pull request refs or overwritten commits hold it",
-        RepositoryState::Review => "needs review: a finding the engine did not confirm",
+        RepositoryState::CompromisedHistory => "compromised history: infected content is in the past commits of a branch or tag, not at its tip",
+        RepositoryState::ResidueOnly => "residue only: infected content is held outside every branch and tag",
+        RepositoryState::Review => "needs review: unconfirmed signs of infection",
         RepositoryState::NotChecked => "could not be checked: its evidence is missing or unreadable",
         RepositoryState::Clean => "clean",
     }

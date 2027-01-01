@@ -3,14 +3,15 @@
 
 use crate::safe_text::without_control_characters;
 
-/// Write one record and its `\r\n` line end, a lone empty field written as `""`.
+/// Write one record and its `\r\n` line end, a lone field left empty written as `""`.
 pub fn record<S: AsRef<str>>(fields: &[S]) -> String {
-    let mut line = if let [only] = fields
-        && only.as_ref().is_empty()
+    let cells: Vec<String> = fields.iter().map(|field| spreadsheet_safe(&without_control_characters(field.as_ref()))).collect();
+    let mut line = if let [only] = &cells[..]
+        && only.is_empty()
     {
         "\"\"".to_string()
     } else {
-        fields.iter().map(|field| quoted_when_needed(&spreadsheet_safe(&without_control_characters(field.as_ref())))).collect::<Vec<_>>().join(",")
+        cells.iter().map(|cell| quoted_when_needed(cell)).collect::<Vec<_>>().join(",")
     };
     line.push_str("\r\n");
     line

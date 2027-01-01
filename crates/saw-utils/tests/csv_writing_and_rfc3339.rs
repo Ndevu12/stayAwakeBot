@@ -12,6 +12,16 @@ fn every_cell_is_kept_from_a_spreadsheet_formula_and_loses_its_control_character
 }
 
 #[test]
+fn a_lone_field_left_empty_once_its_control_characters_go_is_still_one_field() {
+    for (case, field) in [(1, ""), (2, "\r\n"), (3, "\u{1b}\u{7}")] {
+        let written = record(&[field]);
+        assert_eq!(written, "\"\"\r\n", "case {case}");
+        let read: Vec<Vec<String>> = saw_utils::csv::rows(&written).map(|row| row.unwrap()).collect();
+        assert_eq!(read, [vec![String::new()]], "case {case}");
+    }
+}
+
+#[test]
 fn only_a_whole_rfc3339_time_is_read() {
     assert_eq!(utc_microseconds("1970-01-01T00:00:00Z"), Some(0));
     assert_eq!(utc_microseconds("2025-01-01T00:10:00Z"), Some(1_735_690_200_000_000));

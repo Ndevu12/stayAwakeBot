@@ -7,7 +7,7 @@ mod investigation_fixture;
 use std::fs;
 use std::path::Path;
 
-use saw_model::documents::investigation::Investigation;
+use saw_model::documents::investigation::{Indicator, IndicatorKind, Investigation};
 use saw_platform::sandbox::Isolated;
 use saw_present::investigation_output::stix_ids::name_based_uuid;
 use saw_present::investigation_output::{INDICATOR_COLUMNS, REDACTED_FOLDER, TIMELINE_COLUMNS, rendered_reports, write_report_folder};
@@ -152,8 +152,8 @@ fn the_incident_names_the_entry_and_every_repository_state_in_plain_words() {
     assert!(incident.contains(&format!("The first bad change is commit `{}` on `refs/heads/main` in `example-org/web`, pushed by `dev-alpha`", &ENTRY_COMMIT[..12])), "{incident}");
     for (repository, state) in [
         ("example-org/web", "infected now: a branch or tag tip holds a payload"),
-        ("example-org/api", "compromised history: a payload is in the past commits of a branch or tag, not at its tip"),
-        ("dev-beta/tools", "residue only: pull request refs or overwritten commits hold it"),
+        ("example-org/api", "compromised history: infected content is in the past commits of a branch or tag, not at its tip"),
+        ("dev-beta/tools", "residue only: infected content is held outside every branch and tag"),
         ("dev-beta/notes", "clean"),
     ] {
         assert!(incident.contains(&format!("| `{repository}` | {state} |")), "{repository} {state}\n{incident}");
@@ -162,8 +162,63 @@ fn the_incident_names_the_entry_and_every_repository_state_in_plain_words() {
     assert_eq!(headings, ["## What happened", "## Entry", "## Spread", "## Now", "## At risk", "## Clean-up order", "## What only GitHub Support can do"]);
     assert!(!incident.to_lowercase().contains("rotate"));
     assert!(incident.contains("- `dev-beta/tools`: part of its history could not be checked: 3 stored versions could not be read."), "{incident}");
-    assert!(incident.contains("- `example-org/api`: `vite.config.js` needs review: a finding the engine did not confirm (`oversized-config-line`)."), "{incident}");
+    assert!(incident.contains("- `example-org/api`: `vite.config.js` needs review: unconfirmed signs of infection (`oversized-config-line`)."), "{incident}");
     assert!(report("incident.html").contains("part of its history could not be checked"));
     let document = report("investigation.json");
     assert!(document.contains("\"unread_versions\": 3") && document.contains("\"review_blobs\""), "{document}");
+}
+
+#[test]
+fn the_redacted_copy_names_no_investigated_account_or_owner_even_inside_a_path_or_a_reason() {
+    let isolated = Isolated::new("investigation-redacted-owners").unwrap();
+    let mut shared = investigation();
+    shared.repositories[0].payload_blobs[0].paths.push(format!("src/{}.js", ACTORS[0]));
+    shared.repositories[1].partly_read = Some(format!("its copy of {}/api could not be fully read", "example-org"));
+    shared.indicators.push(Indicator { kind: IndicatorKind::FileName, value: format!("{}.js", ACTORS[0]), first_seen: None, repositories: vec!["example-org/web".into()], signature_ids: Vec::new() });
+    let folder = write_report_folder(&isolated.root().join("case"), &shared).unwrap().join(REDACTED_FOLDER);
+    for (case, name) in REPORTS.iter().enumerate() {
+        let text = fs::read_to_string(folder.join(name)).unwrap().to_lowercase();
+        assert!(!text.contains("example-org") && !ACTORS.iter().any(|real| text.contains(real)), "case {case}");
+    }
+}
+
+#[test]
+fn a_stix_object_keeps_its_created_time_from_run_to_run_and_every_time_has_milliseconds() {
+    let bundle_of = |generated_at: &str| {
+        let mut run = investigation();
+        run.generated_at = generated_at.to_string();
+        let rendered = rendered_reports(&run).unwrap().into_iter().find(|(file, _)| *file == "indicators.stix.json").unwrap().1;
+        loads(&rendered).unwrap()
+    };
+    let created_of = |bundle: &Value| -> Vec<(String, String)> {
+        let objects = bundle.get("objects").unwrap();
+        objects.as_list().unwrap().iter().map(|object| (object.get("id").unwrap().as_text().unwrap().to_string(), object.get("created").unwrap().as_text().unwrap().to_string())).collect()
+    };
+    let (first, later) = (bundle_of("2026-12-31T09:00:00+00:00"), bundle_of("2027-01-05T18:30:00.25+00:00"));
+    let later_created: std::collections::BTreeMap<String, String> = created_of(&later).into_iter().collect();
+    for (case, (id, created)) in created_of(&first).into_iter().enumerate() {
+        assert!(later_created.get(&id).is_none_or(|again| *again == created), "case {case}");
+    }
+    let millisecond_utc = |time: &str| time.len() == 24 && time.ends_with('Z') && time.as_bytes()[19] == b'.';
+    for (case, bundle) in [first, later].iter().enumerate() {
+        for object in bundle.get("objects").unwrap().as_list().unwrap().iter() {
+            for field in ["created", "modified", "valid_from", "published"] {
+                assert!(object.get(field).is_none_or(|time| millisecond_utc(time.as_text().unwrap())), "case {case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_misp_attribute_id_belongs_to_its_event() {
+    let uuids_of = |generated_at: &str| -> Vec<String> {
+        let mut run = investigation();
+        run.generated_at = generated_at.to_string();
+        let rendered = rendered_reports(&run).unwrap().into_iter().find(|(file, _)| *file == "indicators.misp.json").unwrap().1;
+        let event = loads(&rendered).unwrap().get("Event").unwrap();
+        event.get("Attribute").unwrap().as_list().unwrap().iter().map(|attribute| attribute.get("uuid").unwrap().as_text().unwrap().to_string()).collect()
+    };
+    let (first, again, later) = (uuids_of("2026-12-31T09:00:00Z"), uuids_of("2026-12-31T09:00:00Z"), uuids_of("2027-01-05T18:30:00Z"));
+    assert_eq!(first, again, "case 1");
+    assert!(first.iter().all(|uuid| !later.contains(uuid)), "case 2");
 }

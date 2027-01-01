@@ -6,7 +6,7 @@ mod investigation_fixture;
 
 use std::fs;
 
-use saw_model::documents::investigation::{Investigation, PushEffect, RefState, RepositoryState, UnknownArrival, UnknownArrivalReason};
+use saw_model::documents::investigation::{Investigation, PushEffect, RefState, RepositoryState, UnlistedAccount, UnknownArrival, UnknownArrivalReason};
 use saw_platform::sandbox::Isolated;
 use saw_present::investigation_output::{rendered_reports, repository_lines, write_report_folder};
 
@@ -122,6 +122,7 @@ fn other_refs_and_unreachable_blobs_get_their_steps_each_commit_is_named_once_an
     assert!(incident.contains(&format!("The first bad change is commit `{}`", &ENTRY_COMMIT[..12])) && incident.contains(&format!("Pushed as commit `{}`.", &PUSHED_TIP[..12])), "{incident}");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_report_folder_is_made_new_and_never_through_an_entry_already_there() {
     let isolated = Isolated::new("investigation-report-folder").unwrap();
@@ -190,4 +191,24 @@ fn a_suggested_command_quotes_the_repository_it_names() {
         assert!(text.contains(quoted) && !text.contains("--repo dev-beta/tools;"), "{name}: {text}");
     }
     assert!(repository_lines(&found).iter().any(|line| line.contains(quoted)), "{:?}", repository_lines(&found));
+}
+
+#[test]
+fn an_unread_repository_or_an_unlisted_account_never_reads_as_no_infected_push() {
+    let mut unread = investigation();
+    unread.entry = None;
+    unread.repositories[0].state = RepositoryState::NotChecked;
+    unread.repositories[0].not_checked = Some("its copy could not be opened".into());
+    let mut unlisted = investigation();
+    unlisted.entry = None;
+    unlisted.unlisted_accounts = vec![UnlistedAccount { account: "example-org".into(), reason: "GitHub did not answer".into() }];
+    for (case, shown) in [(1, &unread), (2, &unlisted)] {
+        let incident = report(shown, "incident.md");
+        assert!(!incident.contains("No push in GitHub's push log brought"), "case {case}");
+        assert!(incident.contains("No arrival of infected content could be established from the evidence that could be read."), "case {case}");
+    }
+    let incident = report(&unlisted, "incident.md");
+    assert!(incident.contains("These accounts' repositories could not be listed, so this investigation does not cover them: `example-org`."), "case 2");
+    let lines = repository_lines(&unlisted);
+    assert_eq!(lines.last().map(String::as_str), Some("example-org: could not be checked: its repositories could not be listed: GitHub did not answer; run saw investigate on it again."), "case 2");
 }

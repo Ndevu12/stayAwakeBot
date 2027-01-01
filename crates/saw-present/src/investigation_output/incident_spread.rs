@@ -80,6 +80,6 @@ pub fn at_risk(investigation: &Investigation) -> Section {
         .iter()
         .map(|risk| [vec![value(format!("{}/{}", risk.account, risk.repository)), words(": "), prose(risk.reasons.join("; "))]].concat())
         .collect();
-    let blocks = if items.is_empty() { vec![Block::Paragraph(sentence("No repository investigated is at risk by saw's rules."))] } else { vec![Block::Items(items)] };
+    let blocks = if items.is_empty() { vec![Block::Paragraph(sentence("No additional risk was identified in the repositories investigated."))] } else { vec![Block::Items(items)] };
     Section { heading: "At risk".to_string(), blocks }
 }

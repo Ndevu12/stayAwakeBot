@@ -1,6 +1,6 @@
 #![cfg(unix)]
 //! `saw investigate --from` analyses an evidence folder with no network: it writes the report folder
-//! beside the evidence, and refuses a folder whose files changed after collection.
+//! under `~/saw-investigations`, and refuses a folder whose files changed after collection.
 
 mod support;
 #[allow(dead_code)]
@@ -71,6 +71,7 @@ fn a_named_repository_is_refused_beside_from_and_when_it_is_not_owner_and_name()
         (vec!["--repo", "your-org/web", "--from", "evidence"], "--from reads the accounts and repositories its evidence folder holds: leave out --org, --user and --repo."),
         (vec!["--repo", "web"], "--repo takes OWNER/NAME, not web"),
         (vec!["--org", "your-org", "--repo", "your-org/web/extra"], "--repo takes OWNER/NAME, not your-org/web/extra"),
+        (vec!["--repo", "your-org/.."], "--repo takes OWNER/NAME, not your-org/.."),
     ] {
         let argv: Vec<&str> = ["investigate"].into_iter().chain(args.iter().copied()).collect();
         let done = run_in(Path::new(SAW), &argv, &case, &home.variables());
@@ -105,4 +106,54 @@ fn a_hostile_file_name_or_account_in_the_evidence_reaches_the_terminal_without_h
         assert!(!done.success() && done.said().contains("PWNED"), "{}", done.said());
         assert!(!done.said().contains(hidden), "{:?}", done.said());
     }
+}
+
+#[test]
+fn an_output_folder_inside_the_evidence_or_holding_an_earlier_investigation_is_refused_before_anything_is_written() {
+    let home = Home::new(Isolated::new("investigate-output-refused").unwrap());
+    let isolated = &home.sandbox;
+    let case = isolated.folder("case").unwrap();
+    let evidence = case.join("evidence");
+    let repo = repository(isolated, "web");
+    let root = committed(isolated, &repo, &[("README.md", Some("web\n"))], "start");
+    collected(isolated, &repo, &evidence, "acct", "web", &format!("[{}]", logged("push", "dev", "2025-01-01T00:10:00Z", NO_COMMIT, &root)));
+    manifested(&evidence, &["acct"]);
+    let evidence_text = evidence.display().to_string();
+    let inside = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text, "-o", &evidence_text], &case, &home.variables());
+    assert!(!inside.success() && inside.said().contains("is inside the evidence folder it would report on"), "case 1: {}", inside.said());
+    assert!(!evidence.join("report").exists(), "case 1");
+    let manifest = fs::read(evidence.join("manifest.json")).unwrap();
+    let again = run_in(Path::new(SAW), &["investigate", "--org", "your-org", "-o", "."], &case, &home.variables());
+    assert!(!again.success() && again.said().contains("evidence is already there") && !again.said().contains("goes online"), "case 2: {}", again.said());
+    assert_eq!(fs::read(evidence.join("manifest.json")).unwrap(), manifest, "case 2");
+}
+
+#[test]
+fn the_output_option_names_its_one_default() {
+    let home = Home::new(Isolated::new("investigate-output-help").unwrap());
+    let case = home.sandbox.folder("case").unwrap();
+    let done = run_in(Path::new(SAW), &["investigate", "--help"], &case, &home.variables());
+    let shown = format!("{}{}", String::from_utf8_lossy(&done.stdout), done.said());
+    assert!(shown.contains("~/saw-investigations") && !shown.contains("beside the evidence"), "case 1: {shown}");
+}
+
+#[test]
+fn an_account_whose_repositories_could_not_be_listed_keeps_the_run_from_reading_clean() {
+    let home = Home::new(Isolated::new("investigate-unlisted-account").unwrap());
+    let isolated = &home.sandbox;
+    let case = isolated.folder("case").unwrap();
+    let evidence = case.join("evidence");
+    let repo = repository(isolated, "web");
+    let root = committed(isolated, &repo, &[("README.md", Some("web\n"))], "start");
+    collected(isolated, &repo, &evidence, "acct", "web", &format!("[{}]", logged("push", "dev", "2025-01-01T00:10:00Z", NO_COMMIT, &root)));
+    manifested(&evidence, &["acct"]);
+    let evidence_text = evidence.display().to_string();
+    let clean = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
+    assert!(clean.success(), "case 1: {}", clean.said());
+    let mut manifest = saw_model::documents::evidence_manifest::EvidenceManifest::from_json(&fs::read(evidence.join("manifest.json")).unwrap()).unwrap();
+    manifest.unlisted_accounts.push(saw_model::documents::evidence_manifest::UnlistedAccount { account: "acct".into(), reason: "GitHub did not answer".into() });
+    fs::write(evidence.join("manifest.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    let unlisted = run_in(Path::new(SAW), &["investigate", "--from", &evidence_text], &case, &home.variables());
+    let printed = String::from_utf8_lossy(&unlisted.stdout);
+    assert!(!unlisted.success() && printed.contains(": could not be checked: its repositories could not be listed: GitHub did not answer;"), "case 2: {}", unlisted.said());
 }

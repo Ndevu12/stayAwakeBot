@@ -34,7 +34,7 @@ pub fn cleanup_order(investigation: &Investigation) -> Block {
 }
 
 fn first_steps(investigation: &Investigation) -> Vec<Line> {
-    let mut step = vec![words("Do not change any password, token or key yet. First clear every machine that pushed to these repositories: run "), value("saw harden"), words(", then "), value("saw audit"), words(", on each.")];
+    let mut step = vec![words("Do not change any password or key yet. First clear every machine that pushed to these repositories: run "), value("saw harden"), words(", then "), value("saw audit"), words(", on each.")];
     let pushers = investigation.payload_pushers();
     if !pushers.is_empty() {
         step.push(words(" These accounts pushed a payload, so the machines they pushed from are infected: "));
@@ -82,7 +82,7 @@ fn repository_steps(repository: &RepositoryInvestigation) -> Vec<Line> {
 
 fn last_steps(investigation: &Investigation) -> Vec<Line> {
     let pushers = investigation.payload_pushers();
-    let mut step = vec![words("Once every machine is clear and every repository reads clean, replace the GitHub tokens and SSH keys of the accounts that pushed here")];
+    let mut step = vec![words("Once every machine is clear and every repository reads clean, replace the passwords and keys the accounts that pushed here use to sign in to GitHub")];
     if !pushers.is_empty() {
         step.push(words(", starting with "));
         step.extend(value_list(&pushers));

@@ -3,30 +3,36 @@
 
 use saw_model::documents::investigation::{Indicator, IndicatorKind, Investigation};
 use saw_utils::data_value::Value;
+use saw_utils::local_time::{Now, iso_text};
+use saw_utils::rfc3339::utc_microseconds;
 
 use super::incident::incident_title;
 use super::json_values::{indented, object, text, texts};
 use super::stix_ids::stix_id;
 use super::words::{indicator_kind_name, indicator_kind_words};
 
+/// When every object whose id stays the same from run to run was created, in STIX's form.
+const STABLE_OBJECTS_CREATED: &str = "2026-12-31T00:00:00.000Z";
+
 /// Write the STIX 2.1 bundle of an investigation's indicators.
 pub fn stix_bundle(investigation: &Investigation) -> Result<String, String> {
     let created = stix_time(&investigation.generated_at);
+    let modified = created.clone().max(STABLE_OBJECTS_CREATED.to_string());
     let identity = stix_id("identity", "saw");
     let run_name = format!("{}|{}", investigation.generated_at, investigation.accounts.join(","));
     let mut objects = vec![object(vec![
         ("type", text("identity")),
         ("spec_version", text("2.1")),
         ("id", text(&identity)),
-        ("created", text(&created)),
-        ("modified", text(&created)),
+        ("created", text(STABLE_OBJECTS_CREATED)),
+        ("modified", text(&modified)),
         ("name", text("saw")),
         ("identity_class", text("system")),
     ])];
     let mut referenced = Vec::new();
     for indicator in investigation.indicators.iter().filter(|indicator| !indicator.kind.context_only()) {
         let id = stix_id("indicator", &format!("{}:{}", indicator_kind_name(indicator.kind), indicator.value));
-        objects.push(indicator_object(indicator, &id, &identity, &created));
+        objects.push(indicator_object(indicator, &id, &identity, &modified));
         referenced.push(id);
     }
     if referenced.is_empty() {
@@ -48,16 +54,16 @@ pub fn stix_bundle(investigation: &Investigation) -> Result<String, String> {
     indented(&bundle)
 }
 
-fn indicator_object(indicator: &Indicator, id: &str, identity: &str, created: &str) -> Value {
+fn indicator_object(indicator: &Indicator, id: &str, identity: &str, modified: &str) -> Value {
     let kind_type = if indicator.kind == IndicatorKind::Actor { "compromised" } else { "malicious-activity" };
-    let valid_from = indicator.first_seen.as_deref().map_or_else(|| created.to_string(), stix_time);
+    let valid_from = indicator.first_seen.as_deref().map_or_else(|| modified.to_string(), stix_time);
     object(vec![
         ("type", text("indicator")),
         ("spec_version", text("2.1")),
         ("id", text(id)),
         ("created_by_ref", text(identity)),
-        ("created", text(created)),
-        ("modified", text(created)),
+        ("created", text(STABLE_OBJECTS_CREATED)),
+        ("modified", text(modified)),
         ("name", text(&format!("{}: {}", indicator_kind_words(indicator.kind), indicator.value))),
         ("indicator_types", texts(&[kind_type])),
         ("pattern", text(&stix_pattern(indicator))),
@@ -82,10 +88,9 @@ pub fn stix_pattern(indicator: &Indicator) -> String {
     }
 }
 
-/// Give a time in the UTC form STIX takes, a `+00:00` offset written as `Z`.
+/// Give an RFC 3339 time in the UTC form STIX takes, to the millisecond, or the time as given.
 fn stix_time(time: &str) -> String {
-    match time.strip_suffix("+00:00") {
-        Some(utc) => format!("{utc}Z"),
-        None => time.to_string(),
-    }
+    let Some(at) = utc_microseconds(time) else { return time.to_string() };
+    let whole = iso_text(&Now { utc_microseconds: at - at.rem_euclid(1_000_000), local_offset_seconds: 0 });
+    format!("{}.{:03}Z", whole.trim_end_matches("+00:00"), at.rem_euclid(1_000_000) / 1_000)
 }

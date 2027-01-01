@@ -19,13 +19,13 @@ use saw_utils::local_time::{Now, iso_text, utc_stamp};
 use saw_utils::safe_text::without_control_characters;
 
 use super::collecting::{NamedAccounts, collected};
+use super::destination::{EVIDENCE_FOLDER, refusal};
 use crate::arguments::Parsed;
 use crate::commands::fix::FixRun;
 
 const NOT_ALL_CLEAN: u8 = 1;
 const REFUSED: u8 = 2;
 const DID_NOT_RUN: u8 = 4;
-const EVIDENCE_FOLDER: &str = "evidence";
 const INVESTIGATIONS_FOLDER: &str = "saw-investigations";
 const GOES_ONLINE: &str = "saw goes online now to copy these accounts' repositories and push logs from GitHub.";
 const NAME_AN_ACCOUNT: &str = "Name what to investigate with --org NAME, --user NAME or --repo OWNER/NAME, or an evidence folder with --from EVIDENCE.";
@@ -55,10 +55,18 @@ fn investigated(parsed: &Parsed, needs: &FixRun<'_>, out: &mut dyn Write, err: &
     match (from, named.is_empty()) {
         (None, true) => return refused(err, NAME_AN_ACCOUNT),
         (Some(_), false) => return refused(err, FROM_NAMES_ITS_ACCOUNTS),
-        (None, false) => writeln!(err, "{GOES_ONLINE}")?,
-        (Some(_), true) => {}
+        _ => {}
     }
     let working_folder = std::env::current_dir()?;
+    if let Some(output) = parsed.path("output") {
+        let evidence_from = from.map(|from| working_folder.join(from));
+        if let Some(why) = refusal(&working_folder.join(output), evidence_from.as_deref(), !named.is_empty()) {
+            return refused(err, &format!("saw investigate: {why}"));
+        }
+    }
+    if from.is_none() {
+        writeln!(err, "{GOES_ONLINE}")?;
+    }
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest { named_config: parsed.path("config"), installed_with: installed_with.as_deref(), working_folder: &working_folder, acts_on: "the evidence", switches: Switches::default() });
     for notice in &resolution.notices {
@@ -132,7 +140,7 @@ pub(super) fn said(to: &mut dyn Write, line: &str) -> io::Result<()> {
 }
 
 fn some_repository_not_clean(investigation: &Investigation) -> bool {
-    investigation.repositories.iter().any(|repository| !matches!(repository.state, RepositoryState::Clean | RepositoryState::Review))
+    !investigation.unlisted_accounts.is_empty() || investigation.repositories.iter().any(|repository| !matches!(repository.state, RepositoryState::Clean | RepositoryState::Review))
 }
 
 fn utc_text(now: Now) -> String {

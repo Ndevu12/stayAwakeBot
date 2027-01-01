@@ -11,9 +11,10 @@ use super::words::indicator_kind_words;
 /// Write the MISP event of an investigation's indicators.
 pub fn misp_event(investigation: &Investigation) -> Result<String, String> {
     let run_name = format!("misp-event|{}|{}", investigation.generated_at, investigation.accounts.join(","));
-    let attributes: Vec<Value> = investigation.indicators.iter().filter_map(attribute).collect();
+    let event_uuid = saw_uuid(&run_name);
+    let attributes: Vec<Value> = investigation.indicators.iter().filter_map(|indicator| attribute(indicator, &event_uuid)).collect();
     let event = object(vec![
-        ("uuid", text(&saw_uuid(&run_name))),
+        ("uuid", text(&event_uuid)),
         ("info", text(&incident_title(investigation))),
         ("date", text(investigation.generated_at.get(..10).unwrap_or(&investigation.generated_at))),
         ("threat_level_id", text("1")),
@@ -38,14 +39,14 @@ pub fn misp_type(kind: IndicatorKind) -> Option<(&'static str, &'static str, boo
     }
 }
 
-fn attribute(indicator: &Indicator) -> Option<Value> {
+fn attribute(indicator: &Indicator, event_uuid: &str) -> Option<Value> {
     let (misp_kind, category, to_ids) = misp_type(indicator.kind)?;
     let mut comment = format!("{}. Seen in {}.", indicator_kind_words(indicator.kind), indicator.repositories.join(", "));
     if !indicator.signature_ids.is_empty() {
         comment.push_str(&format!(" Signatures: {}.", indicator.signature_ids.join(", ")));
     }
     let mut fields = vec![
-        ("uuid", text(&saw_uuid(&format!("misp-attribute|{misp_kind}|{}", indicator.value)))),
+        ("uuid", text(&saw_uuid(&format!("misp-attribute|{event_uuid}|{misp_kind}|{}", indicator.value)))),
         ("type", text(misp_kind)),
         ("category", text(category)),
         ("value", text(&indicator.value)),

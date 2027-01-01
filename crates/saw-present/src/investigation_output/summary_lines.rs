@@ -6,9 +6,12 @@ use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
 use super::words::{full_name, investigate_again, state_words};
 
-/// Give one plain line per repository, in the order the investigation lists them.
+/// Give one plain line per repository, in the order the investigation lists them, then one per
+/// account whose repositories could not be listed.
 pub fn repository_lines(investigation: &Investigation) -> Vec<String> {
-    investigation.repositories.iter().map(repository_line).collect()
+    let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
+    let unlisted = investigation.unlisted_accounts.iter().map(|unlisted| format!("{}: could not be checked: its repositories could not be listed: {}; run saw investigate on it again.", shown(&unlisted.account), shown(&unlisted.reason)));
+    investigation.repositories.iter().map(repository_line).chain(unlisted).collect()
 }
 
 fn repository_line(repository: &RepositoryInvestigation) -> String {

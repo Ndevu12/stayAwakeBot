@@ -60,7 +60,7 @@ fn repository_notes(repository: &RepositoryInvestigation) -> Vec<Line> {
     }
     for blob in &repository.review_blobs {
         let place = [vec![value(&name), words(": ")], value_list(&blob.paths)].concat();
-        notes.push([place, sentence(" needs review: a finding the engine did not confirm ("), value_list(&blob.signature_ids), sentence(").")].concat());
+        notes.push([place, sentence(" needs review: unconfirmed signs of infection ("), value_list(&blob.signature_ids), sentence(").")].concat());
     }
     notes
 }

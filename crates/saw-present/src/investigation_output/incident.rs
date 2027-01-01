@@ -47,8 +47,12 @@ fn what_happened(investigation: &Investigation) -> Section {
     let arrival = match &investigation.entry {
         Some(entry) if entry.unknown.is_some() => [sentence("The first arrival of infected content cannot be named, and no account is named for it. "), earliest_shown(&entry.time)].concat(),
         Some(entry) => [vec![words("Infected content first arrived at "), value(&entry.time), words(" in "), value(format!("{}/{}", entry.account, entry.repository)), words(", pushed by ")], actor_line(entry.actor.as_deref()), sentence(".")].concat(),
-        None => sentence("No push in GitHub's push log brought infected content into these repositories."),
+        None => sentence(no_arrival(investigation)),
     };
+    if !investigation.unlisted_accounts.is_empty() {
+        let unlisted: Vec<&str> = investigation.unlisted_accounts.iter().map(|unlisted| unlisted.account.as_str()).collect();
+        blocks.push(Block::Paragraph([sentence("These accounts' repositories could not be listed, so this investigation does not cover them: "), value_list(&unlisted), sentence(". Run saw investigate on them again.")].concat()));
+    }
     blocks.push(Block::Paragraph(arrival));
     let pushers = investigation.payload_pushers();
     if !pushers.is_empty() {
@@ -66,7 +70,7 @@ fn what_happened(investigation: &Investigation) -> Section {
 
 fn entry(investigation: &Investigation) -> Section {
     let Some(entry) = &investigation.entry else {
-        let blocks = vec![Block::Paragraph(sentence("No push in GitHub's push log brought infected content. The infection may be older than the log, which starts where each repository's row in Now says."))];
+        let blocks = vec![Block::Paragraph(sentence(format!("{} The infection may be older than the log, which starts where each repository's row in Now says.", no_arrival(investigation))))];
         return Section { heading: "Entry".to_string(), blocks };
     };
     let full = format!("{}/{}", entry.account, entry.repository);
@@ -153,5 +157,19 @@ pub fn actor_line(actor: Option<&str>) -> Line {
     match actor {
         Some(login) => vec![value(login)],
         None => sentence("an account the push log does not name"),
+    }
+}
+
+/// Give the sentence for an investigation with no first arrival, claiming no push brought infected
+/// content only once every account was listed and every repository read in full.
+fn no_arrival(investigation: &Investigation) -> &'static str {
+    let read_in_full = investigation.unlisted_accounts.is_empty() && investigation.repositories.iter().all(|repository| repository.state != RepositoryState::NotChecked && repository.partly_read.is_none());
+    let brought_traces = investigation.repositories.iter().flat_map(|repository| &repository.events).any(|event| !event.first_arrival_of.is_empty());
+    if !read_in_full {
+        "No arrival of infected content could be established from the evidence that could be read."
+    } else if brought_traces {
+        "No push in GitHub's push log brought a payload into these repositories."
+    } else {
+        "No push in GitHub's push log brought infected content into these repositories."
     }
 }

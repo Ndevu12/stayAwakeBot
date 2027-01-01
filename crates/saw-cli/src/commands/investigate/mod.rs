@@ -2,6 +2,7 @@
 //! account's evidence from GitHub, analyses it offline and writes the reports.
 
 mod collecting;
+mod destination;
 mod run;
 
 pub use run::run;
@@ -26,7 +27,7 @@ pub fn command() -> Command {
             Opt::repeated(&["--user"], "user", Some("NAME"), "investigate this GitHub user (repeatable)"),
             Opt::repeated(&["--repo"], "repo", Some("OWNER/NAME"), "investigate this repository, alone or beside the accounts named (repeatable)"),
             Opt::value(&["--from"], "from", Some("EVIDENCE"), "analyse this evidence folder, offline, in place of collecting").naming_a_path(),
-            Opt::value(&["-o", "--output"], "output", Some("OUTPUT"), "the folder to write into (default: a new folder under ~/saw-investigations, or beside the evidence with --from)").naming_a_path(),
+            Opt::value(&["-o", "--output"], "output", Some("OUTPUT"), "a new folder to write into (default: a new folder under ~/saw-investigations)").naming_a_path(),
             shared_options::config(),
         ],
         ..Command::default()

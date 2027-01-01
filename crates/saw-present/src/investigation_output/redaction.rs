@@ -1,5 +1,5 @@
-//! Gives the investigation for sharing outside: every actor login and commit author replaced by a
-//! pseudonym that stays the same throughout one run.
+//! Gives the investigation for sharing outside: every actor, account and owner login and commit author
+//! replaced by a pseudonym that stays the same throughout one run, in names, paths and reasons alike.
 
 use saw_model::documents::investigation::{IndicatorKind, Investigation};
 
@@ -15,9 +15,19 @@ pub fn redacted(investigation: &Investigation) -> Investigation {
     let names = Pseudonyms::of(investigation);
     let mut shared = investigation.clone();
     shared.accounts = shared.accounts.iter().map(|account| names.login(account)).collect();
+    for unlisted in &mut shared.unlisted_accounts {
+        unlisted.account = names.login(&unlisted.account);
+        unlisted.reason = names.in_text(&unlisted.reason);
+    }
     for repository in &mut shared.repositories {
         repository.account = names.login(&repository.account);
         repository.name = names.in_text(&repository.name);
+        for blob in repository.payload_blobs.iter_mut().chain(repository.review_blobs.iter_mut()) {
+            blob.paths = blob.paths.iter().map(|path| names.in_text(path)).collect();
+        }
+        for why in [&mut repository.not_checked, &mut repository.partly_read].into_iter().flatten() {
+            *why = names.in_text(why);
+        }
         for commit in &mut repository.carrying_commits {
             commit.author = names.author(&commit.author);
         }
@@ -52,7 +62,7 @@ pub fn redacted(investigation: &Investigation) -> Investigation {
     shared.indicators.retain(|indicator| indicator.kind != IndicatorKind::Actor);
     for indicator in &mut shared.indicators {
         indicator.repositories = indicator.repositories.iter().map(|repository| names.in_text(repository)).collect();
-        if indicator.kind == IndicatorKind::Url {
+        if matches!(indicator.kind, IndicatorKind::Url | IndicatorKind::FileName) {
             indicator.value = names.in_text(&indicator.value);
         }
     }
@@ -66,7 +76,10 @@ impl Pseudonyms {
         let entry = investigation.entry.iter().filter_map(|entry| entry.actor.clone());
         let bursts = investigation.bursts.iter().map(|burst| burst.actor.clone());
         let indicators = investigation.indicators.iter().filter(|indicator| indicator.kind == IndicatorKind::Actor).map(|indicator| indicator.value.clone());
-        for login in entry.chain(events).chain(bursts).chain(indicators).filter(|login| !login.is_empty()) {
+        let accounts = investigation.accounts.iter().cloned().chain(investigation.unlisted_accounts.iter().map(|unlisted| unlisted.account.clone()));
+        let owners = investigation.repositories.iter().map(|repository| repository.account.clone()).chain(investigation.entry.iter().map(|entry| entry.account.clone()));
+        let at_risk = investigation.at_risk.iter().map(|risk| risk.account.clone());
+        for login in entry.chain(events).chain(bursts).chain(indicators).chain(accounts).chain(owners).chain(at_risk).filter(|login| !login.is_empty()) {
             if !logins.iter().any(|known| known.eq_ignore_ascii_case(&login)) {
                 logins.push(login);
             }
