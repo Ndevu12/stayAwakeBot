@@ -126,6 +126,14 @@ fn an_output_folder_inside_the_evidence_or_holding_an_earlier_investigation_is_r
     let again = run_in(Path::new(SAW), &["investigate", "--org", "your-org", "-o", "."], &case, &home.variables());
     assert!(!again.success() && again.said().contains("evidence is already there") && !again.said().contains("goes online"), "case 2: {}", again.said());
     assert_eq!(fs::read(evidence.join("manifest.json")).unwrap(), manifest, "case 2");
+    let default_evidence = home.dir.join("saw-investigations");
+    collected(isolated, &repo, &default_evidence, "acct", "web", &format!("[{}]", logged("push", "dev", "2025-01-01T00:10:00Z", NO_COMMIT, &root)));
+    manifested(&default_evidence, &["acct"]);
+    let listed = |folder: &Path| -> Vec<String> { let mut names: Vec<String> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect(); names.sort(); names };
+    let before = listed(&default_evidence);
+    let by_default = run_in(Path::new(SAW), &["investigate", "--from", &default_evidence.display().to_string()], &case, &home.variables());
+    assert!(!by_default.success() && by_default.said().contains("is inside the evidence folder it would report on"), "case 3: {}", by_default.said());
+    assert_eq!(listed(&default_evidence), before, "case 3");
 }
 
 #[test]

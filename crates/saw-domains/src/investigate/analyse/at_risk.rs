@@ -47,7 +47,8 @@ fn pull_requests_carrying(repository: &RepositoryInvestigation) -> Vec<String> {
     if matches!(repository.state, RepositoryState::InfectedNow | RepositoryState::TracesAtTip) {
         return Vec::new();
     }
-    let tips_read = if repository.partly_read.is_none() { " while every branch tip is clean" } else { "" };
+    let read_in_full = repository.partly_read.is_none() && repository.unread_versions == 0;
+    let tips_read = if read_in_full { " while every branch tip is clean" } else { "" };
     let carrying = repository.refs.iter().filter(|state| state.reference.starts_with(PULL_REQUESTS));
     carrying.map(|state| format!("pull request ref {} carries a worm's blob{tips_read}", state.reference)).collect()
 }

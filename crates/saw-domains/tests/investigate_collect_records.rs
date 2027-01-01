@@ -39,7 +39,7 @@ fn an_owner_github_spells_in_another_case_is_collected_under_one_folder() {
     let mirrors = isolated.sandbox().scratch().new_dir("an investigation", None).unwrap();
     let run = CollectRun { saw_version: "9.9.9", collected_at: "2026-12-31T00:00:00Z", evidence: &evidence, mirrors: &mirrors };
     let collected = collect_accounts(&github, &github, &[Account::Organization("your-org")], &[], &run, &mut |_: &str| {}).unwrap();
-    assert!(collected.manifest.files.iter().all(|file| file.path.starts_with("your-org/")), "case 1: {:?}", collected.manifest.files);
+    assert!(collected.manifest.files.iter().all(|file| file.path.starts_with("your-org/")), "case 1: a file was kept outside the owner's folder");
     assert!(verify_evidence(&evidence).is_ok(), "case 1");
 }
 

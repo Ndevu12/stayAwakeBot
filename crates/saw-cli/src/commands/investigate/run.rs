@@ -19,7 +19,7 @@ use saw_utils::local_time::{Now, iso_text, utc_stamp};
 use saw_utils::safe_text::without_control_characters;
 
 use super::collecting::{NamedAccounts, collected};
-use super::destination::{EVIDENCE_FOLDER, refusal};
+use super::destination::{EVIDENCE_FOLDER, inside_evidence, refusal};
 use crate::arguments::Parsed;
 use crate::commands::fix::FixRun;
 
@@ -58,11 +58,13 @@ fn investigated(parsed: &Parsed, needs: &FixRun<'_>, out: &mut dyn Write, err: &
         _ => {}
     }
     let working_folder = std::env::current_dir()?;
-    if let Some(output) = parsed.path("output") {
-        let evidence_from = from.map(|from| working_folder.join(from));
-        if let Some(why) = refusal(&working_folder.join(output), evidence_from.as_deref(), !named.is_empty()) {
-            return refused(err, &format!("saw investigate: {why}"));
-        }
+    let evidence_from = from.map(|from| working_folder.join(from));
+    let output_refused = match parsed.path("output") {
+        Some(output) => refusal(&working_folder.join(output), evidence_from.as_deref(), !named.is_empty()),
+        None => inside_evidence(&needs.environment.home().join(INVESTIGATIONS_FOLDER).join(folder_stamp(needs.now)), evidence_from.as_deref()),
+    };
+    if let Some(why) = output_refused {
+        return refused(err, &format!("saw investigate: {why}"));
     }
     if from.is_none() {
         writeln!(err, "{GOES_ONLINE}")?;
