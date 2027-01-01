@@ -36,6 +36,7 @@ fn of_category(category: &str) -> &'static str {
         "git-marker" => "entries a worm adds to .gitignore",
         "git-objects" => "a forged object in the repository's store",
         "image-secret" => "a credential kept in a container image",
+        "logged-secret" => "code that writes a credential to a log",
         "npm-lifecycle" => "an install script that runs code",
         "remediation-residue" => "files an earlier cleanup left behind",
         "runner-persistence" => "a self-hosted CI runner registration",

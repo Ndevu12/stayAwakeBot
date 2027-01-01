@@ -76,6 +76,15 @@ impl Signature {
         self.get(field).is_some_and(|value| value.is_truthy() && !matches!(value, Value::Text(_) | Value::TextWithSurrogates(_)))
     }
 
+    /// Gives the text items of a list field, none for a missing field, or the error for a field that
+    /// is not a list of text.
+    pub fn text_list(&self, field: &str) -> Result<Vec<String>, PatternError> {
+        let Some(value) = self.get(field) else { return Ok(Vec::new()) };
+        let malformed = || PatternError::Invalid(format!("the {field} of {} is not a list of text", self.id()));
+        let Value::List(items) = value else { return Err(malformed()) };
+        items.iter().map(|item| item.as_text().map(str::to_string).ok_or_else(malformed)).collect()
+    }
+
     /// Return a field written as text. Takes the field name. Returns the text, empty when missing.
     pub fn written(&self, field: &str) -> String {
         self.get(field).map(Value::display_text).unwrap_or_default()
