@@ -139,7 +139,7 @@ fn a_discard_sweep_deletes_each_named_repositorys_fix_branches_on_github() {
     let mut answers = sign_in_accepted();
     answers.extend([main_is_the_default(), one_commit_by("security-bot@stayawake.local"), one_commit_by("security-bot@stayawake.local")]);
     let first = served.git(&repo, &["rev-parse", "main"]);
-    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &named, true, false, err).unwrap());
+    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &named, true, false, false, err).unwrap());
     let outcome = "your-org/your-repo: discarded remote security/auto-clean, remote security/auto-clean-main (PR auto-closed)";
     assert_eq!(done.outcomes, Discarded { outcomes: vec![DiscardOutcome::done(outcome.to_string())], complete: true });
     assert_eq!(done.said, format!("Discarding across 1 GitHub repository (1 named repo(s))…\n  [1/1] your-org/your-repo\n      → {outcome}\n"));
@@ -155,7 +155,7 @@ fn a_discard_sweep_keeps_a_branch_holding_a_commit_saw_did_not_make() {
     let slugs = [SLUG.to_string()];
     let mut answers = sign_in_accepted();
     answers.extend([main_is_the_default(), one_commit_by("t@t.test"), main_is_the_default(), (404, Vec::new(), "{}".to_string())]);
-    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, true, false, err).unwrap());
+    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, true, false, false, err).unwrap());
     let outcome = "your-org/your-repo: nothing discarded; kept remote security/auto-clean-rules, which holds commits saw did not make (to delete it, use its page on GitHub); \
         kept remote security/auto-clean-web, because GitHub did not say who made its commits (to delete it, use its page on GitHub)";
     assert_eq!(done.outcomes, Discarded { outcomes: vec![DiscardOutcome::unfinished(outcome.to_string())], complete: false });
@@ -170,7 +170,7 @@ fn a_discard_sweep_of_the_configured_organization_closes_its_open_fix_pull_reque
     answers.extend(sign_in_accepted());
     answers.push((200, Vec::new(), r#"[{"number": 7}]"#.to_string()));
     answers.push((200, Vec::new(), r#"{"number": 7, "state": "closed"}"#.to_string()));
-    let done = swept(&served, answers, &accounts(&["your-org"]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &[], orgs: &[] }, false, true, err).unwrap());
+    let done = swept(&served, answers, &accounts(&["your-org"]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &[], orgs: &[] }, false, true, false, err).unwrap());
     assert_eq!(done.outcomes, Discarded { outcomes: vec![DiscardOutcome::done("your-org/your-repo: closed PR #7".to_string())], complete: true });
     assert!(done.said.starts_with("Discarding across 1 GitHub repository (configured targets)…\n"), "{}", done.said);
     assert_eq!(done.asked, [
@@ -188,7 +188,7 @@ fn a_discard_sweep_of_the_configured_organization_closes_its_open_fix_pull_reque
 fn a_target_that_is_not_an_owner_and_name_stops_the_sweep_before_github_is_asked() {
     let served = Served::new("sweep-bad-slug");
     let slugs = ["not-a-slug".to_string()];
-    let done = swept(&served, Vec::new(), &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, true, true, err).unwrap());
+    let done = swept(&served, Vec::new(), &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, true, true, false, err).unwrap());
     assert_eq!(done.outcomes, Discarded::nothing(false));
     assert_eq!(done.said, "error: --remote targets must be owner/repo slugs; got ['not-a-slug']\n");
     assert!(done.asked.is_empty());
@@ -199,7 +199,7 @@ fn a_sweep_that_resolves_no_repository_says_how_to_name_one() {
     let served = Served::new("sweep-none-resolved");
     let mut answers = vec![(200, Vec::new(), "[]".to_string())];
     answers.extend(sign_in_accepted());
-    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &["your-user".to_string()], orgs: &[] }, true, false, err).unwrap());
+    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &["your-user".to_string()], orgs: &[] }, true, false, false, err).unwrap());
     assert_eq!(done.outcomes, Discarded::nothing(true));
     assert!(done.said.starts_with("No GitHub repositories resolved."), "{}", done.said);
     assert_eq!(done.asked[0], "GET /users/your-user/repos?per_page=100&page=1&type=all");
@@ -209,7 +209,7 @@ fn a_sweep_that_resolves_no_repository_says_how_to_name_one() {
 fn a_sweep_of_accounts_of_an_unusable_shape_names_the_setting_and_lists_nothing() {
     let served = Served::new("sweep-accounts-unusable");
     let unusable = GithubAccounts { unusable: Some("error: the config setting `targets.github.users` cannot be used.".to_string()), ..accounts(&[]) };
-    let done = swept(&served, sign_in_accepted(), &unusable, |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &[], orgs: &[] }, true, false, err).unwrap());
+    let done = swept(&served, sign_in_accepted(), &unusable, |reach, err| discard_remote(reach, &NamedOnLine { slugs: &[], users: &[], orgs: &[] }, true, false, false, err).unwrap());
     assert!(done.said.contains("`targets.github.users` cannot be used") && !done.said.contains("No GitHub repositories resolved."), "{}", done.said);
     assert!(!done.asked.iter().any(|asked| asked.contains("/repos")), "{:?}", done.asked);
 }
@@ -237,7 +237,7 @@ fn a_sweep_of_a_list_that_ended_early_acts_on_what_it_has_and_is_not_finished() 
         assert_eq!(fixed.outcomes[..fixed.outcomes.len() - 1].iter().map(|outcome| outcome.repository.as_str()).collect::<Vec<_>>(), slugs);
         assert!(fixed.said.ends_with(&format!("{unread}\n")) && !fixed.said.contains("No GitHub repositories resolved"), "{}", fixed.said);
         let made_by_saw = vec![main_is_the_default(), one_commit_by("security-bot@stayawake.local")];
-        let discarded = swept(&served, [answers(), made_by_saw].concat(), &accounts(&[]), |reach, err| discard_remote(reach, &named(), true, false, err).unwrap());
+        let discarded = swept(&served, [answers(), made_by_saw].concat(), &accounts(&[]), |reach, err| discard_remote(reach, &named(), true, false, false, err).unwrap());
         assert_eq!((discarded.outcomes.outcomes.len(), discarded.outcomes.complete), (slugs.len(), false));
         assert!(discarded.said.ends_with(&format!("{unread}\n")), "{}", discarded.said);
     }
@@ -294,8 +294,9 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
     let summaries: Vec<&str> = done.outcomes.iter().map(|outcome| outcome.summary.as_str()).collect();
     assert_eq!(summaries, ["your-org/not-served: clone failed (check token access)", "your-org/your-repo: opened PR #7"]);
     assert_eq!(done.outcomes.iter().map(|outcome| outcome.grade).collect::<Vec<_>>(), [Grade::NeedsReview, Grade::Done]);
-    assert_eq!(done.said, "Sweeping 2 GitHub repositories (2 named repo(s))…\n");
+    assert_eq!(done.said, "");
     assert_eq!(lines.0.borrow().as_slice(), [
+        "Sweeping 2 GitHub repositories (2 named repo(s))…",
         "  [1/2] your-org/not-served",
         "      → your-org/not-served: clone failed (check token access)",
         "  [2/2] your-org/your-repo",

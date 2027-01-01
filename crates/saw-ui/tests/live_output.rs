@@ -4,7 +4,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-use saw_ui::live_output::{LiveOutputAsked, Typewriter, live_output_on, show_spinner_while};
+use saw_ui::live_output::{LiveOutputAsked, SpinnerLabel, Typewriter, live_output_on, show_labelled_spinner_while, show_spinner_while};
 
 const ON: LiveOutputAsked = LiveOutputAsked { on: true, off: false };
 const OFF: LiveOutputAsked = LiveOutputAsked { on: false, off: true };
@@ -62,4 +62,16 @@ fn nothing_is_drawn_when_live_output_is_off() {
     let mut drawn = Vec::new();
     assert_eq!(show_spinner_while("reading…", &mut drawn, false, || 3), 3);
     assert!(drawn.is_empty());
+}
+
+#[test]
+fn the_work_changes_the_words_beside_its_spinner() {
+    let (mut written, label) = (Vec::new(), SpinnerLabel::new("counting…"));
+    show_labelled_spinner_while(&label, &mut written, true, || {
+        std::thread::sleep(Duration::from_millis(60));
+        label.say("reading 7 files…");
+        std::thread::sleep(Duration::from_millis(200));
+    });
+    let text = String::from_utf8(written).unwrap();
+    assert!(text.starts_with("\r\x1b[K\u{280b} counting…") && text.contains(" reading 7 files…") && text.ends_with("\r\x1b[K"), "{text:?}");
 }

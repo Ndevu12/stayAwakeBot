@@ -100,7 +100,7 @@ impl Cloned {
         let environment = self.isolated.sandbox().env();
         let session = ScanSession::open(environment.clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
         let kit = FixKit::open(&session, &policy).unwrap();
-        kit.with_parts(environment, "2026-01-02-030405", None::<&RefCell<TerminalQuestions<Empty, Sink>>>, |parts| submitted(&fetch, parts, &self.clone, "acme/app", Some("fake-token-for-tests"), Some("dev"), false))
+        kit.with_parts(environment, "2026-01-02-030405", None::<&RefCell<TerminalQuestions<Empty, Sink>>>, |parts| submitted(&fetch, parts, &self.clone, "acme/app", Some("fake-token-for-tests"), Some("dev"), &|_, work| work()))
     }
 }
 

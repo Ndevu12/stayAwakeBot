@@ -139,8 +139,8 @@ fn run_db(parsed: &Parsed) -> ExitCode {
         }
     };
     let exports = OsvExports { environment: process_environment() };
-    let needs = DbRun { environment: &environment, now, exports: &exports };
-    ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+    let needs = DbRun { environment: &environment, now, exports: &exports, output_is_terminal: StandardStream::Output.is_terminal(), error_is_terminal: StandardStream::Error.is_terminal() };
+    ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
 /// Run a `saw auth` command line with the system's environment, clock, network and GitHub sign-in.
@@ -223,7 +223,7 @@ fn run_govern_classify(parsed: &Parsed) -> ExitCode {
 }
 
 /// The shape of a `saw hook` report command.
-type HookReport = fn(&Parsed, &HookReportRun<'_>, &mut dyn io::Write, &mut dyn io::Write) -> io::Result<u8>;
+type HookReport = fn(&Parsed, &HookReportRun<'_>, &mut dyn io::Write, &mut (dyn io::Write + Send)) -> io::Result<u8>;
 
 /// Run a `saw hook` report command line with the system's environment.
 fn run_hook_report(parsed: &Parsed, subcommand: &str, report: HookReport) -> Option<ExitCode> {

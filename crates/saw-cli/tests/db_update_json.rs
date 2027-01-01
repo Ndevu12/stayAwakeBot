@@ -45,7 +45,7 @@ fn run(folder: &Path, ecosystems: &[&str], refusals: &[(&'static str, u16)], jso
     let environment = Environment::default();
     let exports = Exports(refusals.iter().copied().collect());
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = db::run(&parsed, &DbRun { environment: &environment, now: NOW, exports: &exports }, &mut out, &mut err);
+    let status = db::run(&parsed, &DbRun { environment: &environment, now: NOW, exports: &exports, output_is_terminal: false, error_is_terminal: false }, &mut out, &mut err);
     let document = if json { serde_json::from_slice(&out).unwrap() } else { Json::Null };
     (document, String::from_utf8(err).unwrap(), status)
 }

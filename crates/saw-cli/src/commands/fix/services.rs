@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use saw_act::fix::arrival_questions::Asking;
-use saw_act::fix::{Destination, FixParts, FixVerdict, FolderScan, OpenedFix, Stopped, act_on, open_fix, prepared_verdict, ref_exists};
+use saw_act::fix::{Destination, FixParts, FixVerdict, FolderScan, OpenedFix, ShowStep, Stopped, act_on, open_fix, prepared_verdict, ref_exists};
 use saw_engine::policy::{JudgedRepository, Policy, PolicyBytes};
 use saw_engine::scan::{ScanProgress, ScanSession};
-use saw_act::remediator::{FixOnWorkers, FixServices, FixWorkers, Progress, SweepShown};
+use saw_act::remediator::{FixOnWorkers, FixServices, FixWorkers, Progress, ShownNothing, SweepShown, shown_from_home};
 use saw_git::Git;
 use saw_git::remote::GitRunner;
 use saw_platform::sandbox::scratch::Scratch;
@@ -21,7 +21,9 @@ use saw_engine::planner::{TargetKind, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_platform::network::{NetworkError, Request, Response};
-use saw_ui::live_output::{SweepBoard, finished_line, show_spinner_while};
+use saw_present::live_output::show_status_while;
+use saw_present::progress_events::{ProgressEvents, StepAt};
+use saw_ui::live_output::{SweepBoard, Typewriter, finished_line, show_spinner_while};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
@@ -43,6 +45,7 @@ pub struct LocalFix<'a, 'p> {
     pub working_folder: PathBuf,
     pub opened: Mutex<Vec<Opened<'p>>>,
     pub workers_build_from: WorkerSource<'a>,
+    pub progress: &'a dyn Progress,
 }
 
 /// What each worker of a sweep builds its own session, policy and fix parts from.
@@ -82,16 +85,18 @@ impl ScanProgress for Unheard {}
 
 /// Writes each line of a fix run to the error stream: a spinner over each step and a board over a
 /// sweep on several workers when `live`, the board in colour when `colour` and cut to what `width` reads.
-pub struct ErrorLines {
+/// A run with progress events writes those and no line for a person but why it stops.
+pub struct ErrorLines<'r, 'e> {
     pub live: bool,
     pub colour: bool,
     pub width: std::sync::Arc<dyn Fn() -> usize + Send + Sync>,
+    pub events: Option<&'r ProgressEvents<'e>>,
 }
 
-impl ErrorLines {
+impl ErrorLines<'_, '_> {
     /// Lines with no live output.
-    pub fn plain() -> ErrorLines {
-        ErrorLines { live: false, colour: false, width: std::sync::Arc::new(|| 80) }
+    pub fn plain() -> ErrorLines<'static, 'static> {
+        ErrorLines { live: false, colour: false, width: std::sync::Arc::new(|| 80), events: None }
     }
 }
 
@@ -126,12 +131,15 @@ impl SweepShown for FinishedLines {
     }
 }
 
-impl Progress for ErrorLines {
+impl Progress for ErrorLines<'_, '_> {
     fn enabled(&self) -> bool {
         self.live
     }
 
     fn swept(&self, total: usize, work: &mut dyn FnMut(&dyn SweepShown)) {
+        if self.events.is_some() {
+            return work(&ShownNothing);
+        }
         if !self.live {
             return work(&FinishedLines { total, done: std::cell::Cell::new(0) });
         }
@@ -141,15 +149,46 @@ impl Progress for ErrorLines {
     }
 
     fn line(&self, text: &str) {
-        eprintln!("{text}");
+        if self.events.is_none() {
+            self.refusal(text);
+        }
     }
 
-    fn target(&self, _label: &str, _index: usize, _of: usize) {}
+    fn refusal(&self, text: &str) {
+        let _ = Typewriter::new(&mut std::io::stderr(), self.live).line(text);
+    }
 
-    fn start(&self, _steps: usize) {}
+    fn step(&self, label: &str, spin: bool, work: &mut dyn FnMut()) {
+        match self.events {
+            Some(events) => show_status_while(label, StepAt::default(), events, &mut std::io::stderr(), false, work),
+            None => show_spinner_while(label, &mut std::io::stderr(), spin, work),
+        }
+    }
+
+    fn target(&self, label: &str, index: usize, of: usize) {
+        if let Some(events) = self.events {
+            let _ = events.target(&label.into(), StepAt { index: u64::try_from(index).ok(), of: u64::try_from(of).ok() });
+        }
+    }
+
+    fn start(&self, steps: usize) {
+        if let Some(events) = self.events {
+            let _ = events.start(u64::try_from(steps).ok());
+        }
+    }
+}
+
+/// Runs a step on a worker of a sweep, which shows each repository and none of its steps.
+pub(super) fn unshown(_label: &str, work: &mut dyn FnMut()) {
+    work();
 }
 
 impl<'p> LocalFix<'_, 'p> {
+    /// What shows each step of one repository's fix, with a spinner when `spin`.
+    fn shown(&self, spin: bool) -> impl Fn(&str, &mut dyn FnMut()) + '_ {
+        move |label, work| self.progress.step(label, spin, work)
+    }
+
     /// The fix parts, with the operator's answers for an asking run.
     fn parts_asking(&self, ask: bool) -> FixParts<'p> {
         FixParts { resolver: self.parts.resolver.filter(|_| ask), ..*self.parts }
@@ -157,7 +196,7 @@ impl<'p> LocalFix<'_, 'p> {
 
     fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool, spin: bool) -> Result<FixVerdict, String> {
         let taken = take_opened(&self.opened, repo, base);
-        self.acting_on(repo, ask, |parts| prepared(self.parts, parts, &self.run.home, taken, repo, base, destination, spin))
+        self.acting_on(repo, ask, |parts| prepared(self.parts, parts, &self.run.home, taken, repo, base, destination, &self.shown(spin)))
     }
 
     /// Say on the error stream which of these repositories hold the installed config.
@@ -190,18 +229,30 @@ fn take_opened<'a>(opened: &Mutex<Vec<Opened<'a>>>, repo: &Path, base: Option<&s
     opened.iter().position(|(key, _)| *key == item).map(|at| opened.remove(at).1)
 }
 
-/// Prepare one repository's fix from the fix opened before the sweep, else one opened with `opening`, acting with `acting`, and judge it.
+/// Prepare one repository's fix from the fix opened before the sweep, else one opened with `opening`, acting with `acting`, and judge it, each step shown.
 #[allow(clippy::too_many_arguments)]
-fn prepared<'a>(opening: &FixParts<'_>, acting: &FixParts<'_>, home: &Path, taken: Option<Result<(OpenedFix<'a>, FolderScan), Stopped>>, repo: &Path, base: Option<&str>, destination: Destination, spin: bool) -> FixVerdict {
+fn prepared<'a>(opening: &FixParts<'_>, acting: &FixParts<'_>, home: &Path, taken: Option<Result<(OpenedFix<'a>, FolderScan), Stopped>>, repo: &Path, base: Option<&str>, destination: Destination, show: ShowStep<'_>) -> FixVerdict {
     let label = if destination == Destination::NoOrigin { repo.display().to_string().replace(&home.display().to_string(), "~") } else { label(opening.git, home, repo) };
-    let ready = show_spinner_while(&format!("scanning {label}…"), &mut std::io::stderr(), spin, || {
-        taken.unwrap_or_else(|| open_fix(opening, repo, base).map(|fix| {
-            let scan = opening.reads.planned(&fix.planned(), &repo.display().to_string());
-            (fix, scan)
-        }))
-    });
-    let built = show_spinner_while(&format!("fixing {label}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(acting, fix, scan)));
+    let ready = taken.unwrap_or_else(|| opened_and_scanned(opening, repo, base, &label, show));
+    let built = in_a_step(show, &format!("fixing {label}…"), || ready.and_then(|(fix, scan)| act_on(acting, fix, scan)));
     prepared_verdict(&label, repo, built, &ReportedReview, destination)
+}
+
+/// Open a repository's fix and scan its copy, as one shown step.
+pub(super) fn opened_and_scanned<'a>(parts: &FixParts<'a>, repo: &Path, base: Option<&str>, label: &str, show: ShowStep<'_>) -> Result<(OpenedFix<'a>, FolderScan), Stopped> {
+    in_a_step(show, &format!("scanning {label}…"), || {
+        open_fix(parts, repo, base).map(|fix| {
+            let scan = parts.reads.planned(&fix.planned(), &repo.display().to_string());
+            (fix, scan)
+        })
+    })
+}
+
+/// Give what some work gives, run as one shown step.
+pub(crate) fn in_a_step<T>(show: ShowStep<'_>, label: &str, work: impl FnOnce() -> T) -> T {
+    let (mut work, mut given) = (Some(work), None);
+    show(label, &mut || given = work.take().map(|work| work()));
+    given.expect("a shown step runs its work")
 }
 
 impl WorkerSource<'_> {
@@ -265,15 +316,15 @@ impl FixWorkers for LocalWorkers<'_, '_> {
 
     fn prepare_fix(&self, worker: &mut FixWorker, repo: &Path, base: Option<&str>) -> Result<Option<FixVerdict>, String> {
         let taken = take_opened(self.opened, repo, base);
-        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::Local, false)))
+        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::Local, &unshown)))
     }
 
     fn submit_fix_pr(&self, worker: &mut FixWorker, repo: &Path, token: Option<&str>, base: Option<&str>) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.git, repo) {
-            return self.acting_on(worker, repo, |parts| Some(submitted(self.from.transport, parts, repo, &slug, token, base, false)));
+            return self.acting_on(worker, repo, |parts| Some(submitted(self.from.transport, parts, repo, &slug, token, base, &unshown)));
         }
         let taken = take_opened(self.opened, repo, base);
-        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::NoOrigin, false)))
+        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::NoOrigin, &unshown)))
     }
 }
 
@@ -342,7 +393,9 @@ impl FixServices for LocalFix<'_, '_> {
             targets.push(fix.planned());
             scanned_for.push(index);
         }
-        let scans = self.session.scan_targets(self.policy, false, &targets, &mut Unheard);
+        let (only, home) = (items.first().filter(|_| items.len() == 1), &self.run.home);
+        let label = only.map_or_else(|| format!("{} targets", items.len()), |(repo, _)| origin_slug(self.parts.git, repo).unwrap_or_else(|| shown_from_home(repo, home)));
+        let scans = in_a_step(&self.shown(self.progress.enabled()), &format!("scanning {label}…"), || self.session.scan_targets(self.policy, false, &targets, &mut Unheard));
         for (index, scan) in scanned_for.into_iter().zip(scans) {
             if let Ok((_, first)) = &mut opened[index].1 {
                 *first = FolderScan::from(scan.result);
@@ -357,7 +410,7 @@ impl FixServices for LocalFix<'_, '_> {
 
     fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
-            return self.acting_on(repo, ask, |parts| Some(submitted(self.workers_build_from.transport, parts, repo, &slug, token, base, spin)));
+            return self.acting_on(repo, ask, |parts| Some(submitted(self.workers_build_from.transport, parts, repo, &slug, token, base, &self.shown(spin))));
         }
         self.prepared(repo, base, Destination::NoOrigin, ask, spin).map(Some)
     }
@@ -412,6 +465,6 @@ impl RemoteFixWorkers for WorkerSource<'_> {
 
     fn submit(&self, worker: &FixWorker, clone: &Path, slug: &str, token: Option<&str>) -> Result<FixVerdict, String> {
         let own = self.own_worker(JudgedRepository::OnGithub(slug))?;
-        self.with_parts(own.as_ref().unwrap_or(worker), |parts| submitted_from_a_clone(self.transport, parts, clone, slug, token, false))
+        self.with_parts(own.as_ref().unwrap_or(worker), |parts| submitted_from_a_clone(self.transport, parts, clone, slug, token, &unshown))
     }
 }
