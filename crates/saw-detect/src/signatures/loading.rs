@@ -100,6 +100,9 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
                 return Err(SignatureError(format!("Signature {id}: invalid claim '{claim}' (use one of {})", tuple_text(&CLAIMS))));
             }
         }
+        if let Some(carrier) = signature.get("carrier").filter(|carrier| **carrier != Value::Bool(true)) {
+            return Err(SignatureError(format!("Signature {id}: invalid carrier '{}' (use true)", carrier.display_text())));
+        }
         match groups.iter_mut().find(|(name, _)| *name == matcher) {
             Some((_, group)) => group.push(signature),
             None => groups.push((matcher, vec![signature])),

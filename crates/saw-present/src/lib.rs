@@ -13,6 +13,7 @@ pub mod fix_report;
 pub mod guard_output;
 pub mod harden;
 pub mod hook_messages;
+pub mod investigation_output;
 pub mod live_output;
 pub mod progress_events;
 pub mod push_messages;

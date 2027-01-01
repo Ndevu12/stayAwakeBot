@@ -2,6 +2,7 @@
 //! and the same cause named when a read fails.
 
 pub mod account;
+pub mod activity;
 pub mod app_callback;
 pub mod app_file;
 pub mod app_installation;
@@ -144,7 +145,7 @@ const SPENT_FOR_NOW: &str = "rate limit";
 
 /// Name why GitHub refused a read. Takes the answer. Returns the failure: a spent quota on a 403
 /// is rate limiting, with the seconds until it resets.
-fn refused(answer: &Response) -> ReadFailure {
+pub(super) fn refused(answer: &Response) -> ReadFailure {
     let detail = String::from_utf8_lossy(&answer.body).into_owned();
     let failure = |cause| ReadFailure { cause, retry_after: None, status: Some(answer.status), detail: detail.clone() };
     match answer.status {

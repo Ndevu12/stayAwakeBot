@@ -55,6 +55,14 @@ fn a_confirmed_weakness_leaves_the_verdict_clean_too() {
 }
 
 #[test]
+fn a_carrier_signature_decides_the_verdict_like_any_other_confirmed_one() {
+    let carrier = Signature::new(yaml::load("id: sig-carrier\ncategory: c\nseverity: high\nmatcher: content\ndescription: d\nconfidence: confirmed\ncarrier: true\n").unwrap());
+    let judgement = judged("sig-carrier", &[carrier], "[]");
+    assert_eq!((judgement.findings().len(), judgement.weaknesses().len()), (1, 0));
+    assert_eq!(judgement.verdict(), Verdict::Infected);
+}
+
+#[test]
 fn a_finding_whose_signature_claims_nothing_still_decides_the_verdict() {
     let judgement = judged("sig-other", &[signature("sig-other", "heuristic", None)], "[]");
     assert_eq!((judgement.findings().len(), judgement.weaknesses().len()), (1, 0));
