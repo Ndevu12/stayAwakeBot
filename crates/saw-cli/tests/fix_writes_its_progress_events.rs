@@ -56,7 +56,8 @@ fn a_fix_of_several_repositories_names_each_with_its_place_on_any_number_of_work
 fn a_fix_that_stops_says_why_and_still_ends_its_events() {
     let sandbox = Isolated::new("fix-events-stopped").unwrap();
     let repository = repository_named(&sandbox, OsStr::new("one"));
-    for (args, why) in [(&["/nowhere"][..], "no such path"), (&[".", "--branch", "nope"], "no branch 'nope'"), (&["/usr"], "No git repository"), (&[".", "--pr"], "signed in to GitHub")] {
+    sandbox.folder("empty").unwrap();
+    for (args, why) in [(&["../missing"][..], "no such path"), (&[".", "--branch", "nope"], "no branch 'nope'"), (&["../empty"], "No git repository"), (&[".", "--pr"], "signed in to GitHub")] {
         let done = saw(&sandbox, &repository, &[&["fix"], args, &["--progress=jsonl"]].concat(), None);
         let stderr = done.said();
         let (events, others) = said(&stderr);
