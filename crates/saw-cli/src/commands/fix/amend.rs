@@ -67,8 +67,8 @@ pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[Sur
     if outcomes.is_empty() {
         return REFUSED;
     }
-    eprintln!("{}", fix_tally(&outcomes));
-    eprintln!("{host_note}");
+    lines.line(&fix_tally(&outcomes).to_string());
+    lines.line(host_note);
     if fix_status(&outcomes) == FixStatus::Incomplete { NEEDS_REVIEW } else { 0 }
 }
 
@@ -83,7 +83,7 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
     let refusal = |token: Option<&str>| replace_infected_commits_check(token, environment);
     let Ok(Some(targets)) = reach.targets_checked(&named, &mut io::stderr(), &refusal) else { return Vec::new() };
     let count = targets.slugs.len();
-    eprintln!("Sweeping {count} GitHub {} ({})…", repositories_word(count), remote_scope(&named, reach.accounts));
+    lines.line(&format!("Sweeping {count} GitHub {} ({})…", repositories_word(count), remote_scope(&named, reach.accounts)));
     let _ = services.workers_build_from.say_config_left_out(&targets.slugs, &mut io::stderr());
     let operator_context = services.enclosing_repo_root();
     let identity_fallback = if targets.source.as_deref() == Some(TokenSource::GithubApp.as_str()) { services.identity_fallback() } else { None };

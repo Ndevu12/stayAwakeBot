@@ -29,6 +29,7 @@ use super::run_event::{HookRun, NamedRepository, cut_short, infected, unnamed_re
 use super::scan_policy::{HookPolicy, LeftOut, hook_policy};
 use super::telling::Telling;
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 
 /// Where git names a repository's git folder to a hook, by its path from the top of the working tree.
 const GIT_DIR: &str = "GIT_DIR";
@@ -68,7 +69,7 @@ impl KeptElsewhere {
     }
 
     /// Judge the files that arrived, or every file it tracks until those were read clean once, and say what they are.
-    pub(super) fn judged(&self, arrival: ArrivalToJudge<'_>, err: &mut dyn Write) -> io::Result<u8> {
+    pub(super) fn judged(&self, arrival: ArrivalToJudge<'_>, err: &mut (dyn Write + Send)) -> io::Result<u8> {
         let ArrivalToJudge { session, policy, deadline, parsed, event, given, needs } = arrival;
         let root = &self.root;
         let named = NamedRepository::new(root, &session.home());
@@ -115,7 +116,8 @@ impl KeptElsewhere {
                 return Ok(2);
             };
             let target = PlannedTarget::tracked_files(root.clone(), self.git_dir.clone(), files.into_iter().collect());
-            let judged = finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
+            let scan = || finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
+            let judged = show_step_while(&report.scanning(), parsed, needs.environment, needs.error_is_terminal, err, scan);
             let Some(judged) = judged.filter(|judged| !cut_short(judged) || infected(judged)) else {
                 write!(err, "{}", report.not_fully_scanned())?;
                 keep_outcome(session, root, operation.as_deref(), 2);

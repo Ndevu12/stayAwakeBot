@@ -19,6 +19,7 @@ use saw_utils::safe_text::plain;
 
 use super::show_status::{account_git, colour, document_text, here, HookReportRun};
 use crate::arguments::Parsed;
+use crate::commands::shared_options::{show_step_while, typed_out};
 
 /// The command that tries the install again.
 const AGAIN: &str = "saw hook install";
@@ -28,7 +29,7 @@ const OLDER_GIT: &str = "  update git to 2.54 or later so the repositories you a
 
 /// Put saw's hooks in place and report it, the document on the output stream for `--json` and the
 /// report on the error stream then.
-pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let account = HookAccount::new(&git, needs.environment);
     let here = here(&git);
@@ -46,10 +47,15 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     } else {
         here.iter().map(|root| path_text(root)).collect()
     };
-    let named = repositories_named_by(&account, &patterns);
     let config = named_config.as_ref().map(|config| tidy(working_folder.join(config)));
-    let mut usable = || named_config.as_deref().is_some_and(|config| named_policy(config, &working_folder, err).is_some());
-    let done = settle_hooks(&account, saw_executable(&account), config.clone(), &mut usable, &named.roots);
+    let mut said = Vec::new();
+    let mut usable = || named_config.as_deref().is_some_and(|config| named_policy(config, &working_folder, &mut said).is_some());
+    let (named, done) = show_step_while("installing scan-on-clone…", parsed, needs.environment, needs.error_is_terminal, err, || {
+        let named = repositories_named_by(&account, &patterns);
+        let done = settle_hooks(&account, saw_executable(&account), config.clone(), &mut usable, &named.roots);
+        (named, done)
+    });
+    err.write_all(&said)?;
     let installed = HookAccount::new(&git, needs.environment);
     let as_json = parsed.flag("json");
     if let Some(problem) = &done.problem {
@@ -67,12 +73,13 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     let outcome = lines(&installed, &done.actions, AGAIN, false);
     let headline = if settled { "✓ scan-on-clone installed — future `git clone` / `git pull` will be scanned automatically." } else { "scan-on-clone is NOT fully installed — see below." };
     let changed: Vec<String> = [headline.to_string()].into_iter().chain(missing.iter().cloned()).chain(unnamed.clone()).chain(outcome.iter().map(|(text, _)| text.clone())).collect();
-    let (report, colour): (&mut dyn Write, bool) = if as_json {
+    let (stream, on_a_terminal): (&mut dyn Write, bool) = if as_json {
         writeln!(out, "{}", document_text(&posture(&installed, here.as_deref(), &named.roots), Some(&changed)))?;
-        (err, colour(needs, needs.error_is_terminal))
+        (err, needs.error_is_terminal)
     } else {
-        (out, colour(needs, needs.output_is_terminal))
+        (out, needs.output_is_terminal)
     };
+    let (mut report, colour) = (typed_out(parsed, needs.environment, on_a_terminal, stream), colour(needs, on_a_terminal));
     let painted = |text: &str, level: &str| paint(text, severity_colour(level), colour);
     if settled {
         writeln!(report, "{} — future `git clone` / `git pull` will be scanned automatically.", painted("✓ scan-on-clone installed", OK))?;

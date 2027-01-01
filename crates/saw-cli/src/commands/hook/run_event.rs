@@ -39,6 +39,7 @@ use super::scan_policy::hook_policy;
 use super::telling::Telling;
 use saw_domains::outbound::EVENT;
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 use saw_platform::files::path_of_bytes;
 
 /// The events whose checkout the hook judges.
@@ -57,7 +58,7 @@ pub struct HookRun<'a> {
 }
 
 /// Run a hook event, giving 0 for nothing to report, 1 infected or 2 not verified.
-pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<u8> {
+pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut (dyn Write + Send)) -> Option<u8> {
     if needs.environment.hook_disabled() {
         return Some(0);
     }
@@ -81,7 +82,7 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
     })
 }
 
-fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
+fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
     let git_dir = git_folder_named(needs.environment, &working_folder);
     let holds = |file: &Path| folder_or_its_repository_holds(&working_folder, file) || git_dir.as_ref().is_some_and(|git_dir| a_working_tree_holds(git_dir, file));
@@ -156,7 +157,8 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         Some((since, files, merges)) => whole.changes_since(since, files.into_iter().collect(), merges),
         None => whole.also_reading(written.iter().filter_map(|name| path_of_bytes(name)).collect()),
     };
-    let Some(judged) = finished_before_deadline(|| run.judged(&target, &named.display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
+    let scan = || finished_before_deadline(|| run.judged(&target, &named.display.as_str().into()));
+    let Some(judged) = show_step_while(&report.scanning(), parsed, needs.environment, needs.error_is_terminal, err, scan).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
         break 'judged 2;
     };

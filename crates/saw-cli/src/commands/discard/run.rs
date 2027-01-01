@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use saw_act::remediator::discard_local;
+use saw_act::remediator::{Progress, discard_local};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
@@ -12,6 +12,7 @@ use saw_platform::deadline::Deadline;
 
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
+use saw_platform::terminal::StandardStream;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::remote::discard_remote;
@@ -21,6 +22,7 @@ use crate::commands::fix::{ErrorLines, FixRun};
 use crate::commands::remote_sweep::SweepReach;
 use crate::commands::remote_targets::{NamedOnLine, slugs_of};
 use crate::commands::scan::github_sign_in;
+use crate::commands::shared_options::live_output_for;
 
 const REFUSED: u8 = 2;
 const NOTHING_NAMED: &str = "Nothing to discard: pass --branch (delete the fix branch) and/or --pr (close the fix PR).";
@@ -59,29 +61,31 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
     let run = session.local_run(&policy, false);
-    eprintln!("Security discard — {}", saw_utils::local_time::iso_text(&needs.now));
-    eprintln!();
+    let live = live_output_for(parsed, needs.environment, StandardStream::Error.is_terminal());
+    let lines = ErrorLines { live, ..ErrorLines::plain() };
+    lines.line(&format!("Security discard — {}", saw_utils::local_time::iso_text(&needs.now)));
+    lines.line("");
     let discarded = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let sign_in = github_sign_in(needs.environment, &transport, needs.now);
         let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
         let named = NamedOnLine { slugs: &slugs_of(&positionals), users: parsed.list("user"), orgs: parsed.list("org") };
-        discard_remote(&reach, &named, branch, pr, &mut io::stderr().lock())?
+        discard_remote(&reach, &named, branch, pr, live, &mut io::stderr())?
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-        let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder };
-        discard_local(&services, &ErrorLines::plain(), &positionals, branch, pr)
+        let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder, live };
+        discard_local(&services, &lines, &positionals, branch, pr)
     };
     for reason in session.release() {
         eprintln!("saw: left behind {reason}");
     }
     let (count, unfinished) = (discarded.outcomes.len(), discarded.unfinished());
     if count == 0 {
-        eprintln!("No repositories to discard.");
+        lines.line("No repositories to discard.");
     } else {
         let left = if unfinished > 0 { format!("; {unfinished} not finished") } else { String::new() };
-        eprintln!("\nProcessed {count} repositor{}{left}.", if count == 1 { "y" } else { "ies" });
+        lines.line(&format!("\nProcessed {count} repositor{}{left}.", if count == 1 { "y" } else { "ies" }));
     }
     Ok(if discarded.complete { 0 } else { REFUSED })
 }
