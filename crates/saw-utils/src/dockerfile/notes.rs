@@ -38,6 +38,14 @@ pub enum ReadProblem {
     BadSubstitution(String),
 }
 
+impl ReadProblem {
+    /// Tells whether the problem leaves instructions after it unread: a heredoc never closed takes
+    /// the rest of the file as its body.
+    pub fn leaves_instructions_unread(&self) -> bool {
+        matches!(self, ReadProblem::UnterminatedHeredoc(_))
+    }
+}
+
 impl ReadNote {
     /// Builds a note for a problem on a line.
     pub(crate) fn at(line: usize, problem: ReadProblem) -> ReadNote {

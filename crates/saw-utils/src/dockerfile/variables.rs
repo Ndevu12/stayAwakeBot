@@ -13,6 +13,9 @@ pub const MOST_HELD_CHARACTERS: usize = 1 << 18;
 /// The most names a value keeps of the variables with no value, or not applied exactly, it rests on.
 pub const MOST_LISTED_NAMES: usize = 32;
 
+/// The longest name a value keeps in those lists.
+pub const MOST_NAME_CHARACTERS: usize = 256;
+
 /// Names the instruction that last set a variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariableSource {
@@ -84,8 +87,10 @@ impl Variables {
     fn expand_for(&self, name: &str, text: &str, escape: char, taken: usize) -> Expanded {
         let room = MOST_SUBSTITUTED_CHARACTERS.min(MOST_HELD_CHARACTERS.saturating_sub(self.held + taken));
         let mut read = self.expand_within(text, escape, room);
-        if read.cut_short {
+        if read.cut_short && name.len() <= MOST_NAME_CHARACTERS {
             read.inexact.push(name.to_string());
+        } else if read.cut_short {
+            read.names_cut_short = true;
         }
         read
     }
@@ -193,11 +198,14 @@ fn with_key_status(mut value: Expanded, key: Expanded) -> Expanded {
     value
 }
 
-/// Sorts a set of names and keeps the first few. Gives them and whether any were left out.
+/// Sorts a set of names and keeps the first few short enough to keep. Gives them and whether any
+/// were left out.
 fn listed(names: HashSet<String>) -> (Vec<String>, bool) {
-    let mut sorted: Vec<String> = names.into_iter().collect();
+    let count = names.len();
+    let mut sorted: Vec<String> = names.into_iter().filter(|name| name.len() <= MOST_NAME_CHARACTERS).collect();
+    let mut cut_short = sorted.len() < count;
     sorted.sort();
-    let cut_short = sorted.len() > MOST_LISTED_NAMES;
+    cut_short |= sorted.len() > MOST_LISTED_NAMES;
     sorted.truncate(MOST_LISTED_NAMES);
     (sorted, cut_short)
 }

@@ -1,5 +1,6 @@
 //! A folder held in memory, for tests that run matchers and readers over it.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -7,6 +8,16 @@ use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_detect::matchers::{FilePath, Target};
+
+thread_local! {
+    static UNREAD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Gives what matchers run on this thread noted they could not read, and forgets it.
+#[allow(dead_code)]
+pub fn take_unread() -> Vec<String> {
+    UNREAD.with(|unread| std::mem::take(&mut *unread.borrow_mut()))
+}
 
 /// A folder held in memory: each file's bytes, and the lockfiles its project holds beside them.
 pub struct Folder(pub BTreeMap<String, Vec<u8>>, pub Vec<FilePath>);
@@ -40,7 +51,9 @@ impl Target for Folder {
         None
     }
 
-    fn record_unread(&self, _why: String) {}
+    fn record_unread(&self, why: String) {
+        UNREAD.with(|unread| unread.borrow_mut().push(why));
+    }
 
     fn git_history(&self) -> Option<HistoryView<'_>> {
         None

@@ -65,6 +65,31 @@ fn only_settings_and_list_lines_a_merge_recreates_are_carriers_and_a_carrier_mus
 }
 
 #[test]
+fn each_weak_container_setting_is_a_weakness() {
+    let signatures = load_signatures(None).expect("the packaged database loads");
+    let every = signatures.every_signature();
+    for (id, matcher) in [
+        ("dockerfile-credential-build-variable", "dockerfile"),
+        ("dockerfile-runs-as-root", "dockerfile"),
+        ("dockerfile-mutable-base-image", "dockerfile"),
+        ("kubernetes-container-may-run-as-root", "kubernetes-yaml"),
+        ("kubernetes-privileged-container", "kubernetes-yaml"),
+        ("kubernetes-privilege-escalation", "kubernetes-yaml"),
+        ("kubernetes-mutable-image", "kubernetes-yaml"),
+        ("kubernetes-capabilities-not-dropped", "kubernetes-yaml"),
+        ("kubernetes-no-seccomp-profile", "kubernetes-yaml"),
+        ("kubernetes-credential-in-env", "kubernetes-yaml"),
+        ("compose-credential-build-argument", "compose-yaml"),
+        ("compose-credential-in-environment", "compose-yaml"),
+    ] {
+        let signature = every.iter().find(|signature| signature.id() == id).unwrap_or_else(|| panic!("{id} is packaged"));
+        assert_eq!(signature.text("claim"), Some("weakness"), "{id}");
+        assert_eq!(signature.text("confidence"), Some("heuristic"), "{id}");
+        assert_eq!(signature.matcher(), matcher, "{id}");
+    }
+}
+
+#[test]
 fn a_claim_other_than_a_weakness_is_refused() {
     let text = "signatures:\n  - id: x\n    category: c\n    severity: high\n    matcher: content\n    description: d\n    confidence: heuristic\n    claim: harmless\n";
     assert!(signatures_from_text(text, "test").is_err());

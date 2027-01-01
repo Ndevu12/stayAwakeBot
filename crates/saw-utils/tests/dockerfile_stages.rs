@@ -27,8 +27,8 @@ fn each_instruction_knows_its_stage_and_each_stage_its_base() {
     assert_eq!(read.stages[0].image.name, "alpine");
     assert_eq!(read.stages[1].base_stage, Some(0));
     assert_eq!(read.stage_instructions(&read.stages[1]).len(), 2);
-    assert_eq!(read.user_in_effect(&read.stages[1]).map(|user| user.line), Some(3));
-    assert_eq!(read.user_in_effect(&read.stages[2]), None);
+    assert_eq!(read.user_in_effect(&read.stages[1]).map(|user| user.instruction.line), Some(3));
+    assert!(read.user_in_effect(&read.stages[2]).is_none());
     assert_eq!(read.stage_named("BUILD").map(|stage| stage.index), Some(0));
 }
 
@@ -76,7 +76,7 @@ fn a_stage_built_on_another_inherits_its_args_and_env() {
     let read = read_dockerfile("FROM alpine AS base\nARG ONLY_ARG=a\nENV HOME_DIR=/srv\nFROM base\nUSER ${HOME_DIR:+app}:${GROUP:-staff}\n");
     let user = read.expand_at(4, &read.instructions[4].raw_arguments);
     assert_eq!(user.text, "app:staff");
-    assert_eq!(user.unresolved, ["GROUP"]);
+    assert!(user.unresolved.is_empty());
     assert_eq!(read.variables_before(4).value("ONLY_ARG"), Some("a"));
     let Arguments::User(written) = arguments(&read.instructions[4]) else { panic!("USER reads as a user") };
     assert_eq!((written.user.as_str(), written.group.as_deref()), ("${HOME_DIR:+app}", Some("${GROUP:-staff}")));
@@ -168,7 +168,7 @@ ENTRYPOINT [\"/nodejs/bin/node\", \"/srv/index.js\"]\n";
     let env_line = read.instructions.iter().position(|instruction| instruction.is("ENV")).unwrap_or_default();
     assert_eq!(read.variables_before(env_line + 1).value("APP_VERSION"), Some("20"));
     let runtime = read.final_stage().expect("a final stage");
-    assert_eq!(read.user_in_effect(runtime).map(|user| user.raw_arguments.as_str()), Some("1000"));
+    assert_eq!(read.user_in_effect(runtime).map(|user| user.instruction.raw_arguments.as_str()), Some("1000"));
     assert_eq!(read.stage_instructions(runtime).len(), 6);
     assert_eq!(read.instructions.last().map(|instruction| instruction.line), Some(21));
 }

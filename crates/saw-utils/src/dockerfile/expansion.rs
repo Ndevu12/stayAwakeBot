@@ -4,13 +4,13 @@
 use crate::characters::{is_alpha, is_decimal};
 
 const SPECIAL_PARAMETERS: &str = "@*#?-$!0";
-const MOST_NESTED_REFERENCES: usize = 64;
+pub(crate) const MOST_NESTED_REFERENCES: usize = 64;
 
 /// The most characters one word may take from variables, the rest of a longer value cut off.
 pub const MOST_SUBSTITUTED_CHARACTERS: usize = 1 << 13;
 
-/// Holds a word read: its text, the variables it names, those with no value, not applied exactly
-/// or written badly, and whether its text, or those name lists, were cut short.
+/// Holds a word read: its text, the names it refers to, those with no value it rests on (not one a
+/// `-` fallback stands in for), not applied exactly or written badly, and whether any was cut short.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Expanded {
     pub text: String,
@@ -127,11 +127,14 @@ impl<'v> Lexer<'_, 'v> {
 
     fn value_of(&mut self, name: &str) -> Option<&'v str> {
         self.found.referenced.push(name.to_string());
-        let value = (self.lookup)(name);
+        (self.lookup)(name)
+    }
+
+    /// Notes a name whose missing value the word rests on.
+    fn rests_on(&mut self, name: &str, value: Option<&str>) {
         if value.is_none() {
             self.found.unresolved.push(name.to_string());
         }
-        value
     }
 
     /// Adds a variable's value to the word, cut at the characters left to substitute.
@@ -151,8 +154,9 @@ impl<'v> Lexer<'_, 'v> {
             match name.is_empty() {
                 true => word.push('$'),
                 false => {
-                    let value = self.value_of(&name).unwrap_or_default();
-                    self.substitute(word, value);
+                    let value = self.value_of(&name);
+                    self.rests_on(&name, value);
+                    self.substitute(word, value.unwrap_or_default());
                 }
             }
             return;
@@ -173,11 +177,13 @@ impl<'v> Lexer<'_, 'v> {
         if operator == Some('}') || operator.is_none() {
             if colon || operator.is_none() {
                 self.found.malformed.push(name.clone());
-                self.found.inexact.push(name);
+                self.found.inexact.push(name.clone());
             }
+            self.rests_on(&name, value);
             return self.substitute(word, value.unwrap_or_default());
         }
         if self.nesting == MOST_NESTED_REFERENCES {
+            self.rests_on(&name, value);
             self.found.inexact.push(name);
             self.at = self.chars.len();
             return;
@@ -195,6 +201,9 @@ impl<'v> Lexer<'_, 'v> {
         let alternative_used = matches!((operator, closed, set), (Some('-'), true, false) | (Some('+'), true, true));
         if !alternative_used {
             (self.room, self.found.cut_short) = (room_before, cut_short_before);
+        }
+        if !matches!((operator, closed), (Some('-'), true)) {
+            self.rests_on(&name, value);
         }
         match (operator, closed, set) {
             (Some('-' | '?'), true, true) => self.substitute(word, value.unwrap_or_default()),
