@@ -2,6 +2,8 @@
 //! dialect: fields split at commas, quoted with double quotes, a doubled quote inside quotes read as
 //! one, and a record that ends at a line end outside quotes.
 
+pub mod writing;
+
 use std::fmt;
 use std::iter::Peekable;
 use std::str::Chars;
