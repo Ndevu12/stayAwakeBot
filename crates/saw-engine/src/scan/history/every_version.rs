@@ -31,8 +31,7 @@ pub struct BlobFinding {
 }
 
 /// Every blob the judgement of a repository's stored versions found something on, the paths it
-/// could not read, a Git LFS pointer whose content the repository does not hold among them, and
-/// whether every stored version was listed.
+/// could not read (a missing Git LFS object among them), and whether every stored version was listed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoredJudgement {
     pub blobs: Vec<JudgedBlob>,
