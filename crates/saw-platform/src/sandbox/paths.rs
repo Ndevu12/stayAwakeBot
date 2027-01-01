@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, is_separator};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
@@ -13,9 +13,10 @@ use crate::os_text::{os_string_of_text, os_text};
 /// Drop `.` parts and doubled separators from a path as `pathlib` does, keeping a start of exactly
 /// two separators. Takes the path. Returns it, `.` for an empty one.
 pub fn tidy(path: PathBuf) -> PathBuf {
-    let mut out = if starts_with_two_separators(&path) { PathBuf::from("//") } else { PathBuf::new() };
+    let keeps_both = starts_with_two_separators(&path);
+    let mut out = if keeps_both { PathBuf::from("//") } else { PathBuf::new() };
     for part in path.components() {
-        if part == Component::RootDir && !out.as_os_str().is_empty() {
+        if part == Component::RootDir && keeps_both {
             continue;
         }
         if part != Component::CurDir || out.as_os_str().is_empty() && path.components().count() == 1 {
@@ -23,6 +24,12 @@ pub fn tidy(path: PathBuf) -> PathBuf {
         }
     }
     if out.as_os_str().is_empty() { PathBuf::from(".") } else { out }
+}
+
+/// Tell whether a path is a whole one with only the separator after its drive missing.
+pub fn lost_its_root(written: &Path, whole: &Path) -> bool {
+    let has_a_drive = matches!(whole.components().next(), Some(Component::Prefix(_)));
+    has_a_drive && whole.has_root() && written.components().eq(whole.components().filter(|part| *part != Component::RootDir))
 }
 
 /// Tell whether a path starts with exactly two separators, a start `pathlib` keeps. Takes the path.
@@ -196,10 +203,10 @@ fn join_real(mut path: PathBuf, rest: &Path, seen: &mut HashMap<PathBuf, Option<
 /// use for a bare `~`. Returns the path.
 pub fn expand_user(given: &str, home: &Path) -> PathBuf {
     let Some(rest) = given.strip_prefix('~') else { return PathBuf::from(given) };
-    let (user, tail) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let (user, tail) = rest.split_at(rest.find(is_separator).unwrap_or(rest.len()));
     let found = if user.is_empty() { Some(home.to_path_buf()) } else { crate::account::home_of_user(user) };
     let Some(found) = found else { return PathBuf::from(given) };
-    let Some(found_text) = found.to_str() else { return found.join(tail.trim_start_matches('/')) };
+    let Some(found_text) = found.to_str() else { return found.join(tail.trim_start_matches(is_separator)) };
     let expanded = format!("{}{tail}", found_text.trim_end_matches('/'));
     PathBuf::from(if expanded.is_empty() { "/".to_string() } else { expanded })
 }
@@ -222,7 +229,7 @@ pub fn expand_user_path_with(given: &Path, home: &Path, home_of_user: &dyn Fn(&O
     if points.first() != Some(&u32::from('~')) {
         return given.to_path_buf();
     }
-    let user_end = points.iter().position(|point| *point == u32::from('/')).unwrap_or(points.len());
+    let user_end = points.iter().position(|point| char::from_u32(*point).is_some_and(is_separator)).unwrap_or(points.len());
     let user = SurrogateText::from_code_points(points[1..user_end].to_vec());
     let found = if user.view().is_empty() { Some(home.to_path_buf()) } else { os_string_of_text(&user).and_then(|name| home_of_user(&name)) };
     let Some(found) = found else { return given.to_path_buf() };

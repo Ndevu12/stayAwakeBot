@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use saw_git::Git;
 use saw_git::global_settings::global_template_folder;
 use saw_platform::env::Environment;
-use saw_platform::files::{path_of_value, read_regular, Follow};
+use saw_platform::files::{path_of_value, read_regular, same_place, Follow};
 use saw_platform::programs::on_path::{program_on_path, runnable_file};
-use saw_platform::sandbox::paths::{expand_user_path, real_path};
+use saw_platform::sandbox::paths::{expand_user_path, lost_its_root, real_path};
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::json::reading::loads;
 use saw_utils::safe_text::plain;
@@ -48,8 +48,18 @@ impl<'a> HookAccount<'a> {
         Stores::new(self.environment).git_template()
     }
 
-    /// Read git's global `init.templateDir` with `~` expanded, none when unset.
+    /// Read git's global `init.templateDir` with `~` expanded, none when unset or when it is saw's own without its root.
     pub fn configured_template(&self) -> Option<PathBuf> {
+        self.template_setting().filter(|folder| !lost_its_root(folder, &self.saws_template_folder()))
+    }
+
+    /// Tell whether git's global `init.templateDir` names saw's own template folder, with its root or without.
+    pub fn template_setting_is_saws(&self) -> bool {
+        let own = self.saws_template_folder();
+        self.template_setting().is_some_and(|folder| same_place(&folder, &own) || lost_its_root(&folder, &own))
+    }
+
+    fn template_setting(&self) -> Option<PathBuf> {
         global_template_folder(self.git).map(|folder| expand_user_path(&folder, &self.environment.home()))
     }
 

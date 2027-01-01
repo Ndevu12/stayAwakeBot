@@ -156,6 +156,16 @@ impl<'a> Stores<'a> {
         self.state("captured")
     }
 
+    /// Return the folder of the commands `saw govern` keeps for a repository.
+    pub fn govern_held(&self) -> PathBuf {
+        self.state("govern").join("held")
+    }
+
+    /// Return the history of the runs that judged this machine.
+    pub fn run_history(&self) -> PathBuf {
+        self.state("history.jsonl")
+    }
+
     /// Return the folder of `saw govern`'s status records.
     pub fn govern_status(&self) -> PathBuf {
         self.state("govern").join("status")

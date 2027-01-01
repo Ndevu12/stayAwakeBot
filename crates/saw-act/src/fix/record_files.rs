@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{AtALink, Mode, replace};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -23,9 +24,7 @@ const STATE_STYLE: Style = Style { indent: Some(1), compact_separators: false, e
 
 /// Find saw's own folder for one repository's amend runs.
 pub fn state_dir(env: &Environment, slug: &str) -> PathBuf {
-    let safe: String = slug.chars().map(|ch| if ch.is_alphanumeric() || "-._".contains(ch) { ch } else { '-' }).collect();
-    let safe = if safe.is_empty() { "repository".to_string() } else { safe };
-    env.xdg_state_home().join("saw").join("amend").join(safe)
+    Stores::new(env).amend_state(slug)
 }
 
 /// Tell whether a value is a full object id: 40 or 64 lowercase hex digits.

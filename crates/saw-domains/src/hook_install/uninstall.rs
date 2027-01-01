@@ -44,7 +44,7 @@ impl Removal {
 /// Remove saw's hooks everywhere install put them, and forget what was installed once all are
 /// gone. Gives what was done, or none when a folder could not be read.
 pub fn uninstall(account: &HookAccount<'_>) -> Option<Removal> {
-    let existing = account.configured_template();
+    let gives_saws_template = account.template_setting_is_saws();
     let (saw, config) = account.expected();
     let context = Installing { account, saw, config };
     let mut removal = Removal::default();
@@ -54,7 +54,7 @@ pub fn uninstall(account: &HookAccount<'_>) -> Option<Removal> {
         removal.add(remove_from(&context, &hooks, own, None, true).ok()?);
     }
     removal.add(remove_from_repositories(&context, &mut handled));
-    if existing.is_some_and(|folder| same_place(&folder, &account.saws_template_folder())) {
+    if gives_saws_template {
         stop_giving_new_clones_saws_template(&context);
         removal.removed = true;
     }
