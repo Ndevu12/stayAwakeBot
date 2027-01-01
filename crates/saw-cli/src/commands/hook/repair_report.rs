@@ -10,16 +10,17 @@ use saw_ui::palette::severity_colour;
 
 use super::show_status::{account_git, colour, document_text, here, HookReportRun};
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 
 /// The command that tries the repair again.
 const AGAIN: &str = "saw hook repair";
 
 /// Put back saw's hooks and report it, the document on the output stream for `--json` and the report
 /// on the error stream then.
-pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let here = here(&git);
-    let repairing = repair_hooks(&HookAccount::new(&git, needs.environment), here.as_deref());
+    let repairing = show_step_while("putting the hooks back…", parsed, needs.environment, needs.error_is_terminal, err, || repair_hooks(&HookAccount::new(&git, needs.environment), here.as_deref()));
     let repaired = HookAccount::new(&git, needs.environment);
     let as_json = parsed.flag("json");
     let document = |changed: &[String]| document_text(&posture(&repaired, here.as_deref(), &[]), Some(changed));

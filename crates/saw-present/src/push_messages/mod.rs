@@ -13,6 +13,11 @@ pub use page::Page;
 /// The most characters a name in the report shows.
 const SHOWN_LIMIT: usize = 300;
 
+/// Write what the spinner says while a push is checked.
+pub fn checking() -> String {
+    format!("{BRAND}: checking what this push would publish\u{2026}")
+}
+
 /// Write the report of a push that could not be checked, naming the repository when it is known.
 pub fn not_checked(page: &Page, remote: &str, display: &str) -> String {
     let mut lines = page.headline("unknown", &format!("{BRAND}: this push{} could not be checked, so it is not known to be clean.", to(remote)));

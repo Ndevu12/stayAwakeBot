@@ -24,6 +24,8 @@ pub struct DbRun<'a> {
     pub now: Now,
     /// Where an update downloads each ecosystem's export from.
     pub exports: &'a dyn ExportSource,
+    /// Whether the error stream is a terminal.
+    pub error_is_terminal: bool,
 }
 
 /// Return the `db` command.
@@ -47,7 +49,7 @@ pub fn command() -> Command {
 /// Run a `saw db` command line: `update`, `status`, or the help of `db` when it names neither.
 /// Takes the parsed line, what the run needs, and the output and error streams. Returns the exit
 /// status.
-pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> u8 {
     match parsed.text("db_command") {
         Some("update") => update::run(parsed, needs, out, err),
         Some("status") => status::run(parsed, needs, out, err),

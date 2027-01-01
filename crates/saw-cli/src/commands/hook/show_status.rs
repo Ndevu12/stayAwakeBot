@@ -18,6 +18,7 @@ use saw_utils::json::writing::{to_string, Style};
 
 use super::run_event::folder_named;
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 
 /// The version of the `hook-status` document.
 const HOOK_STATUS_SCHEMA_VERSION: u32 = 1;
@@ -34,10 +35,10 @@ pub struct HookReportRun<'a> {
 
 /// Report whether scan-on-clone is in place, the document on the output stream for `--json` and the
 /// report on the error stream then.
-pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let here = here(&git);
-    let found = posture(&HookAccount::new(&git, needs.environment), here.as_deref(), &[]);
+    let found = show_step_while("checking scan-on-clone…", parsed, needs.environment, needs.error_is_terminal, err, || posture(&HookAccount::new(&git, needs.environment), here.as_deref(), &[]));
     if parsed.flag("json") {
         writeln!(out, "{}", document_text(&found, None))?;
         write!(err, "{}", report(&found, colour(needs, needs.error_is_terminal)))?;

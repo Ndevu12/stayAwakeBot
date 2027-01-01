@@ -10,14 +10,15 @@ use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch};
 use saw_model::fix_report::discarded::{DiscardOutcome, Discarded, every_branch_settled};
 use saw_model::fix_report::kept_branch::{KeptBranch, Place};
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line};
+use saw_ui::live_output::show_spinner_while;
 
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
 use crate::commands::remote_targets::{LIST_UNREAD, NamedOnLine, remote_scope};
 
-/// Discard what `saw fix` left on each GitHub repository the sweep resolves, one line per repository.
-pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: bool, pr: bool, err: &mut dyn Write) -> io::Result<Discarded> {
+/// Discard what `saw fix` left on each GitHub repository the sweep resolves, one line per repository, beside a spinner when `live`.
+pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: bool, pr: bool, live: bool, err: &mut (dyn Write + Send)) -> io::Result<Discarded> {
     let Some(targets) = reach.targets(named, err)? else { return Ok(Discarded::nothing(false)) };
-    let outcomes = if targets.slugs.is_empty() { Vec::new() } else { discard_each(reach, named, &targets, (branch, pr), err)? };
+    let outcomes = if targets.slugs.is_empty() { Vec::new() } else { discard_each(reach, named, &targets, (branch, pr, live), err)? };
     if !targets.complete {
         writeln!(err, "{LIST_UNREAD}")?;
     }
@@ -26,7 +27,7 @@ pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: b
 }
 
 /// Discard on each repository a sweep resolved.
-fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr): (bool, bool), err: &mut dyn Write) -> io::Result<Vec<DiscardOutcome>> {
+fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr, live): (bool, bool, bool), err: &mut (dyn Write + Send)) -> io::Result<Vec<DiscardOutcome>> {
     let count = targets.slugs.len();
     writeln!(err, "Discarding across {count} GitHub {} ({})…", repositories_word(count), remote_scope(named, reach.accounts))?;
     let mut outcomes = Vec::new();
@@ -38,13 +39,15 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
             parts.push(DiscardOutcome::unfinished(refusal));
         } else {
             let cloner = reach.cloner(token.as_deref());
-            if branch {
-                parts.push(remote_branches_discarded(&cloner, reach, slug, token.as_deref()));
-            }
-            if pr {
-                let heads = cloner.branches_starting(slug, FIX_BRANCH);
-                parts.push(close_fix_pull_requests(reach.fetch, slug, heads.as_deref(), token.as_deref()));
-            }
+            show_spinner_while(&format!("discarding {slug}…"), err, live, || {
+                if branch {
+                    parts.push(remote_branches_discarded(&cloner, reach, slug, token.as_deref()));
+                }
+                if pr {
+                    let heads = cloner.branches_starting(slug, FIX_BRANCH);
+                    parts.push(close_fix_pull_requests(reach.fetch, slug, heads.as_deref(), token.as_deref()));
+                }
+            });
         }
         let outcome = DiscardOutcome::joined(&parts);
         writeln!(err, "      → {}", outcome.line)?;

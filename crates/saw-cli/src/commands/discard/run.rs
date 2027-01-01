@@ -12,6 +12,7 @@ use saw_platform::deadline::Deadline;
 
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
+use saw_platform::terminal::StandardStream;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::remote::discard_remote;
@@ -21,6 +22,7 @@ use crate::commands::fix::{ErrorLines, FixRun};
 use crate::commands::remote_sweep::SweepReach;
 use crate::commands::remote_targets::{NamedOnLine, slugs_of};
 use crate::commands::scan::github_sign_in;
+use crate::commands::shared_options::live_output_for;
 
 const REFUSED: u8 = 2;
 const NOTHING_NAMED: &str = "Nothing to discard: pass --branch (delete the fix branch) and/or --pr (close the fix PR).";
@@ -61,16 +63,17 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let run = session.local_run(&policy, false);
     eprintln!("Security discard — {}", saw_utils::local_time::iso_text(&needs.now));
     eprintln!();
+    let live = live_output_for(parsed, needs.environment, StandardStream::Error.is_terminal());
     let discarded = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let sign_in = github_sign_in(needs.environment, &transport, needs.now);
         let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
         let named = NamedOnLine { slugs: &slugs_of(&positionals), users: parsed.list("user"), orgs: parsed.list("org") };
-        discard_remote(&reach, &named, branch, pr, &mut io::stderr().lock())?
+        discard_remote(&reach, &named, branch, pr, live, &mut io::stderr())?
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-        let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder };
+        let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder, live };
         discard_local(&services, &ErrorLines::plain(), &positionals, branch, pr)
     };
     for reason in session.release() {

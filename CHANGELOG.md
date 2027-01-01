@@ -38,6 +38,7 @@ reader, not the mechanism or the weakness it closed.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
+- `saw scan` of one repository or folder shows in a terminal that it works, and how many files it reads. It showed nothing until the whole report appeared. `saw db`, `saw hook`, `saw discard` and the checks after a clone and before a push show it as well.
 
 ## [1.3.0] - 2026-12-30
 

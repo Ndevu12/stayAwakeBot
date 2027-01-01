@@ -34,7 +34,7 @@ fn run(folder: &Path, extra: &[&str], json: bool) -> (Json, u8) {
     }
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
     let environment = Environment::default();
-    let needs = DbRun { environment: &environment, now: NOW, exports: &NoExports };
+    let needs = DbRun { environment: &environment, now: NOW, exports: &NoExports, error_is_terminal: false };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = db::run(&parsed, &needs, &mut out, &mut err);
     (if json { serde_json::from_slice(&out).unwrap() } else { Json::Null }, status)

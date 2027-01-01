@@ -19,6 +19,7 @@ use saw_utils::safe_text::plain;
 
 use super::show_status::{account_git, colour, document_text, here, HookReportRun};
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 
 /// The command that tries the install again.
 const AGAIN: &str = "saw hook install";
@@ -28,7 +29,7 @@ const OLDER_GIT: &str = "  update git to 2.54 or later so the repositories you a
 
 /// Put saw's hooks in place and report it, the document on the output stream for `--json` and the
 /// report on the error stream then.
-pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let account = HookAccount::new(&git, needs.environment);
     let here = here(&git);
@@ -46,10 +47,15 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     } else {
         here.iter().map(|root| path_text(root)).collect()
     };
-    let named = repositories_named_by(&account, &patterns);
     let config = named_config.as_ref().map(|config| tidy(working_folder.join(config)));
-    let mut usable = || named_config.as_deref().is_some_and(|config| named_policy(config, &working_folder, err).is_some());
-    let done = settle_hooks(&account, saw_executable(&account), config.clone(), &mut usable, &named.roots);
+    let mut said = Vec::new();
+    let mut usable = || named_config.as_deref().is_some_and(|config| named_policy(config, &working_folder, &mut said).is_some());
+    let (named, done) = show_step_while("installing scan-on-clone…", parsed, needs.environment, needs.error_is_terminal, err, || {
+        let named = repositories_named_by(&account, &patterns);
+        let done = settle_hooks(&account, saw_executable(&account), config.clone(), &mut usable, &named.roots);
+        (named, done)
+    });
+    err.write_all(&said)?;
     let installed = HookAccount::new(&git, needs.environment);
     let as_json = parsed.flag("json");
     if let Some(problem) = &done.problem {

@@ -20,7 +20,8 @@ use saw_git::working_tree::head_commit;
 use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::terminal::columns;
-use saw_present::push_messages::{Page, not_checked, report};
+use saw_present::push_messages::{Page, checking, not_checked, report};
+use saw_ui::live_output::show_spinner_while;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::home_shown;
 
@@ -28,6 +29,7 @@ use super::kept_outcome::SECONDS_TO_KEEP_AN_OUTCOME;
 use super::run_event::{HookRun, folder_named, unnamed_report, words_git_gave};
 use super::scan_policy::{HookPolicy, hook_policy};
 use crate::arguments::Parsed;
+use crate::commands::shared_options::live_output_for;
 
 /// The most characters the report shows of the repository's folder.
 const FOLDER_LIMIT: usize = 4096;
@@ -45,7 +47,7 @@ pub(super) fn lines_git_gave() -> io::Result<String> {
 
 /// Judge a push once per git operation: give the outcome saw's other hook for the same push found
 /// moments ago, else check it and record the outcome.
-pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
+pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
     let args = &words_git_gave(parsed);
     let page = Page { colour: needs.colour, width: columns(needs.environment) };
@@ -78,7 +80,7 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     if let Some(left_out) = &left_out {
         write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
-    let checking = Checking { session: &session, policy: &policy, stores: &stores, records: &records, fingerprint: fingerprint.as_ref(), deadline };
+    let checking = Checking { session: &session, policy: &policy, stores: &stores, records: &records, fingerprint: fingerprint.as_ref(), deadline, live: live_output_for(parsed, needs.environment, needs.error_is_terminal) };
     let status = checking.checked(&working_folder, args, refs_text, &page, err)?;
     if let Some((root, operation)) = once {
         record_outcome(&records, &stores, root, operation, status, now);
@@ -94,11 +96,12 @@ struct Checking<'c> {
     records: &'c Records<'c>,
     fingerprint: Option<&'c PolicyFingerprint>,
     deadline: Deadline,
+    live: bool,
 }
 
 impl Checking<'_> {
     /// Check what a push sends and write its report, giving 0, 1 for a confirmed worm or 2 for a push not known to be clean.
-    fn checked(&self, working_folder: &Path, args: &[String], refs_text: &str, page: &Page, err: &mut dyn Write) -> io::Result<u8> {
+    fn checked(&self, working_folder: &Path, args: &[String], refs_text: &str, page: &Page, err: &mut (dyn Write + Send)) -> io::Result<u8> {
         let git = self.session.git();
         let remote = args.first().map_or("", String::as_str);
         let Some(repository) = pushing_repository(git, None, working_folder) else {
@@ -123,7 +126,7 @@ impl Checking<'_> {
         let run = self.session.local_run(self.policy, false);
         let check = PushCheck { run: &run, git, git_dir: &repository.git_dir, records: self.records, deadline: self.deadline };
         let push = ThePush { updates: &updates, named_remote: named_remote.as_deref(), remote, display: &display };
-        match check_push(&check, &push, loaded.record, loaded.problem.is_some()) {
+        match show_spinner_while(&checking(), err, self.live, || check_push(&check, &push, loaded.record, loaded.problem.is_some())) {
             Some(facts) => {
                 write!(err, "{}", report(page, &facts))?;
                 Ok(facts.status())

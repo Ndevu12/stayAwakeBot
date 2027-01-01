@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use saw_act::remediator::{FixVerdict, Grade, Progress};
 use saw_cli::commands::discard::discard_remote;
@@ -64,7 +65,7 @@ impl FixVerdict for Submitted {
 
 /// Keeps what a sweep writes and reports, in order.
 #[derive(Default)]
-struct Said(RefCell<String>);
+struct Said(Mutex<String>);
 
 impl Progress for Said {
     fn enabled(&self) -> bool {
@@ -72,7 +73,7 @@ impl Progress for Said {
     }
 
     fn line(&self, text: &str) {
-        self.0.borrow_mut().push_str(&format!("{text}\n"));
+        self.0.lock().unwrap().push_str(&format!("{text}\n"));
     }
 
     fn target(&self, _label: &str, _index: usize, _of: usize) {}
@@ -82,7 +83,7 @@ impl Progress for Said {
 
 impl Write for &Said {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.borrow_mut().push_str(&String::from_utf8_lossy(bytes));
+        self.0.lock().unwrap().push_str(&String::from_utf8_lossy(bytes));
         Ok(bytes.len())
     }
 
@@ -123,9 +124,9 @@ fn swept(value: &Value) -> Value {
         let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Ok(Submitted(format!("{slug}: submitted")));
         fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().unwrap_or_default().into_iter().map(|outcome| outcome.summary).collect()
     } else {
-        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap().outcomes.into_iter().map(|outcome| outcome.line).collect()
+        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), false, &mut &said).unwrap().outcomes.into_iter().map(|outcome| outcome.line).collect()
     };
-    json!({"said": said.0.into_inner(), "requests": sent.into_inner(), "outcomes": outcomes})
+    json!({"said": said.0.into_inner().unwrap(), "requests": sent.into_inner(), "outcomes": outcomes})
 }
 
 fn main() {

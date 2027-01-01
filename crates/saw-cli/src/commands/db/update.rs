@@ -1,11 +1,13 @@
 //! `saw db update`: the command line it accepts, and its run.
 
 use std::io::Write;
+use std::path::Path;
 
 use saw_engine::policy::advisory_cache::{advisory_cache_folder, folder_text};
-use saw_engine::policy::advisory_update::{retry_helps, update_advisory_cache, update_exit_status, update_verdict};
+use saw_engine::policy::advisory_update::{ExportSource, Raised, retry_helps, update_advisory_cache, update_exit_status, update_verdict};
 use saw_present::advisory_database::{did_not_complete, update_report, update_stopped};
 use saw_present::advisory_update_json::{UpdateAsked, update_json};
+use saw_ui::live_output::{SpinnerLabel, show_labelled_spinner_while};
 
 use super::{DID_NOT_RUN, DbRun};
 use crate::arguments::{Command, Opt, Parsed};
@@ -34,12 +36,28 @@ pub fn command() -> Command {
     }
 }
 
+/// Names beside the spinner the ecosystem whose advisories are on their way.
+struct NamedBesideTheSpinner<'a> {
+    exports: &'a dyn ExportSource,
+    label: &'a SpinnerLabel,
+}
+
+impl ExportSource for NamedBesideTheSpinner<'_> {
+    fn save_export(&self, bucket: &str, archive_path: &Path) -> Result<(), Raised> {
+        self.label.say(&format!("updating {bucket} advisories…"));
+        self.exports.save_export(bucket, archive_path)
+    }
+}
+
 /// Update the advisory database. Takes the parsed line, what the run needs, and the output and
 /// error streams. Returns the exit status.
-pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> u8 {
     let named = parsed.text("cache_dir").filter(|named| !named.is_empty());
     let folder = advisory_cache_folder(needs.environment, named);
-    let outcome = update_advisory_cache(parsed.list("ecosystems"), &folder, needs.exports, &needs.now);
+    let label = SpinnerLabel::new("updating the advisories…");
+    let exports = NamedBesideTheSpinner { exports: needs.exports, label: &label };
+    let live = shared_options::live_output_for(parsed, needs.environment, needs.error_is_terminal);
+    let outcome = show_labelled_spinner_while(&label, err, live, || update_advisory_cache(parsed.list("ecosystems"), &folder, &exports, &needs.now));
     let shown = named.map_or_else(|| folder_text(&folder), String::from);
     if let Some(stop) = &outcome.stop {
         let _ = writeln!(err, "{}", update_stopped(&stop.stopped));

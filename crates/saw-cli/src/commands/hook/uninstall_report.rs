@@ -9,12 +9,13 @@ use saw_ui::palette::severity_colour;
 
 use super::show_status::{account_git, colour, HookReportRun};
 use crate::arguments::Parsed;
+use crate::commands::shared_options::show_step_while;
 
 /// Remove saw's hooks and report it on the output stream.
-pub fn run(_parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let account = HookAccount::new(&git, needs.environment);
-    let Some(removal) = uninstall(&account) else {
+    let Some(removal) = show_step_while("removing scan-on-clone…", parsed, needs.environment, needs.error_is_terminal, err, || uninstall(&account)) else {
         writeln!(err, "error: {NOT_ALL_REMOVED}")?;
         return Ok(3);
     };

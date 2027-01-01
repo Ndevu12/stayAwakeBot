@@ -33,7 +33,7 @@ fn an_https_proxy_that_is_not_utf8_stops_the_update_before_a_request() {
     };
     let environment = Environment::default();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = db::run(&parsed, &DbRun { environment: &environment, now: NOW, exports: &exports }, &mut out, &mut err);
+    let status = db::run(&parsed, &DbRun { environment: &environment, now: NOW, exports: &exports, error_is_terminal: false }, &mut out, &mut err);
     let err = String::from_utf8(err).unwrap();
     assert_ne!(status, 0);
     assert!(err.contains("the https proxy setting is not text"), "{err}");
