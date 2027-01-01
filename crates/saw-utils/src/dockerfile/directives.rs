@@ -10,15 +10,19 @@ pub struct ParserDirective {
     pub line: usize,
 }
 
+/// The blanks BuildKit's directive pattern allows around `=` and after the value: space, tab, line
+/// feed, form feed and carriage return.
+const DIRECTIVE_BLANKS: [char; 5] = [' ', '\t', '\n', '\u{c}', '\r'];
+
 /// Reads a line as `# name=value` for a directive Docker knows. Gives the lower-case name and value.
 pub(crate) fn directive_in(line: &str) -> Option<(String, String)> {
-    let body = line.trim_start().strip_prefix('#')?.trim_start_matches([' ', '\t']);
+    let body = line.trim_start().strip_prefix('#')?.trim_start();
     let name_end = body.find(|ch: char| !ch.is_ascii_alphanumeric()).unwrap_or(body.len());
     let name = &body[..name_end];
     if !name.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
         return None;
     }
-    let value = body[name_end..].trim_start_matches([' ', '\t']).strip_prefix('=')?.trim_matches([' ', '\t']);
+    let value = body[name_end..].trim_start_matches(DIRECTIVE_BLANKS).strip_prefix('=')?.trim_matches(DIRECTIVE_BLANKS);
     let name = name.to_ascii_lowercase();
     (!value.is_empty() && KNOWN_DIRECTIVES.contains(&name.as_str())).then(|| (name, value.to_string()))
 }

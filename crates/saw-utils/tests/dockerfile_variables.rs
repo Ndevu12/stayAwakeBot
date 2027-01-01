@@ -1,7 +1,7 @@
 //! Variables in effect at each instruction: declaration order, the last value set, stages built on
 //! one another, references not applied exactly, and the limits on expanded size and stage depth.
 
-use saw_utils::dockerfile::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, MOST_SUBSTITUTED_CHARACTERS, ReadProblem, VariableSource, expand_word, read_dockerfile};
+use saw_utils::dockerfile::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, MOST_NAME_CHARACTERS, MOST_SUBSTITUTED_CHARACTERS, ReadProblem, VariableSource, expand_word, read_dockerfile};
 
 #[test]
 fn an_arg_with_a_value_replaces_an_earlier_env_value() {
@@ -92,7 +92,7 @@ fn fifty_thousand_chained_stages_read_and_query_on_a_small_stack() {
         .spawn(move || {
             let read = read_dockerfile(&text);
             let last = read.instructions.len() - 1;
-            let user = read.final_stage().and_then(|stage| read.user_in_effect(stage)).map(|user| user.line);
+            let user = read.final_stage().and_then(|stage| read.user_in_effect(stage)).map(|user| user.instruction.line);
             (read.stages.len(), read.final_stage().and_then(|stage| stage.base_stage), user, read.expand_at(last, "$ROOT_VALUE").text)
         })
         .expect("a thread starts")
@@ -129,6 +129,20 @@ fn ten_thousand_chained_args_keep_a_bounded_list_of_names_each() {
     assert!(retained <= globals.entries().len() * MOST_LISTED_NAMES, "{retained}");
     assert!(globals.get("A9999").is_some_and(|last| last.names_cut_short && last.unresolved.len() == MOST_LISTED_NAMES));
     assert!(read.notes.iter().any(|note| matches!(&note.problem, ReadProblem::ValueCutShort(name) if name == "A9999")));
+}
+
+#[test]
+fn a_long_name_chained_through_ten_thousand_args_is_not_copied_into_each() {
+    let mut text = format!("ARG A0=${}\n", "N".repeat(100_000));
+    for step in 1..10_000 {
+        text.push_str(&format!("ARG A{step}=$A{previous}\n", previous = step - 1));
+    }
+    text.push_str("FROM alpine\n");
+    let globals = read_dockerfile(&text).global_variables();
+    let held: usize = globals.entries().iter().flat_map(|variable| variable.unresolved.iter().chain(&variable.inexact)).map(String::len).sum();
+    assert!(held <= globals.entries().len() * MOST_LISTED_NAMES * MOST_NAME_CHARACTERS, "{held}");
+    assert!(globals.get("A0").is_some_and(|first| first.names_cut_short && first.unresolved.is_empty()));
+    assert!(globals.get("A9999").is_some_and(|last| last.names_cut_short));
 }
 
 #[test]

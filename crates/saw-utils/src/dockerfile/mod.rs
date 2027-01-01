@@ -34,7 +34,7 @@ pub use mounts::{Mount, MountOption};
 pub use names::is_dockerfile_name;
 pub use notes::{ReadNote, ReadProblem};
 pub use reading::read_dockerfile;
-pub use variables::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, Variable, VariableSource, Variables};
+pub use variables::{MOST_HELD_CHARACTERS, MOST_LISTED_NAMES, MOST_NAME_CHARACTERS, Variable, VariableSource, Variables};
 pub use stages::Stage;
 pub use words::{ArgDeclaration, KeyValue};
 
@@ -71,16 +71,39 @@ impl Dockerfile {
         self.directives.iter().find(|directive| directive.name == name).map(|directive| directive.value.as_str())
     }
 
-    /// Gives the last `USER` instruction in effect at the end of a stage, an earlier stage it builds
-    /// on searched when it writes none.
-    pub fn user_in_effect(&self, stage: &Stage) -> Option<&Instruction> {
+    /// Gives the instructions a stage's base stage defers to it with `ONBUILD`, in the order written:
+    /// BuildKit runs them at the start of that stage only, before its own.
+    pub fn inherited_triggers<'d>(&'d self, stage: &Stage) -> impl Iterator<Item = &'d Instruction> + 'd {
+        let base = stage.base_stage.and_then(|base| self.stages.get(base));
+        base.map(|base| self.stage_instructions(base)).unwrap_or_default().iter().filter_map(|instruction| match &instruction.arguments {
+            Arguments::OnBuild(deferred) => Some(&**deferred),
+            _ => None,
+        })
+    }
+
+    /// Gives the `USER` in effect at the end of a stage, in build order: the stage's own last one,
+    /// else the last its base stage defers to it, else the one in effect at the end of that base.
+    pub fn user_in_effect(&self, stage: &Stage) -> Option<UserInEffect<'_>> {
         let mut next = self.stages.get(stage.index);
         while let Some(found) = next {
-            if let Some(user) = self.stage_instructions(found).iter().rev().find(|instruction| instruction.is("USER")) {
-                return Some(user);
+            let own = self.stage_instructions(found).iter().enumerate().rev().find(|(_, instruction)| instruction.is("USER"));
+            if let Some((offset, instruction)) = own {
+                return Some(UserInEffect { instruction, variables: self.variables_before(found.instructions.start + offset) });
+            }
+            let deferred = self.inherited_triggers(found).enumerate().filter(|(_, trigger)| trigger.is("USER")).last();
+            if let Some((count, instruction)) = deferred {
+                return Some(UserInEffect { instruction, variables: self.variables_before_trigger(found.index, count) });
             }
             next = found.base_stage.and_then(|base| self.stages.get(base));
         }
         None
     }
+}
+
+/// Holds the `USER` instruction in effect at the end of a stage, and the variables in effect
+/// where it runs.
+#[derive(Debug, Clone)]
+pub struct UserInEffect<'d> {
+    pub instruction: &'d Instruction,
+    pub variables: Variables,
 }

@@ -148,7 +148,7 @@ fn deeply_nested_text_reads_without_exhausting_the_stack() {
     let read = read_dockerfile(&nested);
     assert_eq!(read.instructions.len(), 4);
     assert_eq!(read.variables_before(2).value("A"), Some(""));
-    assert!(read.expand_at(2, "${B:-$A}").unresolved.contains(&"B".to_string()));
+    assert!(read.expand_at(2, "${B:-$A}").referenced.contains(&"B".to_string()));
 }
 
 #[test]

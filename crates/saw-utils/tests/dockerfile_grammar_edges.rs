@@ -105,3 +105,45 @@ fn bad_substitutions_are_noted_and_unset_references_are_not() {
     let valid = read_dockerfile("ARG E=${MISSING}\nFROM alpine:${TAG:-1}\nENV F=${G#x} H=${I:?msg} J=${K-d}${L+a}\nUSER $U\n");
     assert!(valid.notes.is_empty(), "{:?}", valid.notes);
 }
+
+/// Gives the keyword of each instruction read.
+fn keywords(dockerfile: &str) -> Vec<String> {
+    read_dockerfile(dockerfile).instructions.iter().map(|instruction| instruction.keyword.clone()).collect()
+}
+
+#[test]
+fn a_heredoc_marker_inside_a_reference_within_double_quotes_opens_no_heredoc() {
+    let read = read_dockerfile("FROM alpine\nRUN echo \"${X:-\"a <<EOF b\"}\"\nUSER root\nCMD app\n");
+    assert!(read.instructions[1].heredocs.is_empty());
+    assert_eq!(keywords("FROM alpine\nRUN echo \"${X:-\"a <<EOF b\"}\"\nUSER root\nCMD app\n"), ["FROM", "RUN", "USER", "CMD"]);
+}
+
+#[test]
+fn a_reference_left_open_or_written_badly_opens_no_heredoc() {
+    for (n, line) in ["RUN <<EOF ${", "RUN <<EOF \"${X:-a\"", "RUN <<EOF ${X!y}", "RUN <<EOF ${:x}"].iter().enumerate() {
+        assert_eq!(keywords(&format!("FROM alpine\n{line}\nUSER root\n")), ["FROM", "RUN", "USER"], "case {n}");
+    }
+}
+
+#[test]
+fn a_heredoc_marker_inside_an_unquoted_reference_opens_one_as_its_blanks_split_it() {
+    let read = read_dockerfile("FROM alpine\nRUN echo ${X:-\"a <<EOF b\"}\nbody\nEOF\nUSER app\n");
+    let marker = &read.instructions[1].heredocs[0];
+    assert_eq!((marker.delimiter.as_str(), marker.body.as_str()), ("EOF", "body\n"));
+    assert_eq!(read.instructions[2].keyword, "USER");
+}
+
+#[test]
+fn a_reference_with_a_fallback_drops_the_heredoc_operator_written_before_it() {
+    assert_eq!(keywords("FROM alpine\nRUN cat <<${X:-EOF}\nUSER root\n"), ["FROM", "RUN", "USER"]);
+    let plain = read_dockerfile("FROM alpine\nRUN cat <<${X}\nbody\n${X}\nUSER app\n");
+    assert_eq!(plain.instructions[1].heredocs[0].delimiter, "${X}");
+}
+
+#[test]
+fn a_form_feed_around_a_directive_reads_as_a_blank() {
+    for (n, directive) in ["#\u{c}escape=`", "# escape\u{c}=`", "# escape=\u{c}`", "# escape=`\u{c}"].iter().enumerate() {
+        let read = read_dockerfile(&format!("{directive}\nFROM alpine\nUSER app\nRUN echo `\nUSER root\n"));
+        assert_eq!((read.escape, read.instructions.len()), ('`', 3), "case {n}");
+    }
+}

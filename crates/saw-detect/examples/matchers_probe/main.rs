@@ -20,8 +20,11 @@ use std::path::Path;
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::matchers::compose::ComposeMatcher;
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
+use saw_detect::matchers::dockerfile::DockerfileMatcher;
 use saw_detect::matchers::known_file::KnownFileMatcher;
+use saw_detect::matchers::kubernetes::KubernetesMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::credential_shape::CredentialShapeMatcher;
 use saw_detect::matchers::destructive::DestructiveMatcher;
@@ -70,6 +73,9 @@ fn scan_answer(request: &Json) -> Json {
         "credential-shape" => Box::new(CredentialShapeMatcher),
         "logged-credential" => Box::new(LoggedCredentialMatcher),
         "known-file" => Box::new(KnownFileMatcher),
+        "dockerfile" => Box::new(DockerfileMatcher),
+        "kubernetes-yaml" => Box::new(KubernetesMatcher),
+        "compose-yaml" => Box::new(ComposeMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
         "git-exec-surface" => {
             Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(analyze_file)))

@@ -1050,6 +1050,161 @@ signatures:
     confidence: heuristic
     claim: weakness
 
+  # ── Container images (Dockerfile, Containerfile): weak settings an image ships with ───
+  - id: dockerfile-credential-build-variable
+    category: image-secret
+    severity: high
+    matcher: dockerfile
+    kind: credential-in-build-variable
+    credential_words: &credential_words [password, passwords, passwd, secret, secrets, token, tokens, apikey, credential, credentials]
+    credential_word_pairs: &credential_word_pairs ["api key", "private key"]
+    not_credential_words: &not_credential_words [public]
+    not_credential_endings: &not_credential_endings [file, path, url, name, user]
+    description: "Dockerfile passes a credential as a build argument or sets it with ENV, where the image's history or environment keeps it; a build secret (RUN --mount=type=secret) keeps it out"
+    shown_as: "a container image that keeps a credential, where anyone with the image can read it"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: dockerfile-runs-as-root
+    category: container-hardening
+    severity: medium
+    matcher: dockerfile
+    kind: image-runs-as-root
+    base_images_that_set_a_user: [":nonroot", "-nonroot", "-unprivileged", "-rootless"]
+    description: "The final stage of a Dockerfile runs its command as root: it sets no USER, or USER root or 0; a USER with an unprivileged account keeps a compromise of the application out of root"
+    shown_as: "a container image that runs as root"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: dockerfile-mutable-base-image
+    category: container-hardening
+    severity: low
+    matcher: dockerfile
+    kind: base-image-tag-can-change
+    description: "A Dockerfile FROM names a base image with no tag or the latest tag and no digest, so each build can pull a different image; naming the image by its digest pins it"
+    shown_as: "a container image built on a base image that can change"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  # ── Kubernetes workloads: container security settings and image pinning ───
+  - id: kubernetes-container-may-run-as-root
+    category: container-hardening
+    severity: medium
+    matcher: kubernetes-yaml
+    kind: container-may-run-as-root
+    description: "A Kubernetes container's settings (its own over its pod's) set runAsUser 0, or set neither runAsNonRoot true nor a runAsUser, so it runs as whatever user its image names"
+    shown_as: "a Kubernetes container that may run as root"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-privileged-container
+    category: container-hardening
+    severity: high
+    matcher: kubernetes-yaml
+    kind: privileged-container
+    description: "A Kubernetes container sets privileged: true, which gives it every capability and the host's devices"
+    shown_as: "a privileged Kubernetes container, which holds the host's full power"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-privilege-escalation
+    category: container-hardening
+    severity: medium
+    matcher: kubernetes-yaml
+    kind: container-can-gain-privileges
+    baseline_capabilities: [AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, MKNOD, NET_BIND_SERVICE, SETFCAP, SETGID, SETPCAP, SETUID, SYS_CHROOT]
+    description: "A Kubernetes container does not set allowPrivilegeEscalation to false, or adds capabilities past the Pod Security Standards baseline, so a process in it can gain privileges"
+    shown_as: "a Kubernetes container that can gain privileges"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-mutable-image
+    category: container-hardening
+    severity: low
+    matcher: kubernetes-yaml
+    kind: image-pulled-by-a-tag-that-can-change
+    description: "A Kubernetes container names its image by a tag with no digest and pulls it on every start (imagePullPolicy Always, the default for latest or no tag), so a restart can run a different image"
+    shown_as: "a Kubernetes container whose image can change on a restart"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-capabilities-not-dropped
+    category: container-hardening
+    severity: low
+    matcher: kubernetes-yaml
+    kind: capabilities-not-dropped
+    capabilities_to_drop: [ALL]
+    description: "A Kubernetes container does not drop ALL capabilities in its securityContext, so it keeps every capability its runtime grants by default"
+    shown_as: "a Kubernetes container that keeps capabilities it may not need"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-no-seccomp-profile
+    category: container-hardening
+    severity: low
+    matcher: kubernetes-yaml
+    kind: no-seccomp-profile
+    confining_seccomp_types: [RuntimeDefault, Localhost]
+    description: "A Kubernetes container is privileged, or neither it nor its pod sets a seccomp profile of type RuntimeDefault or Localhost, so nothing in the spec limits the container's system calls"
+    shown_as: "a Kubernetes container with no seccomp profile"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: kubernetes-credential-in-env
+    category: committed-secret
+    severity: high
+    matcher: kubernetes-yaml
+    kind: credential-in-env
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Kubernetes container's env writes out the value of a credential-named variable in the manifest; valueFrom with a secretKeyRef reads it from a Secret instead"
+    shown_as: "a credential written out in a Kubernetes manifest"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  # ── Compose files: credentials a service passes to its image build or writes out ───
+  - id: compose-credential-build-argument
+    category: image-secret
+    severity: high
+    matcher: compose-yaml
+    kind: credential-build-argument
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Compose service passes a credential-named build argument to its image build, where the image's history keeps it; a build secret keeps it out"
+    shown_as: "a container image that keeps a credential, where anyone with the image can read it"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
+  - id: compose-credential-in-environment
+    category: committed-secret
+    severity: high
+    matcher: compose-yaml
+    kind: credential-in-environment
+    credential_words: *credential_words
+    credential_word_pairs: *credential_word_pairs
+    not_credential_words: *not_credential_words
+    not_credential_endings: *not_credential_endings
+    description: "A Compose service's environment writes out the value of a credential-named variable; an env_file kept out of the repository or a Compose secret keeps it out"
+    shown_as: "a credential written out in a Compose file"
+    remediation: manual
+    confidence: heuristic
+    claim: weakness
+
   # ── Symlink escaping the repo root (traversal / scan-evasion anomaly) ─────────
   - id: symlink-escapes-repo
     category: symlink-escape
