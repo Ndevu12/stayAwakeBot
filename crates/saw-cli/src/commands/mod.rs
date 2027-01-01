@@ -14,6 +14,7 @@ pub mod guard;
 pub mod harden;
 pub mod hook;
 pub mod intro;
+pub mod investigate;
 pub mod mcp;
 pub mod remote_sweep;
 pub mod remote_targets;
@@ -40,7 +41,7 @@ pub fn root() -> Command {
             ("saw <command> -h", "what a command is for, with examples"),
         ],
         options: vec![Opt::flag(&["--version"], "version", "show program's version number and exit")],
-        subcommands: vec![scan::command(), fix::command(), discard::command(), audit::command(), harden::command(), watch::command(), guard::command(), govern::command(), hook::command(), auth::command(), search::command(), intro::command(), db::command(), doctor::command(), serve::command(), mcp::command(), capabilities::command(), completion::command()],
+        subcommands: vec![scan::command(), fix::command(), discard::command(), investigate::command(), audit::command(), harden::command(), watch::command(), guard::command(), govern::command(), hook::command(), auth::command(), search::command(), intro::command(), db::command(), doctor::command(), serve::command(), mcp::command(), capabilities::command(), completion::command()],
         subcommand_dest: "command",
         subcommand_metavar: "<command>",
         ..Command::default()

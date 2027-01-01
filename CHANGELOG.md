@@ -26,6 +26,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan --base` tells a finding in a commit that only another branch holds from one the change brings: it says `in history this checkout does not hold`, and `--json` marks it `outside_checked_out_history`.
 - `saw scan --history` reads a GitHub repository you name whole: every branch, tag and earlier commit, and the head of every pull request, a version a later push hid from its branch included.
 - `saw scan` reports as infected, in the current version and in history, more hidden code that loads a payload, including in start-up files and files posing as fonts, and a script that hides changes inside an earlier commit and force-pushes them.
+- `saw investigate --org NAME` or `--user NAME` copies a compromised account's repositories and push logs from GitHub, analyses them on this machine and writes the incident, clean-up, indicator and timeline reports; `--from` analyses collected evidence again, offline.
 
 ### Changed
 
@@ -42,6 +43,10 @@ reader, not the mechanism or the weakness it closed.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
+- On Windows, `saw scan` without a target scans your home folder. It said the folder does not exist and scanned nothing.
+- On Windows, saw keeps its own files in your home folder. Hooks, advisory data, full reports and the GitHub App sign-in went into a `Users` folder inside the folder you ran saw in. If you find such a folder in a project, do not commit it, and look for files saw set aside for you before you remove it. Then run `saw hook install`, `saw db update` and `saw auth app register` again for the ones you use.
+- On Windows, `~\Projects` names a folder in your home folder, as `~/Projects` does.
+- On Windows, an empty entry on PATH no longer brings a warning with every command.
 - saw shows its work live in a terminal again, in every command that fell silent with the Rust version. `saw scan`, `saw db`, `saw hook`, `saw discard` and the checks after a clone and before a push turn a spinner beside what they work on. `saw scan` of a single repository also says how many files it reads. `saw db`, `saw hook`, `saw fix`, `saw discard` and the check before a push write their reports out word by word. `saw fix` follows `--stream`.
 
 ## [1.3.0] - 2026-12-30

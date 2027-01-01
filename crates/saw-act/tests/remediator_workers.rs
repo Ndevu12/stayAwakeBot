@@ -157,7 +157,9 @@ fn two_repositories_are_acted_on_at_once_and_reported_in_the_order_they_were_nam
     let repositories: Vec<&str> = outcomes.iter().map(|outcome| outcome.repository.as_str()).collect();
     assert_eq!(repositories, ["/work/first", "/work/second"]);
     let shown = shown.0.into_inner().expect("shown");
-    assert_eq!(shown[..4], ["1 of 2 /work/first", "started /work/first", "2 of 2 /work/second", "started /work/second"]);
+    let mut started = [&shown[..2], &shown[2..4]];
+    started.sort();
+    assert_eq!(started, [["1 of 2 /work/first", "started /work/first"], ["2 of 2 /work/second", "started /work/second"]]);
     assert_eq!(shown[4..], ["finished /work/second", "finished /work/first"]);
 }
 

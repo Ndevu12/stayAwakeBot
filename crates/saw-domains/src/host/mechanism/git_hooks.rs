@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
 use saw_platform::files::{path_of_value, read_regular, Follow};
+use saw_platform::sandbox::stores::Stores;
 use saw_utils::characters::lowercase_text;
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
@@ -24,7 +25,7 @@ pub struct SawsHookInstall {
 
 /// Name the file `saw hook install` records what it installed in. Takes the environment. Returns it.
 pub fn hook_install_record(env: &Environment) -> PathBuf {
-    env.xdg_config_home().join("saw").join("hook-install.json")
+    Stores::new(env).hook_install()
 }
 
 /// Read what `saw hook install` recorded. Takes the record's path. Returns it, or None when nothing

@@ -27,11 +27,18 @@ impl LeftOut {
     }
 }
 
-/// Give the entries of this process's PATH that no program saw starts is looked up in or handed.
-pub fn path_entries_left_out() -> LeftOut {
+/// Give the entries of this process's PATH to tell its owner about.
+pub fn path_entries_to_tell() -> LeftOut {
     let environment = Environment::from_process();
     let Some(path) = environment.os_value(PATH) else { return LeftOut::default() };
-    split(path, &SearchRules::for_this_process(&environment), &[]).1
+    entries_to_tell(path, &SearchRules::for_this_process(&environment))
+}
+
+/// Give the entries of a PATH that no program saw starts is looked up in or handed, without an empty one on Windows.
+pub fn entries_to_tell(path: &OsStr, rules: &SearchRules) -> LeftOut {
+    let mut left_out = split(path, rules, &[]).1;
+    left_out.not_absolute.retain(|entry| !(rules.windows && entry.is_empty()));
+    left_out
 }
 
 /// Give the PATH a program saw starts is looked up on and handed, for a command run in or acting on
