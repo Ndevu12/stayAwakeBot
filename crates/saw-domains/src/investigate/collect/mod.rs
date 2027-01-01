@@ -59,15 +59,14 @@ pub struct Collected {
 }
 
 /// Collects every repository of the accounts, listed by the source, and each named repository, each
-/// once, into the evidence folder.
+/// once, into the evidence folder. Refuses an account that is not a GitHub account name.
 pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[Account<'_>], named_repositories: &[String], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
+    if let Some(invalid) = accounts.iter().map(|account| account_name(*account)).find(|name| !repository::safe_name(name)) {
+        return Err(format!("{invalid} is not a GitHub account name"));
+    }
     let mut slugs = Vec::new();
     let mut unlisted_accounts = Vec::new();
-    let accounts: Vec<Account<'_>> = accounts.iter().copied().filter(|account| repository::safe_name(account_name(*account)) || {
-        warn(&format!("{} was not collected: it is not a GitHub account name", account_name(*account)));
-        false
-    }).collect();
-    for account in &accounts {
+    for account in accounts {
         match source.repositories(*account) {
             Ok(listed) => slugs.extend(listed),
             Err(why) => {
@@ -107,7 +106,7 @@ fn collected_into(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, ac
     let mut files = Vec::new();
     let mut repositories = Vec::new();
     for slug in slugs {
-        let Some(record) = repository::collect_repository(source, copier, slug, run, &mut files, warn) else { continue };
+        let Some(record) = repository::collect_repository(source, copier, slug, run, &mut files, warn)? else { continue };
         if let Some(failure) = &record.failure {
             warn(&format!("{slug} was not fully collected: {failure}"));
         }

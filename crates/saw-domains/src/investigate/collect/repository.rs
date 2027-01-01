@@ -15,10 +15,10 @@ const BUNDLE: &str = "bundle";
 
 /// Collects one repository into the evidence folder under its owner's lowercase name, adding each file
 /// it writes to the manifest's entries. Gives its record, none when its name cannot be a folder.
-pub(super) fn collect_repository(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, slug: &str, run: &CollectRun<'_>, files: &mut Vec<EvidenceFile>, warn: &mut dyn FnMut(&str)) -> Option<CollectRecord> {
+pub(super) fn collect_repository(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, slug: &str, run: &CollectRun<'_>, files: &mut Vec<EvidenceFile>, warn: &mut dyn FnMut(&str)) -> Result<Option<CollectRecord>, String> {
     let Some((owner, name)) = slug.split_once('/').filter(|(owner, name)| safe_name(owner) && safe_name(name)) else {
         warn(&format!("{slug} was not collected: its name cannot be a folder name"));
-        return None;
+        return Ok(None);
     };
     let source_url = format!("https://github.com/{slug}");
     let mut record = CollectRecord {
@@ -30,10 +30,8 @@ pub(super) fn collect_repository(source: &dyn ActivitySource, copier: &dyn Repos
         record.failure = Some(failure);
     }
     let written = make_folder(&run.evidence.join(&owner)).and_then(|()| collection.write_record(&record, files));
-    if let Err(failure) = written {
-        warn(&format!("the record of {slug} was not written: {failure}"));
-    }
-    Some(record)
+    written.map_err(|failure| format!("the record of {slug} was not written: {failure}"))?;
+    Ok(Some(record))
 }
 
 /// One repository being collected.

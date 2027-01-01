@@ -1,12 +1,13 @@
-//! Reads GitHub for a collection: an account's repositories and each repository's activity list
-//! through saw's API client, and the copies through saw's GitHub cloner.
+//! Reads GitHub for a collection: an account's repositories, private ones too for the signed-in user,
+//! and each repository's activity list through saw's API client, and the copies through saw's cloner.
 
 use std::path::Path;
 
 use saw_git::branch_deletion::BranchTip;
 use saw_git::remote::{GitRunner, GithubCloner};
 use saw_platform::network::github::activity::repository_activity;
-use saw_platform::network::github::repositories::{Account, Included, account_repositories};
+use saw_platform::network::github::account::account_login;
+use saw_platform::network::github::repositories::{Account, Included, account_repositories, own_repositories};
 use saw_platform::network::github::{Fetch, failure_line};
 use saw_utils::data_value::Value;
 
@@ -18,13 +19,23 @@ pub struct GithubActivity<'a> {
     pub token: Option<&'a str>,
 }
 
+impl GithubActivity<'_> {
+    /// Tell whether saw is signed in to GitHub as this user.
+    fn signed_in_as(&self, user: &str) -> Result<bool, String> {
+        let Some(token) = self.token else { return Ok(false) };
+        let login = account_login(self.fetch, token).ok_or("GitHub did not say which account saw is signed in to")?;
+        Ok(login.is_some_and(|login| login.eq_ignore_ascii_case(user)))
+    }
+}
+
 impl ActivitySource for GithubActivity<'_> {
     fn repositories(&self, account: Account<'_>) -> Result<Vec<String>, String> {
-        let (included, owner) = match account {
-            Account::User(name) => (Included { forks: true, archived: true }, Some(name)),
-            Account::Organization(_) => (Included { forks: true, archived: true }, None),
+        let included = Included { forks: true, archived: true };
+        let (listing, owner) = match account {
+            Account::User(name) if self.signed_in_as(name)? => (own_repositories(self.fetch, self.token, included), Some(name)),
+            Account::User(name) => (account_repositories(self.fetch, account, self.token, included), Some(name)),
+            Account::Organization(_) => (account_repositories(self.fetch, account, self.token, included), None),
         };
-        let listing = account_repositories(self.fetch, account, self.token, included);
         if let Some(failure) = listing.failure {
             return Err(failure_line(&failure));
         }
