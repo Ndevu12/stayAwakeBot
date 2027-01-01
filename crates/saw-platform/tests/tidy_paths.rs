@@ -19,3 +19,20 @@ fn a_start_of_exactly_two_separators_is_kept() {
         assert_eq!(tidy(PathBuf::from(given)).as_os_str(), written, "{given}");
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn a_windows_path_keeps_the_separator_after_its_drive() {
+    let cases = [
+        (r"C:\Users\user", r"C:\Users\user"),
+        (r"C:/Users/./user//x", r"C:\Users\user\x"),
+        (r"C:\", r"C:\"),
+        (r"C:Users\user", r"C:Users\user"),
+        (r"\Users\user", r"\Users\user"),
+        (r"\\server\share\a\.\b", r"\\server\share\a\b"),
+        (r"\\?\C:\Users\user", r"\\?\C:\Users\user"),
+    ];
+    for (given, written) in cases {
+        assert_eq!(tidy(PathBuf::from(given)).as_os_str(), written, "{given}");
+    }
+}

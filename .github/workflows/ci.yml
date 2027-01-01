@@ -76,7 +76,7 @@ jobs:
           python-version: '3.12'
 
       - name: Run the Rust workspace's tests that run on Windows
-        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine --test registry_value_on_windows --test placed_copy
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine --test registry_value_on_windows --test placed_copy --test tidy_paths --test saws_files_lie_below_the_home_folder
 
       - name: Run harden's and the fix folders' tests that run on Windows
         run: cargo test --locked -p saw-act --test harden_on_windows --test fix_folder_holds_what_is_stored
@@ -169,6 +169,31 @@ jobs:
           dir="$(mktemp -d)"
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
+
+      - name: Scan the home folder from a project, with an empty entry on PATH
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          function Assert($holds, $what) { if (-not $holds) { throw $what } }
+          $work = Join-Path $env:RUNNER_TEMP 'plain-scan'
+          $project = New-Item -ItemType Directory "$work\project"
+          $account = New-Item -ItemType Directory "$work\account"
+          git init --quiet "$account\repo"
+          Set-Content "$account\repo\readme.txt" 'hello'
+          $env:USERPROFILE = $account.FullName
+          $env:Path += ';;'
+          Set-Location $project
+          $said = & saw scan --no-advisories --no-stream 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $said
+          Get-ChildItem -Recurse -File -Force $project | ForEach-Object { Write-Host "left in the project: $($_.FullName)" }
+          Assert ($code -eq 0 -and $said.Contains('1 targets')) 'the repository in the home folder was not scanned'
+          Assert (-not (Get-ChildItem -Force $project)) 'saw wrote into the folder it ran in'
+          Assert (Test-Path "$account\.local\state\saw") 'saw kept nothing in the home folder'
+          Assert (-not $said.Contains('PATH names')) 'an empty entry on PATH is told'
+          $env:Path += ';.'
+          Assert ((& saw scan . --no-advisories --no-stream 2>&1 | Out-String).Contains("PATH names the folder saw runs in ('.')")) 'a dot on PATH is not told'
+          exit 0
 
   # The workspace's tests in three parts on each system, every test in one part, a new one
   # included. A push was tested on macOS by its pull request, and the nightly run tests main there.
