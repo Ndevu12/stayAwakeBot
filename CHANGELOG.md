@@ -34,6 +34,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 
+- `saw fix --progress=jsonl` writes its progress events again and keeps the text for people off that stream. A run that stops early says why there.
+- `saw fix` shows what it scans while it scans. It was silent until the first repository was done.
 - A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
@@ -42,6 +44,7 @@ reader, not the mechanism or the weakness it closed.
 - On Windows, saw keeps its own files in your home folder. Hooks, advisory data, full reports and the GitHub App sign-in went into a `Users` folder inside the folder you ran saw in. If you find such a folder in a project, do not commit it, and look for files saw set aside for you before you remove it. Then run `saw hook install`, `saw db update` and `saw auth app register` again for the ones you use.
 - On Windows, `~\Projects` names a folder in your home folder, as `~/Projects` does.
 - On Windows, an empty entry on PATH no longer brings a warning with every command.
+- saw shows its work live in a terminal again, in every command that fell silent with the Rust version. `saw scan`, `saw db`, `saw hook`, `saw discard` and the checks after a clone and before a push turn a spinner beside what they work on. `saw scan` of a single repository also says how many files it reads. `saw db`, `saw hook`, `saw fix`, `saw discard` and the check before a push write their reports out word by word. `saw fix` follows `--stream`.
 
 ## [1.3.0] - 2026-12-30
 

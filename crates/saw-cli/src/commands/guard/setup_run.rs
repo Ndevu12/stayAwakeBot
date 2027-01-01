@@ -11,7 +11,7 @@ use saw_model::identity::intents::Intent;
 use saw_platform::network::github::sign_in::{no_credential_hint, SignIn};
 use saw_platform::workers::resolve_jobs;
 use saw_present::guard_output::{plural, render_setup, setup_board_tag, setup_incomplete, setup_summary};
-use saw_ui::live_output::Typewriter;
+use saw_ui::live_output::{Typewriter, show_spinner_while};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, plain, PLAIN_LIMIT};
 
@@ -160,7 +160,7 @@ fn each_set_up(repositories: &Repositories, setting: &SettingUp<'_>, needs: &Gua
                 let (token, refusal) = acting_token(token, source, Some(slug));
                 let result = match refusal {
                     Some(why) => SetupResult::failed(format!("{slug}: {why}")),
-                    None => in_a_clone(slug, token.as_deref(), setting.git, setting.scratch, setting.spin, |clone| setting.set_up(clone, token.as_deref()))
+                    None => in_a_clone(slug, token.as_deref(), setting.git, setting.scratch, &|label, work| show_spinner_while(label, &mut std::io::stderr(), setting.spin, work), |clone| setting.set_up(clone, token.as_deref()))
                         .unwrap_or_else(|| SetupResult::failed(format!("{slug}: clone failed (check token access)"))),
                 };
                 (result, Vec::new())

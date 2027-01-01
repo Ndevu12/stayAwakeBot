@@ -9,7 +9,7 @@ mod typewriter;
 
 pub use held_spinners::with_spinners_held;
 pub use shared_stream::{SharedStream, SharedWriter};
-pub use spinner::show_spinner_while;
+pub use spinner::{SpinnerLabel, show_labelled_spinner_while, show_spinner_while};
 pub use sweep_board::{Region, SweepBoard, finished_line, fitted, painted_finished_line, region_lines};
 pub use typewriter::Typewriter;
 
