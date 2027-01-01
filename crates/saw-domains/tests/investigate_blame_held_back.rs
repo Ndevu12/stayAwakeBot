@@ -45,7 +45,15 @@ fn brought(actor: &str, time: &str, branch: &str) -> LoggedPush {
 }
 
 fn checked(log: &[LoggedPush], stored: &StoredBlobs) -> RepositoryInvestigation {
-    checked_repository(Collected { account: "acct", name: "app", log, unretrievable: Vec::new() }, &infected(), stored).expect("harm proven").repository
+    checked_missing(log, stored, Vec::new())
+}
+
+fn checked_missing(log: &[LoggedPush], stored: &StoredBlobs, unretrievable: Vec<String>) -> RepositoryInvestigation {
+    checked_in(&infected(), log, stored, unretrievable)
+}
+
+fn checked_in(repo: &MemoryRepository, log: &[LoggedPush], stored: &StoredBlobs, unretrievable: Vec<String>) -> RepositoryInvestigation {
+    checked_repository(Collected { account: "acct", name: "app", log, unretrievable }, repo, stored).expect("harm proven").repository
 }
 
 fn blames_someone(found: &RepositoryInvestigation) -> bool {
@@ -72,5 +80,23 @@ fn an_unread_stored_version_beside_a_proven_payload_keeps_the_harm_and_accuses_n
     assert!(blames_someone(&checked(&log, &payload_beside(&[]))), "case 0: read in full, the push is named");
     let found = checked(&log, &payload_beside(&["lfs/object.bin"]));
     assert_eq!((found.state, found.partly_read.as_deref()), (RepositoryState::InfectedNow, Some("1 stored versions could not be read")), "case 1");
+    assert!(!blames_someone(&found), "case 1");
+}
+
+#[test]
+fn a_ref_no_push_brought_the_payload_to_is_kept_when_the_first_pushes_tie() {
+    let mut tagged = infected();
+    tagged.named("refs/tags/v1", "c1");
+    let found = checked_in(&tagged, &[brought("alice", AT, "main"), brought("bob", AT, "copy")], &payload_beside(&[]), Vec::new());
+    let arrivals: Vec<(UnknownArrivalReason, Option<&str>)> = found.unknown_arrivals.iter().map(|arrival| (arrival.reason, arrival.place.as_deref())).collect();
+    assert_eq!(arrivals, [(UnknownArrivalReason::OutsideTheLog, Some("refs/tags/v1"))], "case 1");
+    assert!(!blames_someone(&found), "case 1");
+}
+
+#[test]
+fn a_logged_commit_github_no_longer_serves_beside_a_proven_payload_keeps_the_harm_and_accuses_no_one() {
+    let log = [brought("mallory", AT, "main"), brought("mallory", "2025-01-01T00:02:00Z", "copy")];
+    let found = checked_missing(&log, &payload_beside(&[]), vec!["e".repeat(40)]);
+    assert_eq!((found.state, found.partly_read.as_deref()), (RepositoryState::InfectedNow, Some("1 commits the push log names could not be fetched from GitHub")), "case 1");
     assert!(!blames_someone(&found), "case 1");
 }

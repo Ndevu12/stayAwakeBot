@@ -18,10 +18,14 @@ pub fn arrivals(events: &[PushEvent], carried: &Carried<'_>, present: &BTreeSet<
     }
     let reach = Reach { carried, known: RefCell::default() };
     let (mut first_by, mut unknown) = first_arrivals(events, &reach, present);
-    let already_unknown: BTreeSet<String> = unknown.iter().map(|arrival| arrival.blob.clone()).collect();
+    let is_tied = |arrival: &UnknownArrival| arrival.reason == UnknownArrivalReason::PushesAtTheSameTime;
+    let tied: BTreeSet<String> = unknown.iter().filter(|arrival| is_tied(arrival)).map(|arrival| arrival.blob.clone()).collect();
+    let already_unknown: BTreeSet<String> = unknown.iter().filter(|arrival| !is_tied(arrival)).map(|arrival| arrival.blob.clone()).collect();
     for blob in carried.payloads.iter().filter(|blob| !already_unknown.contains(*blob)) {
-        if let Some(arrival) = unexplained(blob, events, carried, &reach, present, first_by.contains_key(blob)) {
+        let pushed_first = first_by.contains_key(blob) || tied.contains(blob);
+        if let Some(arrival) = unexplained(blob, events, carried, &reach, present, pushed_first) {
             first_by.remove(blob);
+            unknown.retain(|known| known.blob != *blob);
             unknown.push(arrival);
         }
     }

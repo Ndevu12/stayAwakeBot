@@ -186,6 +186,18 @@ fn the_redacted_copy_names_no_investigated_account_owner_or_author_even_inside_a
 }
 
 #[test]
+fn an_author_named_like_a_ref_namespace_leaves_every_ref_of_the_redacted_copy_its_kind() {
+    let isolated = Isolated::new("investigation-redacted-ref-kinds").unwrap();
+    let mut shared = investigation();
+    for (case, author) in ["heads", "pull", "head"].into_iter().enumerate() {
+        shared.repositories[0].carrying_commits[0].author = author.to_string();
+        let folder = write_report_folder(&isolated.root().join(format!("case-{case}")), &shared).unwrap().join(REDACTED_FOLDER);
+        let text = fs::read_to_string(folder.join("investigation.json")).unwrap();
+        assert!(text.contains("refs/heads/main") && text.contains("refs/pull/7/head") && !text.contains("refs/author_"), "case {case}");
+    }
+}
+
+#[test]
 fn a_stix_object_keeps_its_created_time_from_run_to_run_and_every_time_has_milliseconds() {
     let bundle_of = |generated_at: &str| {
         let mut run = investigation();

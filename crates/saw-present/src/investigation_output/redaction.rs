@@ -107,13 +107,14 @@ impl Pseudonyms {
         self.authors.iter().find(|(author, _)| author == text).map_or_else(|| text.to_string(), |(_, pseudonym)| pseudonym.clone())
     }
 
-    /// Give text with each login and author it names in whole words replaced, in one pass from the left.
+    /// Give text with each login and author it names in whole words replaced, in one pass from the left,
+    /// the parts of a ref name that say its kind kept.
     fn in_text(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         let mut at = 0;
         while at < text.len() {
             let after_a_word = text[..at].chars().next_back().is_some_and(|ch| ch.is_ascii_alphanumeric());
-            let found = (!after_a_word)
+            let found = (!after_a_word && !says_a_ref_kind(&text[..at]))
                 .then(|| self.in_text_names.iter().find(|(name, _)| text.get(at..at + name.len()).is_some_and(|piece| piece.eq_ignore_ascii_case(name)) && !text[at + name.len()..].starts_with(|ch: char| ch.is_ascii_alphanumeric())))
                 .flatten();
             match found {
@@ -130,4 +131,14 @@ impl Pseudonyms {
         }
         out
     }
+}
+
+/// Tell whether the word after this text says a ref's kind: the part after `refs/`, or the parts of a
+/// pull request ref after its number.
+fn says_a_ref_kind(before: &str) -> bool {
+    if before.ends_with("refs/") {
+        return true;
+    }
+    let Some(number) = before.strip_suffix('/').and_then(|rest| rest.rsplit_once("refs/pull/")).map(|(_, number)| number) else { return false };
+    !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit())
 }

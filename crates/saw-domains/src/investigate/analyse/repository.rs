@@ -10,7 +10,7 @@ use super::carrying::carrying_commits;
 use super::events::{Carried, Classified, classified};
 use super::git_facts::{GitFacts, TipBlobs};
 use super::push_log::LoggedPush;
-use super::states::{BRANCHES, Missing, ref_states, repository_state};
+use super::states::{BRANCHES, Missing, reading_gaps, ref_states, repository_state};
 use super::stored::{StoredBlobs, signature_ids};
 
 /// What one repository's investigation gives besides its document part.
@@ -20,6 +20,8 @@ pub struct Investigated {
     pub sha256_of: BTreeMap<String, String>,
     /// The branches whose tip holds a workflow that runs outsiders' code with the repository's secrets.
     pub weak_workflows: Vec<String>,
+    /// The parts of its reading left out, whatever state it proves.
+    pub reading_gaps: Vec<String>,
 }
 
 /// What names one repository and what was collected about it.
@@ -40,7 +42,9 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let refs = if carried.is_empty() { Vec::new() } else { ref_states(facts, &carrying.keys().cloned().collect(), &tips) };
     let Classified { events, unknown_arrivals, missing_commits } = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, places: &refs, any: !carried.is_empty() });
     let from_the_copy = missing_commits.iter().filter(|commit| !collected.unretrievable.contains(commit)).count();
-    let (state, incomplete) = repository_state(&refs, stored, &Missing { unretrievable: &collected.unretrievable, from_the_copy });
+    let missing = Missing { unretrievable: &collected.unretrievable, from_the_copy };
+    let (state, incomplete) = repository_state(&refs, stored, &missing);
+    let gaps = reading_gaps(stored, &missing);
     let unreachable_blobs = unreachable(&carried, &refs, carrying.values());
     let mut sha256_of = BTreeMap::new();
     let mut described = |blob: &String, judged: &JudgedBlob| {
@@ -72,7 +76,7 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         partly_read: None,
         push_log_from,
     };
-    Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows) }
+    Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows), reading_gaps: gaps }
 }
 
 /// Give the carried blobs no ref's tip holds and no carrying commit brought.

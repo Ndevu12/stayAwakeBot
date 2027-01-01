@@ -41,9 +41,17 @@ pub struct Missing<'a> {
 /// could not hold, with why it could not be checked when only review or nothing is proven.
 pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Missing<'_>) -> (RepositoryState, Option<String>) {
     let proven = proven_state(states, stored);
-    if proven_harm(proven) {
+    let gaps = reading_gaps(stored, missing);
+    if proven_harm(proven) || gaps.is_empty() {
         return (proven, None);
     }
+    let review = if proven == RepositoryState::Review { format!("; {} stored files need review", stored.review.len()) } else { String::new() };
+    (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}{review}", gaps.join("; "))))
+}
+
+/// Give each part of a repository's reading left out: stored versions not read and logged commits it
+/// could not hold.
+pub fn reading_gaps(stored: &StoredBlobs, missing: &Missing<'_>) -> Vec<String> {
     let mut gaps = Vec::new();
     if stored.unread_versions > 0 {
         gaps.push(unread_versions_gap(stored.unread_versions));
@@ -54,11 +62,7 @@ pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Mis
     if missing.from_the_copy > 0 {
         gaps.push(format!("{} commits the push log names are missing from its copy", missing.from_the_copy));
     }
-    if gaps.is_empty() {
-        return (proven, None);
-    }
-    let review = if proven == RepositoryState::Review { format!("; {} stored files need review", stored.review.len()) } else { String::new() };
-    (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}{review}", gaps.join("; "))))
+    gaps
 }
 
 /// Give the part of a reading that stored versions the engine could not read leave out.
