@@ -49,7 +49,10 @@ fn a_fix_of_several_repositories_names_each_with_its_place_on_any_number_of_work
     let alone = saw(&sandbox, root, &["fix", "one", "two", "-j1", "--progress=jsonl"], None).said();
     assert_eq!(said(&alone), (["start 2", "target one 1 2", "step scanning scanning 2 targets", "step fixing one", "target two 2 2", "step fixing two", "done 0"].map(String::from).to_vec(), Vec::new()));
     let shared = saw(&sandbox, root, &["fix", "one", "two", "-j2", "--progress=jsonl"], None).said();
-    assert_eq!(said(&shared), (["start 2", "step scanning scanning 2 targets", "target one 1 2", "target two 2 2", "done 0"].map(String::from).to_vec(), Vec::new()));
+    let (mut events, others) = said(&shared);
+    assert!(events.len() == 5 && others.is_empty(), "{shared}");
+    events[2..4].sort();
+    assert_eq!(events, ["start 2", "step scanning scanning 2 targets", "target one 1 2", "target two 2 2", "done 0"]);
 }
 
 #[test]
