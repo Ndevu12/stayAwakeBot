@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use saw_platform::env::Environment;
+use saw_platform::sandbox::stores::Stores;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::entry::AutorunEntry;
@@ -158,8 +159,7 @@ impl BaselineStore {
     /// Find the baseline for an environment: the path it names, else saw's state folder, and
     /// disposable under CI. Takes the environment. Returns the store.
     pub fn for_environment(env: &Environment) -> BaselineStore {
-        let path = env.autorun_baseline_path().unwrap_or_else(|| env.xdg_state_home().join("saw").join("autorun-baseline.json"));
-        BaselineStore { path, ephemeral: env.is_ci() }
+        BaselineStore { path: Stores::new(env).autorun_baseline(), ephemeral: env.is_ci() }
     }
 }
 

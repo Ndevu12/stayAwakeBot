@@ -60,6 +60,11 @@ impl Signature {
         self.get("test") == Some(&Value::Bool(true))
     }
 
+    /// Tell whether the signature names a carrier: a setting or list line a rebase or merge recreates.
+    pub fn is_a_carrier(&self) -> bool {
+        self.get("carrier") == Some(&Value::Bool(true))
+    }
+
     /// Return the pattern the signature matches with. Returns it, None when the field is missing
     /// or empty, or the error for a pattern that is not text or holds a lone surrogate.
     pub fn pattern(&self) -> Result<Option<&str>, PatternError> {

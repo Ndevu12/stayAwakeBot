@@ -38,6 +38,6 @@ fn the_help_of_every_command_that_takes_a_config_says_which_one_it_reads() {
     let mut helps = Vec::new();
     every_help(&commands::root(), "saw", &mut helps);
     let named: Vec<&str> = helps.iter().filter(|(_, text)| text.contains("default: the one saw's hooks were installed with")).map(|(command, _)| command.as_str()).collect();
-    assert_eq!(named, ["saw scan", "saw fix", "saw discard", "saw guard check", "saw guard setup", "saw guard drift"]);
+    assert_eq!(named, ["saw scan", "saw fix", "saw discard", "saw investigate", "saw guard check", "saw guard setup", "saw guard drift"]);
     assert!(helps.iter().all(|(_, text)| !text.contains("when present")));
 }

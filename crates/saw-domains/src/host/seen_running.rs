@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
 use saw_platform::files::{read_regular, Follow};
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -66,7 +67,7 @@ impl<'a> From<&'a LiveCode> for SeenNow<'a> {
 
 /// Find where the record is kept.
 pub fn seen_running_path(env: &Environment) -> PathBuf {
-    env.xdg_state_home().join("saw").join("live-code.json")
+    Stores::new(env).live_code()
 }
 
 impl SeenRunning {
