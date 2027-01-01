@@ -70,8 +70,10 @@ fn object_format(bundle: &Path) -> Result<&'static str, String> {
         .and_then(|file| file.take(HEADER_BYTES).read_to_end(&mut header))
         .map_err(|error| format!("{}: the bundle could not be read: {error}", bundle.display()))?;
     let text = String::from_utf8_lossy(&header);
-    if !text.starts_with("# v2 git bundle\n") && !text.starts_with("# v3 git bundle\n") {
+    let Some(version) = ["# v2 git bundle\n", "# v3 git bundle\n"].into_iter().find(|signature| text.starts_with(signature)) else {
         return Err(format!("{}: not a git bundle", bundle.display()));
-    }
-    Ok(if text.lines().any(|line| line == "@object-format=sha256") { "sha256" } else { "sha1" })
+    };
+    let mut capabilities = text[version.len()..].lines().take_while(|line| line.starts_with('@'));
+    let sha256 = version.starts_with("# v3") && capabilities.any(|line| line == "@object-format=sha256");
+    Ok(if sha256 { "sha256" } else { "sha1" })
 }

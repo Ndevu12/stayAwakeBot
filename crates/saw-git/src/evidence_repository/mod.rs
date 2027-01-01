@@ -45,19 +45,25 @@ impl<'a> EvidenceRepository<'a> {
         EvidenceRepository { git, repo, faults: RefCell::default() }
     }
 
-    /// Give each call git could not answer.
+    /// Give each call git could not answer, and each answer its reader could not read.
     pub fn faults(&self) -> Vec<String> {
         self.faults.borrow().clone()
     }
 
+    /// Keep a fault a reader of git's answer found.
+    pub fn note_fault(&self, fault: String) {
+        self.faults.borrow_mut().push(fault);
+    }
+
     fn output(&self, call: Call, fed: Option<String>) -> Vec<u8> {
+        self.answer(call, fed).unwrap_or_default()
+    }
+
+    fn answer(&self, call: Call, fed: Option<String>) -> Option<Vec<u8>> {
         let shown = call.shown();
         let mut request = Request::new(Some(self.repo), call);
         request.stdin = fed.map(String::into_bytes);
-        self.git.output(&request).unwrap_or_else(|error| {
-            self.faults.borrow_mut().push(format!("git {shown} gave no answer: {}", git_said(&error)));
-            Vec::new()
-        })
+        self.git.output(&request).map_err(|error| self.note_fault(format!("git {shown} gave no answer: {}", git_said(&error)))).ok()
     }
 
     fn text(&self, call: Call, fed: Option<String>) -> String {
@@ -118,9 +124,9 @@ impl<'a> EvidenceRepository<'a> {
         self.output(CAT_FILE_COMMIT.with(&[id]), None)
     }
 
-    /// Give a stored blob's content, None when git does not hold it.
+    /// Give a stored blob's content, or None and a noted fault when git gave none.
     pub fn blob_content(&self, blob: &str) -> Option<Vec<u8>> {
-        self.git.output(&Request::new(Some(self.repo), CAT_FILE_BLOB.with(&[blob]))).ok()
+        self.answer(CAT_FILE_BLOB.with(&[blob]), None)
     }
 }
 

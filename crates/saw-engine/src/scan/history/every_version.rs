@@ -9,6 +9,9 @@ use saw_model::finding::{Confidence, Finding};
 
 use crate::scan::{LocalRun, LocalScan};
 
+/// The matcher that judges the targets a history's links store.
+const LINK_MATCHER: &str = "symlink";
+
 /// One stored blob the judgement found something on, every path it is stored at and each finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgedBlob {
@@ -28,7 +31,8 @@ pub struct BlobFinding {
 }
 
 /// Every blob the judgement of a repository's stored versions found something on, the paths it
-/// could not read, and whether every stored version was listed.
+/// could not read, a Git LFS pointer whose content the repository does not hold among them, and
+/// whether every stored version was listed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoredJudgement {
     pub blobs: Vec<JudgedBlob>,
@@ -48,6 +52,7 @@ impl LocalScan<'_> {
         let Some(stored) = self.stored_rounds(root) else { return StoredJudgement::default() };
         let at_path: BTreeMap<&str, &[String]> = stored.versions().iter().map(|(path, ids)| (path.as_str(), ids.as_slice())).collect();
         let carriers = carrier_signatures(self.signatures.every_signature());
+        let of_links = link_signatures(self.signatures.every_signature());
         let mut by_blob: BTreeMap<String, Vec<BlobFinding>> = BTreeMap::new();
         let mut unread = BTreeSet::new();
         let mut index = 0;
@@ -55,8 +60,13 @@ impl LocalScan<'_> {
             self.deadline.stop_if_passed();
             let round = self.judged_round(root, &stored, index);
             unread.extend(round.unread.iter().cloned());
+            unread.extend(round.elsewhere.iter().map(|path| format!("{path}: its Git LFS content is not in the repository")));
             for finding in &round.findings {
-                if let Some(blob) = at_path.get(finding.shown_path().as_ref()).and_then(|ids| ids.get(index)) {
+                let path = finding.shown_path();
+                let versions = at_path.get(path.as_ref()).copied().unwrap_or_default();
+                if of_links.contains(&finding.signature_id) && versions.len() != 1 {
+                    unread.insert(format!("{path}: a link's finding names no one version stored there"));
+                } else if let Some(blob) = versions.get(if of_links.contains(&finding.signature_id) { 0 } else { index }) {
                     add_finding(&mut by_blob, blob, finding, &carriers);
                 }
             }
@@ -83,6 +93,11 @@ fn carrier_signatures(signatures: Vec<&Signature>) -> BTreeSet<String> {
         }
     }
     carriers
+}
+
+/// Give the ids of the signatures that judge what a link leads to.
+fn link_signatures(signatures: Vec<&Signature>) -> BTreeSet<String> {
+    signatures.into_iter().filter(|signature| signature.matcher() == LINK_MATCHER).map(Signature::id).collect()
 }
 
 fn add_finding(by_blob: &mut BTreeMap<String, Vec<BlobFinding>>, blob: &str, finding: &Finding, carriers: &BTreeSet<String>) {

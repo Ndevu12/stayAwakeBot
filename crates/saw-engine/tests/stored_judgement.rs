@@ -79,3 +79,52 @@ fn every_stored_version_is_judged_and_named_by_blob_with_every_path_and_a_carrie
         assert_eq!(blob.findings.iter().all(|finding| finding.carrier), blob.blob == ignore_lines, "{blob:?}");
     }
 }
+
+#[test]
+fn a_git_lfs_pointer_whose_content_the_repository_does_not_hold_is_unread() {
+    let isolated = Isolated::new("stored-judgement-lfs").unwrap();
+    let repo = as_typed(isolated.folder("repo").unwrap());
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    let pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393\nsize 12345\n";
+    fs::create_dir_all(repo.join("assets")).unwrap();
+    committed(&isolated, &repo, &[("README.md", "clean\n"), ("assets/big.bin", pointer)], "start");
+    let config = isolated.file("saw.yml", b"{}\n").unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
+    let judged = session.local_run(&policy, false).stored_judgement(&repo);
+    assert!(judged.unread.iter().any(|unread| unread.starts_with("assets/big.bin")), "case 1: {judged:?}");
+}
+
+/// Judge a repository whose `notes` is first a link into `~/.ssh`, then, when `replaced`, a plain file.
+fn judged_link(case: usize, replaced: bool) -> (saw_engine::scan::StoredJudgement, Option<String>, String) {
+    let isolated = Isolated::new(&format!("stored-judgement-link-{case}")).unwrap();
+    let repo = as_typed(isolated.folder("repo").unwrap());
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    committed(&isolated, &repo, &[("README.md", "clean\n")], "start");
+    std::os::unix::fs::symlink("/home/dev/.ssh/authorized_keys", repo.join("notes")).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "link"]);
+    let link = git(&isolated, &repo, &["rev-parse", "HEAD:notes"]);
+    let mut plain = None;
+    if replaced {
+        fs::remove_file(repo.join("notes")).unwrap();
+        committed(&isolated, &repo, &[("notes", "plain notes\n")], "plain");
+        plain = Some(git(&isolated, &repo, &["rev-parse", "HEAD:notes"]));
+    }
+    let config = isolated.file("saw.yml", b"{}\n").unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
+    (session.local_run(&policy, false).stored_judgement(&repo), plain, link)
+}
+
+#[test]
+fn a_links_finding_stays_on_the_link_and_never_moves_to_a_file_that_replaced_it() {
+    let (alone, _, link) = judged_link(1, false);
+    assert!(alone.blobs.iter().any(|blob| blob.blob == link && blob.findings.iter().any(|finding| finding.confidence == Confidence::Confirmed)), "case 1: {alone:?}");
+    let (replaced, plain, _) = judged_link(2, true);
+    let plain = plain.unwrap();
+    assert!(replaced.blobs.iter().all(|blob| blob.blob != plain), "case 2: {replaced:?}");
+    assert!(replaced.unread.iter().any(|unread| unread.starts_with("notes")), "case 2: {replaced:?}");
+}
