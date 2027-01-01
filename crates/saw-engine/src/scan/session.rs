@@ -26,6 +26,7 @@ use super::LocalRun;
 use super::concurrent::ConcurrentRun;
 use super::progress::ScanProgress;
 use super::remote::RemoteRun;
+use super::remote_cloning::RemoteCloning;
 use super::run::TargetScan;
 use super::saws_own::SawsOwn;
 use crate::examiner::matchers::MatcherSet;
@@ -111,13 +112,19 @@ impl ScanSession {
     /// Clone and scan GitHub repositories on the workers the policy's count gives for them, with a token
     /// or none, telling the progress each moment on this thread, and give each scan in the slugs' order.
     pub fn scan_remote(&self, policy: &Policy, date_findings: bool, slugs: &[String], token: Option<String>, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+        let cloner = GithubCloner::new(&self.git, token.map(GithubToken::new));
+        self.scan_remote_through(policy, date_findings, slugs, &cloner, progress)
+    }
+
+    /// Scan GitHub repositories as `scan_remote` does, cloned through the cloning given.
+    pub fn scan_remote_through(&self, policy: &Policy, date_findings: bool, slugs: &[String], cloner: &dyn RemoteCloning, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
         progress.targets_started(slugs.len());
         let told = |moment: Moment<'_, TargetScan>| match moment {
             Moment::Started(index) => progress.target_started(index, &(&slugs[index]).into()),
             Moment::Finished(index, scan) => progress.target_finished(index, scan),
         };
-        let cloner = GithubCloner::new(&self.git, token.map(GithubToken::new));
-        let run = RemoteRun { workers: self.workers(policy, date_findings), cloner: &cloner, depths: policy.bytes().clone_depths(slugs, policy.options().remote_clone_depth, &self.git) };
+        let depths = policy.bytes().clone_depths(slugs, policy.options().remote_clone_depth, &self.git);
+        let run = RemoteRun { workers: self.workers(policy, date_findings), cloner, depths, clones_whole: policy.options().history };
         let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
         run_ordered_told(slugs, resolve_jobs(asked, slugs.len()), &run, self.deadline, told)
     }
