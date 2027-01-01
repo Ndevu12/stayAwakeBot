@@ -95,7 +95,7 @@ fn one_pass(env: &Environment, now: Now, policy: Option<&Policy>) -> (u8, Vec<Pa
         protected: BTreeSet::new(),
         own_account: account_saw_acts_for(env),
         record_path: seen_running_path(env),
-        capture_folder: env.xdg_state_home().join("saw").join("captured"),
+        capture_folder: Stores::new(env).captured(),
         now,
     })
 }

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use saw_platform::sandbox::paths::tidy;
+use saw_platform::sandbox::paths::{lost_its_root, tidy};
 
 #[test]
 fn a_path_is_written_as_pathlib_writes_it() {
@@ -35,4 +35,20 @@ fn a_windows_path_keeps_the_separator_after_its_drive() {
     for (given, written) in cases {
         assert_eq!(tidy(PathBuf::from(given)).as_os_str(), written, "{given}");
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn only_the_same_path_without_the_separator_after_its_drive_has_lost_its_root() {
+    let whole = PathBuf::from(r"C:\Users\user\.config\saw\git-template");
+    assert!(lost_its_root(&PathBuf::from(r"C:Users\user\.config\saw\git-template"), &whole));
+    for other in [r"C:\Users\user\.config\saw\git-template", r"C:Users\other\.config\saw\git-template", r"D:Users\user\.config\saw\git-template", r"Users\user\.config\saw\git-template"] {
+        assert!(!lost_its_root(&PathBuf::from(other), &whole), "{other}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_relative_path_has_lost_no_root_where_paths_have_no_drive() {
+    assert!(!lost_its_root(&PathBuf::from("home/user/.config/saw"), &PathBuf::from("/home/user/.config/saw")));
 }

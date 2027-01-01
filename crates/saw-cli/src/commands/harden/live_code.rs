@@ -13,6 +13,7 @@ use saw_platform::processes::hold::raise_open_file_limit;
 use saw_platform::processes::own::account_saw_acts_for;
 use saw_platform::processes::program_gone::maps_the_hosts_root;
 use saw_platform::processes::{look_holding, ps_signature, stopping, Look};
+use saw_platform::sandbox::stores::Stores;
 use saw_utils::local_time::Now;
 
 use crate::commands::watch::pass::{held_code, stamps};
@@ -34,7 +35,7 @@ pub fn stop_live_code_here(environment: &Environment, policy: &Policy, now: &Now
     let run_as_root = |argv: &[String]| elevate::run_as_root(argv, &host);
     let end_as_root = |pids: &[u32], signatures: &BTreeMap<u32, String>| stopping::end_as_root(pids, signatures, &run_as_root, &ps_signature);
     let asking = AskingRoot { end_as_root: &end_as_root, signature: &ps_signature };
-    let folder = environment.xdg_state_home().join("saw").join("captured");
+    let folder = Stores::new(environment).captured();
     let (_, stamp) = stamps(now);
     let capture = Capture { folder: &folder, stamp: &stamp };
     let own_account = account_saw_acts_for(environment);

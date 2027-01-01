@@ -38,6 +38,10 @@ reader, not the mechanism or the weakness it closed.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.
+- On Windows, `saw scan` without a target scans your home folder. It said the folder does not exist and scanned nothing.
+- On Windows, saw keeps its own files in your home folder. Hooks, advisory data, full reports and the GitHub App sign-in went into a `Users` folder inside the folder you ran saw in. If you find such a folder in a project, do not commit it, and look for files saw set aside for you before you remove it. Then run `saw hook install`, `saw db update` and `saw auth app register` again for the ones you use.
+- On Windows, `~\Projects` names a folder in your home folder, as `~/Projects` does.
+- On Windows, an empty entry on PATH no longer brings a warning with every command.
 
 ## [1.3.0] - 2026-12-30
 

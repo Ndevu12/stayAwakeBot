@@ -13,6 +13,7 @@ use saw_git::working_tree_top::top_of_working_tree;
 use saw_git::Git;
 use saw_platform::env::Environment;
 use saw_platform::os_text::{os_string_of_text, os_text};
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{self, AtALink};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -39,7 +40,7 @@ pub struct HeldCommand {
 
 /// Name the folder the held commands are kept in, one file per repository.
 pub fn store(environment: &Environment) -> PathBuf {
-    environment.xdg_state_home().join("saw").join("govern").join("held")
+    Stores::new(environment).govern_held()
 }
 
 /// Find the top of the working tree a folder is in, resolved, else the folder itself resolved.
