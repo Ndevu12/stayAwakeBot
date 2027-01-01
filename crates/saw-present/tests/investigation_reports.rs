@@ -169,16 +169,19 @@ fn the_incident_names_the_entry_and_every_repository_state_in_plain_words() {
 }
 
 #[test]
-fn the_redacted_copy_names_no_investigated_account_or_owner_even_inside_a_path_or_a_reason() {
+fn the_redacted_copy_names_no_investigated_account_owner_or_author_even_inside_a_path_or_a_reason() {
     let isolated = Isolated::new("investigation-redacted-owners").unwrap();
     let mut shared = investigation();
-    shared.repositories[0].payload_blobs[0].paths.push(format!("src/{}.js", ACTORS[0]));
+    shared.repositories[0].payload_blobs[0].paths.extend([format!("src/{}.js", ACTORS[0]), format!("src/{}.js", AUTHORS[1])]);
     shared.repositories[1].partly_read = Some(format!("its copy of {}/api could not be fully read", "example-org"));
-    shared.indicators.push(Indicator { kind: IndicatorKind::FileName, value: format!("{}.js", ACTORS[0]), first_seen: None, repositories: vec!["example-org/web".into()], signature_ids: Vec::new() });
+    for named in [ACTORS[0], AUTHORS[1]] {
+        shared.indicators.push(Indicator { kind: IndicatorKind::FileName, value: format!("{named}.js"), first_seen: None, repositories: vec!["example-org/web".into()], signature_ids: Vec::new() });
+    }
     let folder = write_report_folder(&isolated.root().join("case"), &shared).unwrap().join(REDACTED_FOLDER);
     for (case, name) in REPORTS.iter().enumerate() {
         let text = fs::read_to_string(folder.join(name)).unwrap().to_lowercase();
-        assert!(!text.contains("example-org") && !ACTORS.iter().any(|real| text.contains(real)), "case {case}");
+        let named = |real: &&str| text.contains(&real.to_lowercase());
+        assert!(!text.contains("example-org") && !ACTORS.iter().any(named) && !AUTHORS.iter().any(named), "case {case}");
     }
 }
 

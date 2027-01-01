@@ -7,6 +7,8 @@ use saw_model::documents::investigation::{IndicatorKind, Investigation};
 struct Pseudonyms {
     logins: Vec<(String, String)>,
     authors: Vec<(String, String)>,
+    /// Every login and author with its pseudonym, the longest first, as text replaces them.
+    in_text_names: Vec<(String, String)>,
 }
 
 /// Give the investigation with no account indicator, each login as `account_N` and each commit author
@@ -90,9 +92,11 @@ impl Pseudonyms {
                 authors.push(commit.author.clone());
             }
         }
-        let mut logins: Vec<(String, String)> = logins.into_iter().enumerate().map(|(at, login)| (login, format!("account_{}", at + 1))).collect();
-        logins.sort_by_key(|(login, _)| std::cmp::Reverse(login.len()));
-        Pseudonyms { logins, authors: authors.into_iter().enumerate().map(|(at, author)| (author, format!("author_{}", at + 1))).collect() }
+        let logins: Vec<(String, String)> = logins.into_iter().enumerate().map(|(at, login)| (login, format!("account_{}", at + 1))).collect();
+        let authors: Vec<(String, String)> = authors.into_iter().enumerate().map(|(at, author)| (author, format!("author_{}", at + 1))).collect();
+        let mut in_text_names: Vec<(String, String)> = logins.iter().chain(authors.iter().filter(|(author, _)| !author.is_empty())).cloned().collect();
+        in_text_names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+        Pseudonyms { logins, authors, in_text_names }
     }
 
     fn login(&self, text: &str) -> String {
@@ -103,19 +107,19 @@ impl Pseudonyms {
         self.authors.iter().find(|(author, _)| author == text).map_or_else(|| text.to_string(), |(_, pseudonym)| pseudonym.clone())
     }
 
-    /// Give text with each login it names in whole words replaced, in one pass from the left.
+    /// Give text with each login and author it names in whole words replaced, in one pass from the left.
     fn in_text(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         let mut at = 0;
         while at < text.len() {
             let after_a_word = text[..at].chars().next_back().is_some_and(|ch| ch.is_ascii_alphanumeric());
             let found = (!after_a_word)
-                .then(|| self.logins.iter().find(|(login, _)| text.get(at..at + login.len()).is_some_and(|piece| piece.eq_ignore_ascii_case(login)) && !text[at + login.len()..].starts_with(|ch: char| ch.is_ascii_alphanumeric())))
+                .then(|| self.in_text_names.iter().find(|(name, _)| text.get(at..at + name.len()).is_some_and(|piece| piece.eq_ignore_ascii_case(name)) && !text[at + name.len()..].starts_with(|ch: char| ch.is_ascii_alphanumeric())))
                 .flatten();
             match found {
-                Some((login, pseudonym)) => {
+                Some((name, pseudonym)) => {
                     out.push_str(pseudonym);
-                    at += login.len();
+                    at += name.len();
                 }
                 None => {
                     let ch = text[at..].chars().next().unwrap_or_default();
