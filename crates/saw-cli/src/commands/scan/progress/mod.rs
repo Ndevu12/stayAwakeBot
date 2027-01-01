@@ -1,9 +1,10 @@
-//! Tells a `saw scan` run's progress the way its streams ask: progress events, the live board a
-//! terminal shows, or a plain line once each of several targets finishes.
+//! Tells a `saw scan` run's progress the way its streams ask: progress events, the live board or the
+//! spinner a terminal shows, or a plain line once each of several targets finishes.
 
 mod board_lines;
 mod event_lines;
 mod plain_lines;
+mod spinner_line;
 
 use std::io::{self, Write};
 
@@ -14,11 +15,12 @@ use saw_platform::env::Environment;
 use saw_platform::terminal::columns;
 use saw_present::progress_events::{Pace, ProgressEvents};
 use saw_present::scan_output::progress_words::SCANNING;
-use saw_ui::live_output::{SharedStream, SweepBoard};
+use saw_ui::live_output::{SharedStream, SpinnerLabel, SweepBoard, show_labelled_spinner_while};
 
 use board_lines::BoardLines;
 use event_lines::EventLines;
 use plain_lines::PlainLines;
+use spinner_line::SpinnerLine;
 
 /// The fewest targets a local run shows the live board for.
 const SEVERAL: usize = 2;
@@ -49,7 +51,7 @@ pub fn remote_scans_told(session: &ScanSession, policy: &Policy, date_findings: 
 }
 
 /// Run a scan of some targets, telling its progress in progress events, on the live board a terminal
-/// shows for a run of enough targets, or in a plain line for each target that finishes.
+/// shows for a run of enough targets, beside a spinner for a sole one, or in a plain line for each target that finishes.
 fn told_with(progress: &RunProgress<'_, '_, '_>, count: usize, board_from: usize, err: &mut dyn Write, scan: impl FnOnce(&mut dyn ScanProgress) -> Vec<TargetScan>) -> io::Result<Vec<TargetScan>> {
     if progress.events.enabled() {
         let mut told = EventLines::new(progress.events, progress.pace);
@@ -60,6 +62,11 @@ fn told_with(progress: &RunProgress<'_, '_, '_>, count: usize, board_from: usize
         let board = SweepBoard::new(SCANNING, count, Box::new(move || columns(&environment)), progress.colour);
         let mut told = BoardLines::new(&board);
         return Ok(board.drawn_while(&mut progress.stream.writer(), || scan(&mut told)));
+    }
+    if progress.live && count == 1 {
+        let label = SpinnerLabel::new(&format!("{SCANNING}\u{2026}"));
+        let mut told = SpinnerLine::new(&label, columns(progress.environment));
+        return Ok(show_labelled_spinner_while(&label, &mut progress.stream.writer(), true, || scan(&mut told)));
     }
     let mut told = PlainLines::new(err);
     let scans = scan(&mut told);

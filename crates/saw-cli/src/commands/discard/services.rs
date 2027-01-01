@@ -1,5 +1,6 @@
 //! What a local `saw discard` is given: the engine's planner to find the repositories, git to delete their fix branches, and the GitHub sign-in to close their pull requests.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_act::fix::{FixVerdict, OriginRemoteCopies, discard_fix_branches, ref_exists};
@@ -16,6 +17,7 @@ use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::{self, Request};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line, kept_branch_line, no_pull_request_line};
+use saw_ui::live_output::show_spinner_while;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::commands::fix::{github_sign_in_lines, open_fix_pull_requests_check, planned_repositories, repository_token};
@@ -28,6 +30,14 @@ pub struct LocalDiscard<'a> {
     pub environment: &'a Environment,
     pub configured: Vec<String>,
     pub working_folder: PathBuf,
+    pub live: bool,
+}
+
+impl LocalDiscard<'_> {
+    /// Turn a spinner beside a repository's folder while something of it is discarded.
+    fn discarding<T>(&self, repo: &Path, work: impl FnOnce() -> T) -> T {
+        show_spinner_while(&format!("discarding in {}…", shown_from(repo, &self.run.home)), &mut io::stderr(), self.live, work)
+    }
 }
 
 /// Delete a repository's fix branches, locally and on its origin, and say what became of them, the repository named by its GitHub slug, else by its folder.
@@ -105,10 +115,10 @@ impl FixServices for LocalDiscard<'_> {
     }
 
     fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String> {
-        Ok(branch_outcome(self.git, self.scratch, repo, &self.run.home))
+        Ok(self.discarding(repo, || branch_outcome(self.git, self.scratch, repo, &self.run.home)))
     }
 
     fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
-        pull_request_outcome(self.git, repo, &self.run.home, token)
+        self.discarding(repo, || pull_request_outcome(self.git, repo, &self.run.home, token))
     }
 }

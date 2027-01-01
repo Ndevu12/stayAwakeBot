@@ -38,14 +38,15 @@ pub fn command() -> Command {
 
 /// Report the advisory database's health. Takes the parsed line, what the run needs, and the
 /// output and error streams. Returns the exit status.
-pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> u8 {
     let folder = advisory_cache_folder(needs.environment, parsed.text("cache_dir"));
     let most_days = match parsed.values.get("max_age_days") {
         Some(Value::Whole(days)) => Some(days),
         _ => None,
     };
     let required = CacheRequirements { snapshot: parsed.text("require_snapshot"), most_days };
-    let report = match advisory_cache_report(&folder, &needs.now, required) {
+    let read = || advisory_cache_report(&folder, &needs.now, required);
+    let report = match shared_options::show_step_while("reading the advisory cache…", parsed, needs.environment, needs.error_is_terminal, err, read) {
         Ok(report) => report,
         Err(raised) => {
             let _ = writeln!(err, "{}", did_not_complete("db", &raised.exception, &raised.text));
@@ -67,7 +68,7 @@ pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut dyn Wr
             CacheReading::Absent { folder } => absent_report(folder),
             CacheReading::Present(health) => health_report(health),
         };
-        let _ = writeln!(out, "{shown}");
+        let _ = shared_options::typed_out(parsed, needs.environment, needs.output_is_terminal, out).line(&shown.to_string());
     }
     for problem in &report.problems {
         let _ = writeln!(err, "{}", problem_line(problem));

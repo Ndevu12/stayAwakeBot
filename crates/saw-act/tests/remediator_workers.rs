@@ -139,7 +139,9 @@ impl Progress for Shown {
         false
     }
     fn line(&self, _text: &str) {}
-    fn target(&self, _label: &str, _index: usize, _of: usize) {}
+    fn target(&self, label: &str, index: usize, of: usize) {
+        self.0.lock().expect("shown").push(format!("{index} of {of} {label}"));
+    }
     fn start(&self, _steps: usize) {}
     fn swept(&self, _total: usize, work: &mut dyn FnMut(&dyn SweepShown)) {
         work(self);
@@ -155,8 +157,8 @@ fn two_repositories_are_acted_on_at_once_and_reported_in_the_order_they_were_nam
     let repositories: Vec<&str> = outcomes.iter().map(|outcome| outcome.repository.as_str()).collect();
     assert_eq!(repositories, ["/work/first", "/work/second"]);
     let shown = shown.0.into_inner().expect("shown");
-    assert_eq!(shown[..2].iter().filter(|line| line.starts_with("started")).count(), 2, "{shown:?}");
-    assert_eq!(shown[2..], ["finished /work/second", "finished /work/first"]);
+    assert_eq!(shown[..4], ["1 of 2 /work/first", "started /work/first", "2 of 2 /work/second", "started /work/second"]);
+    assert_eq!(shown[4..], ["finished /work/second", "finished /work/first"]);
 }
 
 #[test]
