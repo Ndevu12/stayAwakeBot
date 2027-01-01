@@ -4,6 +4,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use saw_act::fix::ShowStep;
 use saw_act::pull_request::open_fix_pull_requests_refusal;
 use saw_engine::policy::GithubAccounts;
 use saw_git::remote::{GitRunner, GithubCloner, GithubToken};
@@ -12,10 +13,9 @@ use saw_platform::network::Fetch;
 use saw_platform::network::github::sign_in::SignIn;
 use saw_platform::network::github::slug::invalid_slugs;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_ui::live_output::show_spinner_while;
 use saw_utils::data_value::{Shared, Value};
 
-use super::fix::repository_token;
+use super::fix::{in_a_step, repository_token};
 use super::remote_targets::{NamedOnLine, Resolved, resolved_repositories};
 
 /// How many commits of each repository a sweep clones.
@@ -84,12 +84,12 @@ impl SweepReach<'_> {
     }
 }
 
-/// Clone one repository into a folder of the run and act on the clone, the folder released after. Gives none when the clone failed.
-pub fn in_a_clone<T>(slug: &str, token: Option<&str>, git: &dyn GitRunner, scratch: &Scratch, spin: bool, act: impl FnOnce(&Path) -> T) -> Option<T> {
+/// Clone one repository into a folder of the run and act on the clone, the cloning shown and the folder released after. Gives none when the clone failed.
+pub fn in_a_clone<T>(slug: &str, token: Option<&str>, git: &dyn GitRunner, scratch: &Scratch, show: ShowStep<'_>, act: impl FnOnce(&Path) -> T) -> Option<T> {
     let folder = scratch.new_dir("a clone", None).ok()?;
     let clone = folder.join("repo");
     let cloner = GithubCloner::new(git, token.map(|token| GithubToken::new(token.to_string())));
-    let cloned = show_spinner_while(&format!("cloning {slug}…"), &mut io::stderr(), spin, || cloner.clone_into(slug, CLONE_DEPTH, &clone));
+    let cloned = in_a_step(show, &format!("cloning {slug}…"), || cloner.clone_into(slug, CLONE_DEPTH, &clone));
     let acted = cloned.then(|| act(&clone));
     let why = scratch.release_path(&folder);
     if !why.is_empty() {

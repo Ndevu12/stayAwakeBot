@@ -39,15 +39,18 @@ pub fn run_fix_sweep_on_workers<I: SweepItems>(labels: &[String], items: &I, pro
     let indexes: Vec<usize> = (0..labels.len()).collect();
     let mut acted = Vec::new();
     progress.swept(labels.len(), &mut |shown| {
-        acted = run_ordered_told(&indexes, workers, &OnWorkers(items), Deadline::none(), |moment| show(shown, labels, moment));
+        acted = run_ordered_told(&indexes, workers, &OnWorkers(items), Deadline::none(), |moment| show(progress, shown, labels, moment));
     });
     acted.into_iter().zip(labels).map(|(outcome, label)| outcome.unwrap_or_else(|| review(format!("{label}: error — the worker stopped"), label))).collect()
 }
 
 /// Show one moment of an item's work on the sweep.
-fn show<V>(shown: &dyn SweepShown, labels: &[String], moment: Moment<'_, Option<FixOutcome<V>>>) {
+fn show<V>(progress: &dyn Progress, shown: &dyn SweepShown, labels: &[String], moment: Moment<'_, Option<FixOutcome<V>>>) {
     match moment {
-        Moment::Started(index) => shown.started(&labels[index]),
+        Moment::Started(index) => {
+            progress.target(&labels[index], index + 1, labels.len());
+            shown.started(&labels[index]);
+        }
         Moment::Finished(index, Some(outcome)) => shown.finished(&labels[index], fix_tag(outcome), "", &format!("      → {}", board_detail(&labels[index], &outcome.summary))),
         Moment::Finished(index, None) => shown.finished(&labels[index], "[ERROR   ]", "the worker stopped", ""),
     }

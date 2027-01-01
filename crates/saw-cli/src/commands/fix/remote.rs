@@ -8,11 +8,11 @@ use saw_git::remote::GitRunner;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::Scratch;
 
-use saw_ui::live_output::Typewriter;
-
+use saw_act::fix::ShowStep;
 use saw_act::remediator::{FixOutcome, FixVerdict, Progress, SweepItems, graded_fix, review, run_fix_sweep, run_fix_sweep_on_workers};
 
 use super::pull_request::repository_token;
+use super::services::unshown;
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, in_a_clone, repositories_word};
 use crate::commands::remote_targets::{LIST_NAME, LIST_UNREAD, NamedOnLine, remote_scope};
 
@@ -68,7 +68,7 @@ fn fix_each<W: RemoteFixWorkers>(
 ) -> io::Result<Vec<FixOutcome<W::Verdict>>> {
     let count = targets.slugs.len();
     let scope = remote_scope(&NamedOnLine { slugs: named.slugs, users: &[], orgs: &[] }, reach.accounts);
-    Typewriter::new(err, progress.enabled()).line(&format!("Sweeping {count} GitHub {} ({scope})…", repositories_word(count)))?;
+    progress.line(&format!("Sweeping {count} GitHub {} ({scope})…", repositories_word(count)));
     on_workers.say_config_left_out(&targets.slugs, err)?;
     progress.start(count);
     let workers = workers.min(count);
@@ -82,7 +82,7 @@ fn fix_each<W: RemoteFixWorkers>(
         if let Some(refusal) = refusal {
             return review(format!("{slug}: {refusal}"), slug);
         }
-        cloned_outcome(slug, token.as_deref(), reach.git, reach.scratch, spin, attended, |clone| submit(clone, slug, token.as_deref(), spin))
+        cloned_outcome(slug, token.as_deref(), reach.git, reach.scratch, &|label, work| progress.step(label, spin, work), attended, |clone| submit(clone, slug, token.as_deref(), spin))
     };
     Ok(run_fix_sweep(&targets.slugs, &make_outcome, progress))
 }
@@ -93,11 +93,11 @@ fn cloned_outcome<V: FixVerdict>(
     token: Option<&str>,
     git: &dyn GitRunner,
     scratch: &Scratch,
-    spin: bool,
+    show: ShowStep<'_>,
     attended: bool,
     submit: impl FnOnce(&Path) -> Result<V, String>,
 ) -> FixOutcome<V> {
-    in_a_clone(slug, token, git, scratch, spin, |clone| graded_fix(|| submit(clone).map(Some), slug, attended))
+    in_a_clone(slug, token, git, scratch, show, |clone| graded_fix(|| submit(clone).map(Some), slug, attended))
         .unwrap_or_else(|| review(format!("{slug}: clone failed (check token access)"), slug))
 }
 
@@ -128,6 +128,6 @@ impl<W: RemoteFixWorkers> SweepItems for RemoteItems<'_, W> {
             return review(format!("{slug}: {refusal}"), slug);
         }
         let (git, scratch) = self.on_workers.cloning(worker);
-        cloned_outcome(slug, token.as_deref(), git, scratch, false, self.attended, |clone| self.on_workers.submit(worker, clone, slug, token.as_deref()))
+        cloned_outcome(slug, token.as_deref(), git, scratch, &unshown, self.attended, |clone| self.on_workers.submit(worker, clone, slug, token.as_deref()))
     }
 }

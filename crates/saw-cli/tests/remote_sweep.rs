@@ -294,8 +294,9 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
     let summaries: Vec<&str> = done.outcomes.iter().map(|outcome| outcome.summary.as_str()).collect();
     assert_eq!(summaries, ["your-org/not-served: clone failed (check token access)", "your-org/your-repo: opened PR #7"]);
     assert_eq!(done.outcomes.iter().map(|outcome| outcome.grade).collect::<Vec<_>>(), [Grade::NeedsReview, Grade::Done]);
-    assert_eq!(done.said, "Sweeping 2 GitHub repositories (2 named repo(s))…\n");
+    assert_eq!(done.said, "");
     assert_eq!(lines.0.borrow().as_slice(), [
+        "Sweeping 2 GitHub repositories (2 named repo(s))…",
         "  [1/2] your-org/not-served",
         "      → your-org/not-served: clone failed (check token access)",
         "  [2/2] your-org/your-repo",

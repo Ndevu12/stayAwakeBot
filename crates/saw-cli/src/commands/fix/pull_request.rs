@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use saw_act::fix::{FixParts, FixVerdict, SubmitWords, act_on, open_fix, submitted_verdict};
+use saw_act::fix::{FixParts, FixVerdict, ShowStep, SubmitWords, act_on, submitted_verdict};
 use saw_act::pull_request::{GithubPublisher, REPLACE_INFECTED_COMMITS, Submission, open_fix_pull_requests_refusal, sign_in_refusal, token_for_repository};
 use saw_git::origin::default_branch;
 use saw_git::remote::{GithubCloner, GithubToken, fetch_origin_branch};
@@ -16,10 +16,10 @@ use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, gh_toke
 use saw_platform::openssl::rs256::OpensslSigner;
 use saw_platform::programs::SystemAsker;
 use saw_platform::network::{self, Fetch, Request};
-use saw_ui::live_output::show_spinner_while;
 
 use super::pull_request_text::ReportedPullRequest;
 use super::review_text::ReportedReview;
+use super::services::{in_a_step, opened_and_scanned};
 use crate::commands::scan::github_sign_in;
 
 /// The folder a refused push's patch is kept in, below the folder saw runs in.
@@ -67,13 +67,13 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
 }
 
 /// Send the fix of a repository saw cloned to its GitHub origin, on its default branch. Gives the verdict.
-pub fn submitted_from_a_clone(transport: Fetch<'_>, parts: &FixParts<'_>, clone: &Path, slug: &str, token: Option<&str>, spin: bool) -> FixVerdict {
-    submitted(transport, &FixParts { cloned_by_saw: true, ..*parts }, clone, slug, token, None, spin)
+pub fn submitted_from_a_clone(transport: Fetch<'_>, parts: &FixParts<'_>, clone: &Path, slug: &str, token: Option<&str>, show: ShowStep<'_>) -> FixVerdict {
+    submitted(transport, &FixParts { cloned_by_saw: true, ..*parts }, clone, slug, token, None, show)
 }
 
-/// Refresh the origin's copy of the base, build one repository's fix on it and send it to its GitHub origin, a spinner over
-/// each step when `spin`. Gives the verdict.
-pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, spin: bool) -> FixVerdict {
+/// Refresh the origin's copy of the base, build one repository's fix on it and send it to its GitHub origin, each step
+/// shown. Gives the verdict.
+pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, show: ShowStep<'_>) -> FixVerdict {
     let wanted = base.map_or_else(|| default_branch(parts.git, repo), str::to_string);
     let cloner = GithubCloner::new(parts.git, token.map(|token| GithubToken::new(token.to_string())));
     let fetched = fetch_origin_branch(parts.git, parts.scratch, repo, &wanted, Some(&cloner));
@@ -81,15 +81,9 @@ pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: 
     let patches_dir = PathBuf::from(PATCHES_DIR);
     let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
     let words = SubmitWords { review: &ReportedReview, pull_request: &ReportedPullRequest };
-    let ready = show_spinner_while(&format!("scanning {slug}…"), &mut std::io::stderr(), spin, || {
-        open_fix(parts, repo, base).map(|fix| {
-            let scan = parts.reads.planned(&fix.planned(), &repo.display().to_string());
-            (fix, scan)
-        })
-    });
-    let built = show_spinner_while(&format!("fixing {slug}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(parts, fix, scan)));
-    let show = |label: &str, work: &mut dyn FnMut()| show_spinner_while(label, &mut std::io::stderr(), spin, work);
-    let mut verdict = submitted_verdict(slug, built, &words, &submission, &show);
+    let ready = opened_and_scanned(parts, repo, base, slug, show);
+    let built = in_a_step(show, &format!("fixing {slug}…"), || ready.and_then(|(fix, scan)| act_on(parts, fix, scan)));
+    let mut verdict = submitted_verdict(slug, built, &words, &submission, show);
     verdict.base_fix.fetched(slug, fetched);
     verdict
 }
