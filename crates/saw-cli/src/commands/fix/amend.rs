@@ -21,7 +21,7 @@ use saw_utils::local_time::Now;
 use super::pull_request::replace_infected_commits_check;
 use super::amend_reads::{EngineCommittedFiles, EngineVersions};
 use super::remote::RemoteFixWorkers;
-use super::services::{ErrorLines, LocalFix};
+use super::services::{ErrorLines, LocalFix, in_a_step};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
 use crate::commands::remote_targets::{LIST_NAME, LIST_UNREAD, NamedOnLine, remote_scope, slugs_of};
@@ -53,7 +53,7 @@ pub fn amend_header(now: &Now) -> String {
 }
 
 /// Amend the named local or GitHub repositories, else the one the operator stands in, giving the run's status.
-pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[SurrogateText], remote: bool, host_note: &str, now: Now) -> u8 {
+pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines<'_, '_>, named: &[SurrogateText], remote: bool, host_note: &str, now: Now) -> u8 {
     let outcomes = if remote {
         let slugs = slugs_of(named);
         if let Some(refusal) = amend_remote_refusal(&slugs) {
@@ -73,7 +73,7 @@ pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[Sur
 }
 
 /// Clone each named GitHub repository whole and amend the clone, one outcome each, in order.
-fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
+fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines<'_, '_>, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
     let environment = services.parts.environment;
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -87,7 +87,7 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
     let _ = services.workers_build_from.say_config_left_out(&targets.slugs, &mut io::stderr());
     let operator_context = services.enclosing_repo_root();
     let identity_fallback = if targets.source.as_deref() == Some(TokenSource::GithubApp.as_str()) { services.identity_fallback() } else { None };
-    let make_outcome = |index: usize, _spin: bool| {
+    let make_outcome = |index: usize, spin: bool| {
         let slug = &targets.slugs[index];
         let (token, refusal) = reach.acting_token(&targets, slug);
         if let Some(refusal) = refusal {
@@ -95,7 +95,9 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
         }
         let Ok(folder) = reach.scratch.new_dir("a clone", None) else { return review(format!("{slug}: clone failed (check token access)"), slug) };
         let clone = folder.join("repo");
-        let outcome = if reach.cloner(token.as_deref()).clone_whole_into(slug, &clone) {
+        let cloner = reach.cloner(token.as_deref());
+        let cloned = in_a_step(&|label, work| lines.step(label, spin, work), &format!("cloning {slug}…"), || cloner.clone_whole_into(slug, &clone));
+        let outcome = if cloned {
             let github = GithubReach { fetch: &transport, identity_fallback: identity_fallback.as_deref() };
             let amending = Amending { judged: JudgedRepository::OnGithub(slug), repo: &clone, display: slug, token: token.as_deref(), github: &github, operator_context: Some(&operator_context), operator_checkout: false, ask: false };
             amend_outcome(|| amended(services, &amending).map(AmendLine), slug)

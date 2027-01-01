@@ -13,6 +13,7 @@ use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook
 use saw_engine::policy::{JudgedRepository, PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
+use saw_present::progress_events::{ProgressEvents, covering};
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::workers::resolve_jobs;
@@ -51,7 +52,8 @@ pub struct FixRun<'a> {
 
 /// Run a `saw fix` command line, giving the status it ends with.
 pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
-    match fixed(parsed, needs) {
+    let events_asked = parsed.text("progress").is_some() && !amending(parsed);
+    match covering("fix", events_asked, &mut io::stderr(), REFUSED, |events| fixed(parsed, needs, events)) {
         Ok(code) => code,
         Err(error) => {
             eprintln!("saw fix: the command did not complete. OSError: {error}");
@@ -60,10 +62,19 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
     }
 }
 
-fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
-    let positionals: Vec<SurrogateText> = parsed.paths("paths").iter().chain(parsed.paths("extra_paths")).cloned().collect();
+/// The repositories and folders the line names, `amend` first for a run that replaces commits.
+fn named(parsed: &Parsed) -> impl Iterator<Item = &SurrogateText> {
+    parsed.paths("paths").iter().chain(parsed.paths("extra_paths"))
+}
+
+fn amending(parsed: &Parsed) -> bool {
+    named(parsed).next().is_some_and(|first| first.view().is("amend"))
+}
+
+fn fixed(parsed: &Parsed, needs: &FixRun<'_>, events: &ProgressEvents<'_>) -> io::Result<u8> {
+    let positionals: Vec<SurrogateText> = named(parsed).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    let amending = positionals.first().is_some_and(|first| first.view().is("amend"));
+    let amending = amending(parsed);
     if amending && let Some(refusal) = amend_option_refusal(parsed) {
         eprintln!("{refusal}");
         return Ok(REFUSED);
@@ -92,9 +103,10 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let on_a_terminal = io::stderr().is_terminal();
     let environment = needs.environment.clone();
     let lines = ErrorLines {
-        live: live_output_for(parsed, needs.environment, on_a_terminal),
+        live: live_output_for(parsed, needs.environment, on_a_terminal) && !events.enabled(),
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
+        events: events.enabled().then_some(events),
     };
     lines.line(&if amending { amend_header(&needs.now) } else { header(&needs.now) });
     lines.line("");
@@ -104,7 +116,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     if amending {
         let closed = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
-            let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
+            let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from, progress: &lines };
             amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now)
         });
         for reason in session.release() {
@@ -120,12 +132,12 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
             let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
             let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| {
                 let own = workers_build_from.own_worker(JudgedRepository::OnGithub(slug))?;
-                let act = |parts: &FixParts<'_>| submitted_from_a_clone(&transport, parts, clone, slug, token, spin);
+                let act = |parts: &FixParts<'_>| submitted_from_a_clone(&transport, parts, clone, slug, token, &|label, work| lines.step(label, spin, work));
                 own.map_or_else(|| Ok(act(parts)), |own| workers_build_from.with_parts(&own, act))
             };
             return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
         }
-        let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
+        let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from, progress: &lines };
         Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
     })?;
     let stopped = ended.is_none();

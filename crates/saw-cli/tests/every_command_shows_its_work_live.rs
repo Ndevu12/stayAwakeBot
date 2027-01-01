@@ -69,7 +69,8 @@ fn each_slow_step_shows_what_saw_works_on_and_only_where_it_is_asked_for() {
     let head = place.git(&["rev-parse", "HEAD"]);
     let none = "0".repeat(40);
     let pushed = format!("refs/heads/main {head} refs/heads/main {none}\n");
-    let steps: [(&[&str], &str, &str); 9] = [
+    let steps: [(&[&str], &str, &str); 10] = [
+        (&["fix", "."], "", "/work…"),
         (&["scan", ".", "--no-advisories"], "", "Scanning"),
         (&["db", "status"], "", "reading the advisory cache…"),
         (&["hook", "install"], "", "installing scan-on-clone…"),

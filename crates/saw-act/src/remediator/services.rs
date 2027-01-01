@@ -31,6 +31,14 @@ pub trait Progress {
     fn enabled(&self) -> bool;
     /// Print one line.
     fn line(&self, text: &str);
+    /// Say why the run stops or leaves a repository out, also to a program that reads its progress.
+    fn refusal(&self, text: &str) {
+        self.line(text);
+    }
+    /// Run one step's work and show it underway, with a spinner when `spin`. The default shows nothing.
+    fn step(&self, _label: &str, _spin: bool, work: &mut dyn FnMut()) {
+        work();
+    }
     /// Say which target the run is on, counted from one.
     fn target(&self, label: &str, index: usize, of: usize);
     /// Say how many steps the run takes.
@@ -51,7 +59,7 @@ pub trait SweepShown {
 }
 
 /// Shows no target of a sweep.
-struct ShownNothing;
+pub struct ShownNothing;
 
 impl SweepShown for ShownNothing {
     fn started(&self, _label: &str) {}

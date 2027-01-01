@@ -1,6 +1,7 @@
 //! `saw fix` over local repositories: prepare a fix branch for each, or open its PR with `--pr`.
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 
 use super::outcome::{FixOutcome, graded_fix, review};
@@ -25,20 +26,20 @@ where
     let home = services.home();
     let missing = named_but_absent(paths, &home);
     if !missing.is_empty() {
-        progress.line(&format!("error: no such path: {}", missing.join(", ")));
+        progress.refusal(&format!("error: no such path: {}", missing.join(", ")));
         return None;
     }
     let patterns = local_patterns(paths, true, || services.enclosing_repo_root(), || services.bare_run_targets());
     let repos = services.local_repos(&patterns, true);
     if repos.is_empty() {
-        progress.line(&services.no_repository_in(&patterns));
+        progress.refusal(&services.no_repository_in(&patterns));
         return Some(Vec::new());
     }
     let (mut token, mut source) = (None, None);
     if publish {
         (token, source) = services.resolve_token();
         if let Some(refusal) = services.preflight(token.as_deref()) {
-            progress.line(&refusal);
+            progress.refusal(&refusal);
             return None;
         }
     }
@@ -49,7 +50,7 @@ where
         let (bases, missing) = bases_for(branches, |name| services.ref_exists(repo, name));
         for name in missing {
             let line = format!("{display}: error — no branch '{name}'. Check the name, or omit --branch to fix the repository default.");
-            progress.line(&format!("      → {line}"));
+            progress.refusal(&format!("      → {line}"));
             refused.push(review(line, &display));
         }
         items.extend(bases.into_iter().map(|base| (repo.clone(), base)));
@@ -63,19 +64,21 @@ where
     let attended = services.attended();
     let labels: Vec<String> = items.iter().map(|(repo, base)| item_label(&shown_from_home(repo, &home), base.as_deref())).collect();
     let acting = Acting { items: &items, labels: &labels, publish, token: token.as_deref(), source: source.as_deref(), attended };
+    let opened = OnceCell::new();
     let make_outcome = |index: usize, spin: bool| {
+        opened.get_or_init(|| services.open_all(&items));
         let spin = spin && !asking;
         acting.outcome(index, |repo, token, source| services.act_token(token, source, repo), |repo, base, act| match act {
             Act::Prepare => services.prepare_fix(repo, base, spin, asking),
             Act::Submit(token) => services.submit_fix_pr(repo, token, base, spin, asking),
         })
     };
-    services.open_all(&items);
     progress.start(items.len());
     let workers = workers.min(labels.len());
     if workers <= 1 {
         refused.extend(run_fix_sweep(&labels, &make_outcome, progress));
     } else {
+        services.open_all(&items);
         refused.extend(run_fix_sweep_on_workers(&labels, &OnWorkers { acting, workers: services.workers() }, progress, workers));
     }
     Some(refused)
