@@ -1,5 +1,6 @@
 //! Tests that a whole clone fetches every pull-request head into the clone with hooks off, says when
-//! the fetch failed, and that the fetch takes only a GitHub address.
+//! the fetch failed, that the fetch takes only a GitHub address, and that a head never replaces a
+//! branch of the same name.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -12,9 +13,11 @@ use saw_git::{Folders, GitError, Request, is_owned, prepare};
 use saw_platform::programs::{Finished, Invocation};
 use saw_platform::sandbox::Isolated;
 
+mod support;
+
 const SLUG: &str = "your-org/your-repo";
 const HTTPS_URL: &str = "https://github.com/your-org/your-repo.git";
-const PULL_HEADS: &str = "+refs/pull/*/head:refs/remotes/origin/pull/*";
+const PULL_HEADS: &str = "+refs/pull/*/head:refs/remotes/saw-pull/*";
 
 /// Runs no git: prepares each request the way git would receive it, keeps it with whether its
 /// repository was owned, and answers each subcommand as told.
@@ -104,4 +107,29 @@ fn the_fetch_takes_only_a_github_address() {
     for address in [HTTPS_URL, "git@github.com:your-org/your-repo.git"] {
         assert!(prepared(address).is_ok(), "{address}");
     }
+}
+
+#[test]
+fn a_pull_request_head_lands_beside_a_branch_of_the_same_name() {
+    let isolated = Isolated::new("github-pull-heads-beside-branches").unwrap();
+    let inherited = isolated.sandbox().env().os_variables().clone();
+    let git = |folder: &Path, args: &[&str]| support::fixture_git(&inherited, folder, args, &[]);
+    let remote = isolated.folder("remote").unwrap();
+    git(&remote, &["init", "-q", "-b", "main"]);
+    git(&remote, &["commit", "-q", "--allow-empty", "-m", "start"]);
+    git(&remote, &["checkout", "-q", "-b", "pull/12"]);
+    git(&remote, &["commit", "-q", "--allow-empty", "-m", "only on the branch"]);
+    let branch_only = git(&remote, &["rev-parse", "HEAD"]);
+    git(&remote, &["checkout", "-q", "main"]);
+    git(&remote, &["commit", "-q", "--allow-empty", "-m", "only on the pull request"]);
+    let pull_head = git(&remote, &["rev-parse", "HEAD"]);
+    git(&remote, &["update-ref", "refs/pull/12/head", &pull_head]);
+    git(&remote, &["reset", "-q", "--hard", "HEAD~1"]);
+    let parent = isolated.folder("clones").unwrap();
+    git(&parent, &["clone", "-q", "--", &remote.to_string_lossy(), "clone"]);
+    let clone = parent.join("clone");
+    git(&clone, &["fetch", "-q", "--no-tags", "--", &remote.to_string_lossy(), PULL_HEADS]);
+    let reachable = git(&clone, &["rev-list", "--all"]);
+    assert!(reachable.lines().any(|line| line == branch_only), "the branch's own commit is lost");
+    assert!(reachable.lines().any(|line| line == pull_head), "the pull request's head is missing");
 }
