@@ -6,7 +6,10 @@ description: saw investigate — collect a compromised GitHub account's reposito
 
 Investigate a GitHub account a known worm reached. saw copies every repository of the accounts you
 name, whole, with each repository's push log, into an evidence folder. It then analyses that folder
-on this machine through the same checks `saw scan` runs, and writes the incident reports.
+on this machine, checking every version of every file each repository stores for a known worm's
+payloads and traces, and writes the incident reports. It does not audit dependencies or installed
+packages, or run the checks `saw scan` makes of a repository's own git history: run `saw scan` on a
+clone for those.
 
 ```text
 saw investigate (--org NAME | --user NAME | --repo OWNER/NAME)... [-o OUTPUT] [-c FILE]
@@ -19,7 +22,7 @@ saw investigate --from EVIDENCE [-o OUTPUT] [-c FILE]
 | `--user NAME` | Investigate this GitHub user. Repeatable. |
 | `--repo OWNER/NAME` | Investigate this repository, alone or beside the accounts named; each repository is collected once, under its owner's folder. Repeatable. For example, `saw investigate --repo your-org/web` investigates only the repositories you suspect first. |
 | `--from EVIDENCE` | Analyse an evidence folder collected before, with no network. saw checks the folder against its manifest first, and stops, naming the file, when a file changed, went missing or was added, when the folder holds a link, or when its account folders and the manifest's accounts differ. The accounts are the ones the evidence names. |
-| `-o`, `--output OUTPUT` | The folder to write into. Default: a new `~/saw-investigations/<UTC date-time>/`, holding `evidence/` and `report/`, or `report/` alone with `--from`. saw writes `report/` as a new folder and stops when an entry of that name is already there. |
+| `-o`, `--output OUTPUT` | The folder to write into. Default: a new `~/saw-investigations/<UTC date-time>/`, holding `evidence/` and `report/`, or `report/` alone with `--from`. saw writes `report/`, and `evidence/` when it collects, as new folders: it stops before collecting or writing anything when an entry of either name is already there, or when `report/` would be inside the evidence folder `--from` names. |
 | `-c`, `--config FILE` | As for [`saw scan`](scan.md). |
 
 Without `--from`, saw says first that it goes online, then reads GitHub with your GitHub sign-in
@@ -29,7 +32,10 @@ manifest was written. To know the evidence is the one collected, compare the evi
 saw prints, and records in the reports, with the one the collector shared.
 
 saw prints one line per repository with its state and what to do next, then the full path of the
-report folder and of the evidence folder.
+report folder and of the evidence folder. A user's own forks are investigated with the user's other
+repositories. When GitHub cannot list an account's repositories, saw says on that account's line
+and in the incident report that it could not be checked, and the evidence folder records it: run
+`saw investigate` on that account again.
 
 ## The report folder
 
@@ -48,7 +54,8 @@ that stores infected content anywhere, under any ref or none, is never `clean`, 
 `clean` only when all of it was read. A repository could not be checked when its evidence is missing or
 unreadable, or when part of it could not be read and nothing worse was found: run
 `saw investigate --repo OWNER/NAME` again. When part of a repository could not be read and something worse
-was found, its line and the incident report give that state and say what could not be read.
+was found, its line and the incident report give that state and say what could not be read, and no
+account is named for bringing a payload into it.
 
 An account is named for bringing a payload only when the push log shows how the payload reached every
 branch, tag, pull request and other ref that holds it. When it does not, or when the first push that holds
