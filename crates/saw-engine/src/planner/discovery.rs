@@ -15,11 +15,13 @@ use saw_platform::files::presence::anything_at;
 use saw_platform::files::{path_of_text, path_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-/// The repositories a walk found, and the folders it could not list.
+/// The repositories a walk found, the folders it could not list, and whether anything else lies outside them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Discovered {
     pub repositories: Vec<PathBuf>,
     pub unreadable: Vec<PathBuf>,
+    /// A file, a link or a folder left out by its name lies in no repository found.
+    pub holds_more: bool,
 }
 
 impl LocalPlanner<'_> {
@@ -32,7 +34,7 @@ impl LocalPlanner<'_> {
             let Some(start) = self.walk_start(pattern) else { continue };
             let by_name = Coverage::by_name(&self.options);
             let left_out = |name: &OsStr| name.to_str().is_some_and(|name| by_name.folder(Path::new(name), name) != FolderReading::Read);
-            let mut visit = |folder: &Path, folders: &mut Vec<OsString>| {
+            let mut visit = |folder: &Path, folders: &mut Vec<OsString>, others: &[OsString]| {
                 self.deadline.stop_if_passed();
                 let inside_a_left_out = !self.always_found.is_empty() && folder.strip_prefix(&start).is_ok_and(|within| within.iter().any(left_out));
                 if (holds_git(folder) || self.is_a_repository(folder)) && (!inside_a_left_out || self.always_found.contains(&real_path(folder))) {
@@ -42,6 +44,8 @@ impl LocalPlanner<'_> {
                     }
                     folders.clear();
                 } else {
+                    let more = |name: &OsString| inside_a_left_out || left_out(name) || folder.join(name).is_symlink();
+                    found.holds_more = found.holds_more || !others.is_empty() || folders.iter().any(more);
                     folders.retain(|name| !(inside_a_left_out || left_out(name)) || self.leads_to_one_always_found(&folder.join(name)));
                 }
             };
@@ -61,7 +65,7 @@ impl LocalPlanner<'_> {
 
     /// Find where the walk for a pattern starts: the pattern up to its first `*`, else the folder
     /// above that. Takes the pattern. Returns the folder, none for a pattern neither names.
-    fn walk_start(&self, pattern: &SurrogateText) -> Option<PathBuf> {
+    pub(super) fn walk_start(&self, pattern: &SurrogateText) -> Option<PathBuf> {
         let expanded = self.spelled(pattern);
         let text = path_text(&expanded);
         let named = match text.view().split_once('*').map(|(before, _)| before.to_text()) {

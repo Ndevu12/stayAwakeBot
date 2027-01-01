@@ -2,8 +2,11 @@
 //! one stored version of each path per round, judged, and the sentence the rounds come to.
 
 mod beside_another;
+mod every_version;
 mod sentences;
 mod stored_rounds;
+
+pub use every_version::{BlobFinding, JudgedBlob, StoredJudgement};
 
 pub(super) use stored_rounds::StoredRounds;
 

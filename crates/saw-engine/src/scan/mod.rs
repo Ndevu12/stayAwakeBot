@@ -51,6 +51,7 @@ pub use commit_copy::held_apart;
 pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
 pub use held_together::HeldTogether;
+pub use history::{BlobFinding, JudgedBlob, StoredJudgement};
 pub use linked_names::{names_tools_read_in, with_names_through_links};
 pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
@@ -115,6 +116,7 @@ impl LocalScan<'_> {
         let on_disk = (reading == Reading::StoredTreeAndDisk).then(|| self.target_of(planned, display, Reading::OnDisk));
         let readings: Vec<&LocalTarget<'_>> = std::iter::once(&target).chain(on_disk.as_ref()).collect();
         let nothing_to_read = !planned.is_repo()
+            && planned.repositories_apart.is_empty()
             && !readings.iter().any(|read| read.files().iter().any(|name| read.folder().path_of(name).is_some_and(|path| holds_content(&path))));
         let chosen = self.signatures.only(|name| self.runs_on(name, planned));
         let mut evidence = examine(&target, self.matchers, &chosen);

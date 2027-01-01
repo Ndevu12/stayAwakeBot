@@ -4,13 +4,13 @@
 use std::path::PathBuf;
 
 use saw_platform::env::Environment;
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 use saw_utils::json::writing::{Style, to_string};
 use serde::Serialize;
 
 /// The variable that turns the run history off when it holds any text.
 pub const NO_HISTORY: &str = "SAW_NO_HISTORY";
-const HISTORY_FILE: &str = "history.jsonl";
 /// The most bytes the history keeps, its oldest lines going first.
 const LARGEST_HISTORY: usize = 256 * 1024;
 
@@ -33,7 +33,7 @@ pub struct Run {
 
 /// Name the file the history is kept in.
 pub fn history_file(environment: &Environment) -> PathBuf {
-    environment.xdg_state_home().join("saw").join(HISTORY_FILE)
+    Stores::new(environment).run_history()
 }
 
 /// Tell whether the operator turned the history off.

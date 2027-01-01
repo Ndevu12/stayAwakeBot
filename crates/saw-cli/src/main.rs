@@ -29,7 +29,7 @@ use saw_platform::programs::ExitCode;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::search_paths::SearchRules;
 use saw_platform::os_text::os_text;
-use saw_platform::own_search_path::path_entries_left_out;
+use saw_platform::own_search_path::path_entries_to_tell;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -38,7 +38,7 @@ const REFUSED: u8 = 2;
 const DID_NOT_RUN: u8 = 4;
 
 fn main() -> ExitCode {
-    say_path_left_out(&path_entries_left_out());
+    say_path_left_out(&path_entries_to_tell());
     let mut argv: Vec<SurrogateText> = std::env::args_os().skip(1).map(|word| os_text(&word)).collect();
     if argv.first().is_some_and(|word| word.view().is("sec")) {
         argv.remove(0);
@@ -88,6 +88,7 @@ fn run_command(parsed: &Parsed, argv: &[SurrogateText]) -> ExitCode {
         "scan" => Some(run_scan(parsed, argv)),
         "fix" => Some(run_with_fix_needs("fix", |needs| commands::fix::run(parsed, needs))),
         "discard" => Some(run_with_fix_needs("discard", |needs| commands::discard::run(parsed, needs))),
+        "investigate" => Some(run_with_fix_needs("investigate", |needs| commands::investigate::run(parsed, needs))),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
         "govern" => commands::govern::run(parsed),

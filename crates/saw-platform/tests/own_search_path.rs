@@ -5,7 +5,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use saw_platform::own_search_path::{LeftOut, split};
+use saw_platform::own_search_path::{LeftOut, entries_to_tell, program_path, split};
 use saw_platform::sandbox::Isolated;
 use saw_platform::search_paths::SearchRules;
 
@@ -95,4 +95,16 @@ fn from_a_folder_that_holds_the_system_programs_every_absolute_folder_stays() {
     let (kept, left_out) = split(&path_of(&folders), &rules(system, &home), &[system]);
     assert_eq!(kept, folders.map(Path::to_path_buf));
     assert!(left_out.is_empty(), "{left_out:?}");
+}
+
+#[test]
+fn an_empty_entry_is_told_where_it_names_the_current_folder_and_handed_on_nowhere() {
+    let isolated = Isolated::new("own-path-empty-entry").unwrap();
+    let home = isolated.folder("home").unwrap();
+    let system = isolated.folder("system/bin").unwrap();
+    let path = path_of(&[&system, Path::new(""), Path::new("."), Path::new("")]);
+    let told = |windows| entries_to_tell(&path, &SearchRules { windows, ..rules(&home, &home) }).not_absolute;
+    assert_eq!(told(false), ["", ".", ""]);
+    assert_eq!(told(true), ["."]);
+    assert_eq!(program_path(&path_of(&[&system, Path::new("")]), &[]), Some(system.into_os_string()));
 }
