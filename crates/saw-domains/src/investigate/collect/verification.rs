@@ -100,8 +100,8 @@ impl<'a> Listed<'a> {
 /// folder, with what is wrong with it, never following a link.
 fn first_unexpected(folder: &Path, inside: &str, listed: &Listed<'_>) -> Option<(String, &'static str)> {
     let shown = |name: &str| if inside.is_empty() { name.to_string() } else { format!("{inside}/{name}") };
-    let mut entries: Vec<fs::DirEntry> = match fs::read_dir(folder) {
-        Ok(entries) => entries.filter_map(Result::ok).collect(),
+    let mut entries: Vec<fs::DirEntry> = match fs::read_dir(folder).and_then(Iterator::collect) {
+        Ok(entries) => entries,
         Err(_) => return Some((shown("."), "could not be listed")),
     };
     entries.sort_by_key(fs::DirEntry::file_name);
@@ -128,7 +128,15 @@ fn first_unexpected(folder: &Path, inside: &str, listed: &Listed<'_>) -> Option<
 
 /// Name an account the manifest lists with no folder, or a folder it does not list, letter case aside.
 fn account_mismatch(folder: &Path, accounts: &[String]) -> Option<(String, &'static str)> {
-    let folders: Vec<String> = fs::read_dir(folder).ok()?.filter_map(Result::ok).filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    let Ok(entries) = fs::read_dir(folder).and_then(Iterator::collect::<Result<Vec<fs::DirEntry>, _>>) else { return Some((".".into(), "could not be listed")) };
+    let mut folders = Vec::new();
+    for entry in entries {
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => folders.push(entry.file_name().to_string_lossy().into_owned()),
+            Ok(_) => {}
+            Err(_) => return Some((entry.file_name().to_string_lossy().into_owned(), "could not be read")),
+        }
+    }
     let missing = accounts.iter().find(|account| !folders.iter().any(|name| name.eq_ignore_ascii_case(account)));
     if let Some(account) = missing {
         return Some((account.clone(), "is an account the manifest names with no folder"));

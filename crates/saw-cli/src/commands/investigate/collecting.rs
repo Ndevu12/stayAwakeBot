@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use saw_domains::investigate::collect::{CollectRun, GithubActivity, collect_accounts};
+use saw_domains::investigate::collect::{CollectRun, GithubActivity, collect_accounts, safe_name};
 use saw_engine::scan::ScanSession;
 use saw_git::remote::{GithubCloner, GithubToken};
 use saw_model::release::RELEASE;
@@ -29,9 +29,9 @@ impl NamedAccounts<'_> {
         self.users.is_empty() && self.orgs.is_empty() && self.repositories.is_empty()
     }
 
-    /// Give the first named repository that is not written as OWNER/NAME.
+    /// Give the first named repository that is not written as OWNER/NAME in names GitHub allows.
     pub fn malformed_repository(&self) -> Option<&str> {
-        let well_formed = |slug: &str| slug.split_once('/').is_some_and(|(owner, name)| !owner.is_empty() && !name.is_empty() && !name.contains('/'));
+        let well_formed = |slug: &str| slug.split_once('/').is_some_and(|(owner, name)| safe_name(owner) && safe_name(name));
         self.repositories.iter().map(String::as_str).find(|slug| !well_formed(slug))
     }
 }

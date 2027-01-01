@@ -13,8 +13,8 @@ const PUSH_LOG: &str = "pushlog.json";
 const COLLECT_RECORD: &str = "collect.json";
 const BUNDLE: &str = "bundle";
 
-/// Collects one repository into the evidence folder, adding each file it writes to the manifest's
-/// entries. Gives its record, none when its name cannot be a folder.
+/// Collects one repository into the evidence folder under its owner's lowercase name, adding each file
+/// it writes to the manifest's entries. Gives its record, none when its name cannot be a folder.
 pub(super) fn collect_repository(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, slug: &str, run: &CollectRun<'_>, files: &mut Vec<EvidenceFile>, warn: &mut dyn FnMut(&str)) -> Option<CollectRecord> {
     let Some((owner, name)) = slug.split_once('/').filter(|(owner, name)| safe_name(owner) && safe_name(name)) else {
         warn(&format!("{slug} was not collected: its name cannot be a folder name"));
@@ -24,11 +24,12 @@ pub(super) fn collect_repository(source: &dyn ActivitySource, copier: &dyn Repos
     let mut record = CollectRecord {
         recovered: Vec::new(), unretrievable: Vec::new(), collected_at: run.collected_at.into(), source: source_url.clone(), empty_repository: false, failure: None,
     };
-    let collection = Collection { source, copier, slug, owner, name, run };
+    let owner = owner.to_ascii_lowercase();
+    let collection = Collection { source, copier, slug, owner: &owner, name, run };
     if let Err(failure) = collection.gather(&mut record, files) {
         record.failure = Some(failure);
     }
-    let written = make_folder(&run.evidence.join(owner)).and_then(|()| collection.write_record(&record, files));
+    let written = make_folder(&run.evidence.join(&owner)).and_then(|()| collection.write_record(&record, files));
     if let Err(failure) = written {
         warn(&format!("the record of {slug} was not written: {failure}"));
     }
@@ -102,7 +103,7 @@ impl Collection<'_> {
 }
 
 /// Tells whether a GitHub name can be a folder name: letters, digits, `.`, `-` and `_`, never `.` or `..` alone.
-pub(super) fn safe_name(name: &str) -> bool {
+pub fn safe_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
 }
 

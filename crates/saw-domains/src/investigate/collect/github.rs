@@ -21,7 +21,7 @@ pub struct GithubActivity<'a> {
 impl ActivitySource for GithubActivity<'_> {
     fn repositories(&self, account: Account<'_>) -> Result<Vec<String>, String> {
         let (included, owner) = match account {
-            Account::User(name) => (Included { forks: false, archived: true }, Some(name)),
+            Account::User(name) => (Included { forks: true, archived: true }, Some(name)),
             Account::Organization(_) => (Included { forks: true, archived: true }, None),
         };
         let listing = account_repositories(self.fetch, account, self.token, included);

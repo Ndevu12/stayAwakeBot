@@ -110,11 +110,12 @@ fn the_recovery_calls_ask_the_mirror_in_their_registered_words() {
     assert_eq!(from(&seen[0].0, "cat-file"), ["cat-file", "--batch-check"]);
     assert_eq!(seen[0].1.as_deref(), Some(format!("{}\n{}\n", ids[0], ids[1]).as_bytes()));
     assert_eq!(from(&seen[1].0, "rev-list"), ["rev-list", "--branches", "--glob=refs/pull/*", "--"]);
-    assert_eq!(from(&seen[2].0, "update-ref"), ["update-ref", "--stdin"]);
+    assert_eq!(from(&seen[2].0, "for-each-ref"), ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/recovered/"]);
+    assert_eq!(from(&seen[3].0, "update-ref"), ["update-ref", "--stdin"]);
     let pins = format!("create refs/recovered/{0} {0}\ncreate refs/recovered/{1} {1}\n", ids[0], ids[1]);
-    assert_eq!(seen[2].1.as_deref(), Some(pins.as_bytes()));
-    assert_eq!(from(&seen[3].0, "for-each-ref"), ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"]);
-    assert_eq!(from(&seen[4].0, "bundle"), ["bundle", "create", "--", &*bundle.to_string_lossy(), "--all"]);
+    assert_eq!(seen[3].1.as_deref(), Some(pins.as_bytes()));
+    assert_eq!(from(&seen[4].0, "for-each-ref"), ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"]);
+    assert_eq!(from(&seen[5].0, "bundle"), ["bundle", "create", "--", &*bundle.to_string_lossy(), "--all"]);
 }
 
 #[test]

@@ -11,12 +11,13 @@ use std::path::Path;
 
 use saw_git::branch_deletion::BranchTip;
 use saw_git::remote::GitRunner;
-use saw_model::documents::evidence_manifest::{CollectRecord, EvidenceManifest, MANIFEST_FILE};
+use saw_model::documents::evidence_manifest::{CollectRecord, EvidenceManifest, MANIFEST_FILE, UnlistedAccount};
 use saw_platform::network::github::repositories::Account;
 use saw_utils::data_value::Value;
 
 pub use evidence_files::file_digest;
 pub use github::GithubActivity;
+pub use repository::safe_name;
 pub use verification::{EvidenceRefusal, VerifiedEvidence, verify_evidence};
 
 /// Reads what GitHub says about an account's repositories and what was pushed to them.
@@ -84,14 +85,23 @@ pub fn collect_accounts(source: &dyn ActivitySource, copier: &dyn RepositoryCopi
             names.push(owner.to_string());
         }
     }
-    let collected = collect_repositories(source, copier, &names, &slugs, run, warn)?;
-    Ok(Collected { unlisted_accounts, ..collected })
+    let unlisted = unlisted_accounts.into_iter().map(|(account, reason)| UnlistedAccount { account: account.to_ascii_lowercase(), reason }).collect();
+    collected_into(source, copier, &names, &slugs, run, unlisted, warn)
 }
 
 /// Collects the named repositories into the evidence folder and writes its manifest.
 pub fn collect_repositories(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[String], slugs: &[String], run: &CollectRun<'_>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
+    collected_into(source, copier, accounts, slugs, run, Vec::new(), warn)
+}
+
+/// Collects the repositories, each account's folder in lowercase, and writes a manifest naming the
+/// accounts whose repositories could not be listed.
+fn collected_into(source: &dyn ActivitySource, copier: &dyn RepositoryCopier, accounts: &[String], slugs: &[String], run: &CollectRun<'_>, unlisted: Vec<UnlistedAccount>, warn: &mut dyn FnMut(&str)) -> Result<Collected, String> {
+    let mut accounts: Vec<String> = accounts.iter().filter(|account| repository::safe_name(account)).map(|account| account.to_ascii_lowercase()).collect();
+    let mut seen = std::collections::HashSet::new();
+    accounts.retain(|account| seen.insert(account.clone()));
     evidence_files::make_folder(run.evidence)?;
-    for account in accounts.iter().filter(|account| repository::safe_name(account)) {
+    for account in &accounts {
         evidence_files::make_folder(&run.evidence.join(account))?;
     }
     let mut files = Vec::new();
@@ -104,9 +114,10 @@ pub fn collect_repositories(source: &dyn ActivitySource, copier: &dyn Repository
         repositories.push((slug.clone(), record));
     }
     files.sort_by(|one, other| one.path.cmp(&other.path));
-    let manifest = EvidenceManifest { saw_version: run.saw_version.into(), collected_at: run.collected_at.into(), accounts: accounts.to_vec(), files };
+    let unlisted_accounts = unlisted.iter().map(|unlisted| (unlisted.account.clone(), unlisted.reason.clone())).collect();
+    let manifest = EvidenceManifest { saw_version: run.saw_version.into(), collected_at: run.collected_at.into(), accounts, unlisted_accounts: unlisted, files };
     evidence_files::write_document(&run.evidence.join(MANIFEST_FILE), &manifest)?;
-    Ok(Collected { manifest, repositories, unlisted_accounts: Vec::new() })
+    Ok(Collected { manifest, repositories, unlisted_accounts })
 }
 
 /// Gives an account's name.

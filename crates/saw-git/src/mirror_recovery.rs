@@ -36,13 +36,31 @@ pub fn reached_by_branches_and_pull_refs(runner: &dyn GitRunner, mirror: &Path) 
     Ok(listed.split_whitespace().map(String::from).collect())
 }
 
-/// Pins each commit as `refs/recovered/<id>` in one ref update.
+/// Pins each commit no `refs/recovered/` ref names yet, as `refs/recovered/<id>` or the first such
+/// name free beside the mirror's own refs, in one ref update.
 pub fn pin_recovered(runner: &dyn GitRunner, mirror: &Path, commits: &[String]) -> Result<(), GitError> {
     if commits.is_empty() {
         return Ok(());
     }
-    let fed = commits.iter().map(|id| format!("create {RECOVERED_REFS}{id} {id}\n")).collect::<String>().into_bytes();
-    output(runner, Request { stdin: Some(fed), ..Request::new(Some(mirror), UPDATE_REFS.with(&[])) }).map(drop)
+    let listed = output(runner, Request::new(Some(mirror), FOR_EACH_REF_NAMES_AND_IDS_UNDER.with(&[RECOVERED_REFS])))?;
+    let held: Vec<(String, String)> = listed.lines().filter_map(|line| line.split_once(' ')).map(|(name, id)| (name.to_string(), id.trim().to_string())).collect();
+    let mut taken: BTreeSet<String> = held.iter().map(|(name, _)| name.clone()).collect();
+    let mut fed = String::new();
+    for id in commits.iter().filter(|id| !held.iter().any(|(_, pinned)| pinned == *id)) {
+        let name = free_name(&taken, id);
+        fed.push_str(&format!("create {name} {id}\n"));
+        taken.insert(name);
+    }
+    if fed.is_empty() {
+        return Ok(());
+    }
+    output(runner, Request { stdin: Some(fed.into_bytes()), ..Request::new(Some(mirror), UPDATE_REFS.with(&[])) }).map(drop)
+}
+
+/// Give `refs/recovered/<id>`, or it with the first number that makes it clash with no taken ref.
+fn free_name(taken: &BTreeSet<String>, id: &str) -> String {
+    let clashes = |name: &str| taken.iter().any(|held| held == name || held.starts_with(&format!("{name}/")) || name.starts_with(&format!("{held}/")));
+    (0..).map(|number| if number == 0 { format!("{RECOVERED_REFS}{id}") } else { format!("{RECOVERED_REFS}{id}-{number}") }).find(|name| !clashes(name)).unwrap_or_default()
 }
 
 /// Gives the mirror's branches with their commits, sorted by name.

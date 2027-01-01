@@ -122,6 +122,6 @@ pub fn manifested(evidence: &Path, accounts: &[&str]) {
             files.push(EvidenceFile { source: format!("https://github.com/{path}"), path, sha256, bytes: bytes.len() as u64, collected_at });
         }
     }
-    let manifest = EvidenceManifest { saw_version: "test".into(), collected_at: "2026-12-31T00:00:00Z".into(), accounts: accounts.iter().map(|account| account.to_string()).collect(), files };
+    let manifest = EvidenceManifest { saw_version: "test".into(), collected_at: "2026-12-31T00:00:00Z".into(), accounts: accounts.iter().map(|account| account.to_string()).collect(), unlisted_accounts: Vec::new(), files };
     fs::write(evidence.join(MANIFEST_FILE), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
 }

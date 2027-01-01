@@ -15,7 +15,18 @@ pub struct EvidenceManifest {
     pub saw_version: String,
     pub collected_at: String,
     pub accounts: Vec<String>,
+    /// The accounts whose repositories GitHub could not list, with none of them collected.
+    #[serde(default)]
+    pub unlisted_accounts: Vec<UnlistedAccount>,
     pub files: Vec<EvidenceFile>,
+}
+
+/// An account whose repositories could not be listed, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnlistedAccount {
+    pub account: String,
+    pub reason: String,
 }
 
 impl EvidenceManifest {
