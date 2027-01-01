@@ -19,7 +19,7 @@ use saw_utils::safe_text::plain;
 
 use super::show_status::{account_git, colour, document_text, here, HookReportRun};
 use crate::arguments::Parsed;
-use crate::commands::shared_options::show_step_while;
+use crate::commands::shared_options::{show_step_while, typed_out};
 
 /// The command that tries the install again.
 const AGAIN: &str = "saw hook install";
@@ -73,12 +73,13 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     let outcome = lines(&installed, &done.actions, AGAIN, false);
     let headline = if settled { "✓ scan-on-clone installed — future `git clone` / `git pull` will be scanned automatically." } else { "scan-on-clone is NOT fully installed — see below." };
     let changed: Vec<String> = [headline.to_string()].into_iter().chain(missing.iter().cloned()).chain(unnamed.clone()).chain(outcome.iter().map(|(text, _)| text.clone())).collect();
-    let (report, colour): (&mut dyn Write, bool) = if as_json {
+    let (stream, on_a_terminal): (&mut dyn Write, bool) = if as_json {
         writeln!(out, "{}", document_text(&posture(&installed, here.as_deref(), &named.roots), Some(&changed)))?;
-        (err, colour(needs, needs.error_is_terminal))
+        (err, needs.error_is_terminal)
     } else {
-        (out, colour(needs, needs.output_is_terminal))
+        (out, needs.output_is_terminal)
     };
+    let (mut report, colour) = (typed_out(parsed, needs.environment, on_a_terminal, stream), colour(needs, on_a_terminal));
     let painted = |text: &str, level: &str| paint(text, severity_colour(level), colour);
     if settled {
         writeln!(report, "{} — future `git clone` / `git pull` will be scanned automatically.", painted("✓ scan-on-clone installed", OK))?;

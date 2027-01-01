@@ -8,6 +8,8 @@ use saw_git::remote::GitRunner;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::Scratch;
 
+use saw_ui::live_output::Typewriter;
+
 use saw_act::remediator::{FixOutcome, FixVerdict, Progress, SweepItems, graded_fix, review, run_fix_sweep, run_fix_sweep_on_workers};
 
 use super::pull_request::repository_token;
@@ -66,7 +68,7 @@ fn fix_each<W: RemoteFixWorkers>(
 ) -> io::Result<Vec<FixOutcome<W::Verdict>>> {
     let count = targets.slugs.len();
     let scope = remote_scope(&NamedOnLine { slugs: named.slugs, users: &[], orgs: &[] }, reach.accounts);
-    writeln!(err, "Sweeping {count} GitHub {} ({scope})…", repositories_word(count))?;
+    Typewriter::new(err, progress.enabled()).line(&format!("Sweeping {count} GitHub {} ({scope})…", repositories_word(count)))?;
     on_workers.say_config_left_out(&targets.slugs, err)?;
     progress.start(count);
     let workers = workers.min(count);

@@ -68,7 +68,7 @@ pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut (dyn W
             CacheReading::Absent { folder } => absent_report(folder),
             CacheReading::Present(health) => health_report(health),
         };
-        let _ = writeln!(out, "{shown}");
+        let _ = shared_options::typed_out(parsed, needs.environment, needs.output_is_terminal, out).line(&shown.to_string());
     }
     for problem in &report.problems {
         let _ = writeln!(err, "{}", problem_line(problem));

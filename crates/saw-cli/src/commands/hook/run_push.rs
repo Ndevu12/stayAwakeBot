@@ -21,7 +21,7 @@ use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::terminal::columns;
 use saw_present::push_messages::{Page, checking, not_checked, report};
-use saw_ui::live_output::show_spinner_while;
+use saw_ui::live_output::{show_spinner_while, Typewriter};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::home_shown;
 
@@ -105,13 +105,13 @@ impl Checking<'_> {
         let git = self.session.git();
         let remote = args.first().map_or("", String::as_str);
         let Some(repository) = pushing_repository(git, None, working_folder) else {
-            write!(err, "{}", not_checked(page, remote, ""))?;
+            Typewriter::new(err, self.live).write(&not_checked(page, remote, ""))?;
             return Ok(2);
         };
         let shown = repository.top.as_deref().unwrap_or(&repository.git_dir).to_string_lossy().into_owned();
         let display = home_shown(&SurrogateText::from(shown.as_str()), &SurrogateText::from(self.session.home().to_string_lossy().as_ref()), FOLDER_LIMIT);
         let Some(updates) = read_push_updates(refs_text) else {
-            write!(err, "{}", not_checked(page, remote, &display))?;
+            Typewriter::new(err, self.live).write(&not_checked(page, remote, &display))?;
             return Ok(2);
         };
         if !updates.iter().any(|update| update.publishes()) {
@@ -128,11 +128,11 @@ impl Checking<'_> {
         let push = ThePush { updates: &updates, named_remote: named_remote.as_deref(), remote, display: &display };
         match show_spinner_while(&checking(), err, self.live, || check_push(&check, &push, loaded.record, loaded.problem.is_some())) {
             Some(facts) => {
-                write!(err, "{}", report(page, &facts))?;
+                Typewriter::new(err, self.live).write(&report(page, &facts))?;
                 Ok(facts.status())
             }
             None => {
-                write!(err, "{}", not_checked(page, remote, &display))?;
+                Typewriter::new(err, self.live).write(&not_checked(page, remote, &display))?;
                 Ok(2)
             }
         }

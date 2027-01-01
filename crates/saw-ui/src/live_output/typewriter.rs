@@ -9,7 +9,7 @@ use saw_utils::characters::is_space;
 const CHARACTERS_PER_SECOND: f64 = 260.0;
 const LONGEST_WRITE_SECONDS: f64 = 1.2;
 
-/// Writes text a word at a time when live output is on, at once when it is off.
+/// Writes text a word at a time when live output is on, at once when it is off. A command may write to it as to its stream.
 pub struct Typewriter<'o, W: Write + ?Sized> {
     out: &'o mut W,
     live: bool,
@@ -72,5 +72,19 @@ impl<'o, W: Write + ?Sized> Typewriter<'o, W> {
     /// error writing it met.
     pub fn report(&mut self, text: &str) -> io::Result<()> {
         if text.ends_with('\n') { self.write(text) } else { self.line(text) }
+    }
+}
+
+impl<W: Write + ?Sized> Write for Typewriter<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match std::str::from_utf8(bytes) {
+            Ok(text) => Typewriter::write(self, text)?,
+            Err(_) => self.out.write_all(bytes)?,
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
     }
 }

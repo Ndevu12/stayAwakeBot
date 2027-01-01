@@ -138,7 +138,7 @@ fn run_db(parsed: &Parsed) -> ExitCode {
         }
     };
     let exports = OsvExports { environment: process_environment() };
-    let needs = DbRun { environment: &environment, now, exports: &exports, error_is_terminal: StandardStream::Error.is_terminal() };
+    let needs = DbRun { environment: &environment, now, exports: &exports, output_is_terminal: StandardStream::Output.is_terminal(), error_is_terminal: StandardStream::Error.is_terminal() };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 

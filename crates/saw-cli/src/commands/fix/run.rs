@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use saw_act::fix::{FixParts, remediation_record};
-use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
+use saw_act::remediator::{FixStatus, Progress, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{JudgedRepository, PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
@@ -22,9 +22,7 @@ use serde_json::json;
 
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
-use saw_present::live_output::environment_asked;
 use saw_platform::terminal::{columns, supports_color};
-use saw_ui::live_output::{LiveOutputAsked, live_output_on};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::amend::{amend_header, amend_named, amend_option_refusal};
@@ -39,6 +37,7 @@ use crate::arguments::Parsed;
 use crate::commands::remote_sweep::SweepReach;
 use crate::commands::remote_targets::{NamedOnLine, slugs_of};
 use crate::commands::scan::github_sign_in;
+use crate::commands::shared_options::live_output_for;
 
 const REFUSED: u8 = 2;
 const HOST_NOTE: &str = "Host note: saw fix cleans repositories, not this machine. Before you change any password or token, run `saw audit`: changing them first can set off code that deletes your files.";
@@ -89,17 +88,16 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let kit = FixKit::open(&session, &policy).map_err(io::Error::other)?;
     let stamp = saw_utils::local_time::branch_stamp(&needs.now);
     let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
-    eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
-    eprintln!();
     let workers = resolve_jobs(jobs_asked(parsed).map(|count| i64::try_from(count).unwrap_or(i64::MAX)), usize::MAX);
-    let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
     let on_a_terminal = io::stderr().is_terminal();
     let environment = needs.environment.clone();
     let lines = ErrorLines {
-        live: live_output_on(asked, environment_asked(needs.environment), on_a_terminal),
+        live: live_output_for(parsed, needs.environment, on_a_terminal),
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
+    lines.line(&if amending { amend_header(&needs.now) } else { header(&needs.now) });
+    lines.line("");
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
     let workers_build_from = WorkerSource { transport: &transport, environment: needs.environment, git: session.git(), bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
@@ -145,8 +143,8 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     if outcomes.is_empty() {
         return Ok(if stopped { REFUSED } else { 0 });
     }
-    eprintln!("{}", fix_tally(&outcomes));
-    eprintln!("{HOST_NOTE}");
+    lines.line(&fix_tally(&outcomes).to_string());
+    lines.line(HOST_NOTE);
     Ok(match fix_status(&outcomes) {
         FixStatus::Incomplete => REFUSED,
         FixStatus::Findings => 1,

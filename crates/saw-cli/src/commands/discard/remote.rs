@@ -10,7 +10,7 @@ use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch};
 use saw_model::fix_report::discarded::{DiscardOutcome, Discarded, every_branch_settled};
 use saw_model::fix_report::kept_branch::{KeptBranch, Place};
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line};
-use saw_ui::live_output::show_spinner_while;
+use saw_ui::live_output::{show_spinner_while, Typewriter};
 
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
 use crate::commands::remote_targets::{LIST_UNREAD, NamedOnLine, remote_scope};
@@ -29,10 +29,10 @@ pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: b
 /// Discard on each repository a sweep resolved.
 fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr, live): (bool, bool, bool), err: &mut (dyn Write + Send)) -> io::Result<Vec<DiscardOutcome>> {
     let count = targets.slugs.len();
-    writeln!(err, "Discarding across {count} GitHub {} ({})…", repositories_word(count), remote_scope(named, reach.accounts))?;
+    Typewriter::new(err, live).line(&format!("Discarding across {count} GitHub {} ({})…", repositories_word(count), remote_scope(named, reach.accounts)))?;
     let mut outcomes = Vec::new();
     for (index, slug) in targets.slugs.iter().enumerate() {
-        writeln!(err, "  [{}/{count}] {slug}", index + 1)?;
+        Typewriter::new(err, live).line(&format!("  [{}/{count}] {slug}", index + 1))?;
         let (token, refusal) = reach.acting_token(targets, slug);
         let mut parts = Vec::new();
         if let Some(refusal) = refusal {
@@ -50,7 +50,7 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
             });
         }
         let outcome = DiscardOutcome::joined(&parts);
-        writeln!(err, "      → {}", outcome.line)?;
+        Typewriter::new(err, live).line(&format!("      → {}", outcome.line))?;
         outcomes.push(outcome);
     }
     Ok(outcomes)

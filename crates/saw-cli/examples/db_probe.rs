@@ -47,7 +47,7 @@ fn answer(request: &Json) -> Json {
     let environment = Environment::from_variables(texts(&request["env"]));
     let now = Now { utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()), local_offset_seconds: request["now"][1].as_i64().unwrap_or_default() };
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = db::run(&parsed, &DbRun { environment: &environment, now, exports: &exports, error_is_terminal: false }, &mut out, &mut err);
+    let status = db::run(&parsed, &DbRun { environment: &environment, now, exports: &exports, output_is_terminal: false, error_is_terminal: false }, &mut out, &mut err);
     json!({"stdout": String::from_utf8_lossy(&out), "stderr": String::from_utf8_lossy(&err), "status": status})
 }
 

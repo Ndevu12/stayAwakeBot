@@ -74,7 +74,7 @@ pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut (dyn W
             }
         }
     } else if outcome.stop.is_none() {
-        let _ = writeln!(out, "{}", update_report(&outcome.written, &shown));
+        let _ = shared_options::typed_out(parsed, needs.environment, needs.output_is_terminal, out).line(&update_report(&outcome.written, &shown));
     }
     update_exit_status(&outcome)
 }

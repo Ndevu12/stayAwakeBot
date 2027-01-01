@@ -9,7 +9,7 @@ use saw_ui::palette::severity_colour;
 
 use super::show_status::{account_git, colour, HookReportRun};
 use crate::arguments::Parsed;
-use crate::commands::shared_options::show_step_while;
+use crate::commands::shared_options::{show_step_while, typed_out};
 
 /// Remove saw's hooks and report it on the output stream.
 pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> io::Result<u8> {
@@ -19,7 +19,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
         writeln!(err, "error: {NOT_ALL_REMOVED}")?;
         return Ok(3);
     };
-    let colour = colour(needs, needs.output_is_terminal);
+    let (mut out, colour) = (typed_out(parsed, needs.environment, needs.output_is_terminal, out), colour(needs, needs.output_is_terminal));
     let painted = |text: &str, level: &str| paint(text, severity_colour(level), colour);
     let finished = removal.finished();
     if !finished {

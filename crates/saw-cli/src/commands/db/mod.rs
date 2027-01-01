@@ -24,6 +24,8 @@ pub struct DbRun<'a> {
     pub now: Now,
     /// Where an update downloads each ecosystem's export from.
     pub exports: &'a dyn ExportSource,
+    /// Whether the output stream is a terminal.
+    pub output_is_terminal: bool,
     /// Whether the error stream is a terminal.
     pub error_is_terminal: bool,
 }

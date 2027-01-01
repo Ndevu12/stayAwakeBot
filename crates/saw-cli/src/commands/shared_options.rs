@@ -4,7 +4,7 @@ use std::io::Write;
 
 use saw_platform::env::Environment;
 use saw_present::live_output::environment_asked;
-use saw_ui::live_output::{live_output_on, show_spinner_while, LiveOutputAsked};
+use saw_ui::live_output::{live_output_on, show_spinner_while, LiveOutputAsked, Typewriter};
 
 use crate::arguments::value_types::{jobs, seconds};
 use crate::arguments::{Opt, Parsed};
@@ -56,4 +56,9 @@ pub fn live_output_for(parsed: &Parsed, environment: &Environment, on_a_terminal
 /// Turn a spinner beside a label on the error stream while a command's silent step works, where its live output is on.
 pub fn show_step_while<T>(label: &str, parsed: &Parsed, environment: &Environment, error_is_terminal: bool, err: &mut (dyn Write + Send), work: impl FnOnce() -> T) -> T {
     show_spinner_while(label, err, live_output_for(parsed, environment, error_is_terminal), work)
+}
+
+/// Give a stream that types a command's report out where its live output is on.
+pub fn typed_out<'o, W: Write + ?Sized>(parsed: &Parsed, environment: &Environment, on_a_terminal: bool, stream: &'o mut W) -> Typewriter<'o, W> {
+    Typewriter::new(stream, live_output_for(parsed, environment, on_a_terminal))
 }

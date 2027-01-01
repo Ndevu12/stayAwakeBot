@@ -21,7 +21,7 @@ use saw_engine::planner::{TargetKind, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_platform::network::{NetworkError, Request, Response};
-use saw_ui::live_output::{SweepBoard, finished_line, show_spinner_while};
+use saw_ui::live_output::{SweepBoard, Typewriter, finished_line, show_spinner_while};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
@@ -141,7 +141,7 @@ impl Progress for ErrorLines {
     }
 
     fn line(&self, text: &str) {
-        eprintln!("{text}");
+        let _ = Typewriter::new(&mut std::io::stderr(), self.live).line(text);
     }
 
     fn target(&self, _label: &str, _index: usize, _of: usize) {}

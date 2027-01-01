@@ -1,12 +1,15 @@
-//! Tests that each step that can take a while turns a spinner beside what saw works on where live output is asked for,
-//! that the line is gone when the result appears, and that a run nobody watches writes none of it.
+//! Tests that every command shows its work live where that is asked for: a spinner beside each step that can take
+//! a while, gone when the result appears, and a report written out word by word. A run nobody watches gets neither.
 
 #[path = "support/running.rs"]
 mod running;
 
 use std::ffi::OsString;
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::thread;
 use std::time::Duration;
 
 use saw_platform::programs::{Asker, FolderAsker};
@@ -104,6 +107,56 @@ fn a_scan_of_one_repository_says_how_many_files_it_reads() {
     }
     let said = place.said(&["scan", ".", "--no-advisories", "--stream"], "");
     assert!(frames(&said).iter().any(|frame| frame.contains("Scanning ") && frame.ends_with(" 201 files…")), "{said:?}");
+}
+
+/// Count how often a command wrote to a stream before it ended, and give what it wrote.
+fn writes(place: &Place, args: &[&str], from_error: bool) -> (usize, String) {
+    let mut command = Command::new(SAW);
+    command.args(args).current_dir(&place.repository).env_clear().envs(place.variables.iter().cloned());
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = if from_error { command.stderr(Stdio::piped()).spawn() } else { command.stdout(Stdio::piped()).spawn() }.unwrap();
+    let mut stream: Box<dyn Read> = if from_error { Box::new(child.stderr.take().unwrap()) } else { Box::new(child.stdout.take().unwrap()) };
+    let (mut writes, mut said, mut piece) = (0, Vec::new(), [0; 4096]);
+    while let Ok(read @ 1..) = stream.read(&mut piece) {
+        said.extend_from_slice(&piece[..read]);
+        writes += usize::from(!piece[..read].starts_with(WIPED.as_bytes()));
+    }
+    child.wait().unwrap();
+    (writes, String::from_utf8(said).unwrap())
+}
+
+/// Check that a command writes its report word by word where live output is on, and draws nothing where it is off.
+fn written_live(place: &Place, args: &[&str], from_error: bool) {
+    let words = |option| [args, &[option][..]].concat();
+    let (live, said) = writes(place, &words("--stream"), from_error);
+    let enough = said.split_whitespace().count().min(12) / 2;
+    assert!(enough > 0 && live > enough, "{args:?} wrote its report in {live} piece(s): {said:?}");
+    let (_, quiet) = writes(place, &words("--no-stream"), from_error);
+    assert!(!quiet.contains(WIPED), "{args:?} drew for nobody: {quiet:?}");
+}
+
+#[test]
+fn each_report_is_written_out_live_and_at_once_where_nobody_watches() {
+    let place = Place::new("live-reports");
+    let on_the_output: [&[&str]; 9] =
+        [&["scan", ".", "--no-advisories"], &["doctor"], &["db", "status"], &["watch", "status"], &["guard", "check", "."], &["capabilities"], &["search", "scan"], &["intro"], &["completion", "bash"]];
+    let on_the_error_stream: [&[&str]; 2] = [&["fix", "."], &["discard", "--branch", "."]];
+    thread::scope(|scope| {
+        for (reports, from_error) in [(&on_the_output[..], false), (&on_the_error_stream[..], true)] {
+            for args in reports {
+                let place = &place;
+                scope.spawn(move || written_live(place, args, from_error));
+            }
+        }
+    });
+}
+
+#[test]
+fn each_report_of_the_hooks_is_written_out_live() {
+    let place = Place::new("live-hook-reports");
+    for command in ["install", "status", "repair", "uninstall"] {
+        written_live(&place, &["hook", command], false);
+    }
 }
 
 #[test]
