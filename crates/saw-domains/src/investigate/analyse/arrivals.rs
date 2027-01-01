@@ -28,8 +28,8 @@ pub fn arrivals(events: &[PushEvent], carried: &Carried<'_>, present: &BTreeSet<
     (first_by, unknown)
 }
 
-/// Give each blob's first push in log order, and the blobs whose first push was partly read, undated
-/// or started from a commit holding them before any logged push brought them.
+/// Give each blob's first push in log order, and the blobs whose first push was partly read, undated,
+/// tied in time with another that could have brought them, or started from a commit holding them.
 fn first_arrivals(events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<String>) -> (BTreeMap<String, usize>, Vec<UnknownArrival>) {
     let mut held_from: BTreeMap<String, usize> = BTreeMap::new();
     for (at, event) in events.iter().enumerate().filter(|(_, event)| present.contains(&event.before)) {
@@ -50,6 +50,8 @@ fn first_arrivals(events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<St
                 unknown.push(held_before(&blob));
             } else if event.unknown.is_some() {
                 unknown.push(UnknownArrival { blob: blob.clone(), reason: UnknownArrivalReason::PushPartlyRead, by: readable(event), reference: event.reference.clone(), commit: event.after.clone(), place: None });
+            } else if another_could_be_first(&blob, at, events, reach, present) {
+                unknown.push(UnknownArrival { blob: blob.clone(), reason: UnknownArrivalReason::PushesAtTheSameTime, by: readable(event), reference: event.reference.clone(), commit: event.after.clone(), place: None });
             } else {
                 first_by.insert(blob.clone(), at);
             }
@@ -69,6 +71,14 @@ fn first_arrivals(events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<St
         }
     }
     (first_by, unknown)
+}
+
+/// Tell whether another push the log gives the same time could have brought a blob first: its pushed
+/// commit holds the blob and the commit it started from does not.
+fn another_could_be_first(blob: &str, at: usize, events: &[PushEvent], reach: &Reach<'_>, present: &BTreeSet<String>) -> bool {
+    let Some(time) = utc_microseconds(&events[at].time) else { return false };
+    let brings = |event: &PushEvent| present.contains(&event.after) && reach.of(&event.after).contains(blob) && !(present.contains(&event.before) && reach.of(&event.before).contains(blob));
+    events.iter().enumerate().any(|(other, event)| other != at && utc_microseconds(&event.time) == Some(time) && brings(event))
 }
 
 /// Give a payload's unknown arrival when a ref holds it that the push log does not explain, or when no

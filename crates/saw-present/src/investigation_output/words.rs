@@ -129,6 +129,8 @@ pub fn unknown_arrival_line(arrival: &UnknownArrival) -> Line {
             vec![words("sits on "), value(short), words(", which the push log never shows receiving it")]
         }
         (UnknownArrivalReason::OutsideTheLog, _, None) => vec![words("is stored where no branch or tag reaches it, and no push in the push log brought it")],
+        (UnknownArrivalReason::PushesAtTheSameTime, Some(time), _) => vec![words("arrived at "), value(time), words(" in one of several pushes the push log gives that same time")],
+        (UnknownArrivalReason::PushesAtTheSameTime, None, _) => vec![words("arrived in one of several pushes the push log gives the same time")],
     };
     if let (UnknownArrivalReason::OutsideTheLog, Some(time)) = (arrival.reason, by) {
         line.extend([words("; it was there by "), value(time)]);

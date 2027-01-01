@@ -1,7 +1,7 @@
 //! The incident report's sections in order: what happened, entry, spread, now, at risk, clean-up order
 //! and what only GitHub Support can do.
 
-use saw_model::documents::investigation::{Investigation, RepositoryState};
+use saw_model::documents::investigation::{Investigation, RepositoryInvestigation, RepositoryState};
 
 use super::cleanup::cleanup_order;
 use super::incident_now::now;
@@ -163,7 +163,7 @@ pub fn actor_line(actor: Option<&str>) -> Line {
 /// Give the sentence for an investigation with no first arrival, claiming no push brought infected
 /// content only once every account was listed and every repository read in full.
 fn no_arrival(investigation: &Investigation) -> &'static str {
-    let read_in_full = investigation.unlisted_accounts.is_empty() && investigation.repositories.iter().all(|repository| repository.state != RepositoryState::NotChecked && repository.partly_read.is_none());
+    let read_in_full = investigation.unlisted_accounts.is_empty() && investigation.repositories.iter().all(RepositoryInvestigation::read_in_full);
     let brought_traces = investigation.repositories.iter().flat_map(|repository| &repository.events).any(|event| !event.first_arrival_of.is_empty());
     if !read_in_full {
         "No arrival of infected content could be established from the evidence that could be read."

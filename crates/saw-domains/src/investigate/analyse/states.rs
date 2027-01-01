@@ -46,7 +46,7 @@ pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Mis
     }
     let mut gaps = Vec::new();
     if stored.unread_versions > 0 {
-        gaps.push(format!("{} stored versions could not be read", stored.unread_versions));
+        gaps.push(unread_versions_gap(stored.unread_versions));
     }
     if !missing.unretrievable.is_empty() {
         gaps.push(format!("{} commits the push log names could not be fetched from GitHub", missing.unretrievable.len()));
@@ -59,6 +59,11 @@ pub fn repository_state(states: &[RefState], stored: &StoredBlobs, missing: &Mis
     }
     let review = if proven == RepositoryState::Review { format!("; {} stored files need review", stored.review.len()) } else { String::new() };
     (RepositoryState::NotChecked, Some(format!("its reading is incomplete: {}{review}", gaps.join("; "))))
+}
+
+/// Give the part of a reading that stored versions the engine could not read leave out.
+pub fn unread_versions_gap(count: u64) -> String {
+    format!("{count} stored versions could not be read")
 }
 
 /// Tell whether a state proves infected content, which an incomplete reading never hides.

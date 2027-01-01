@@ -1,7 +1,7 @@
 //! The rules every reader of an investigation shares: what kind of ref a ref is, which pushes brought
-//! a payload, and which indicators only give context.
+//! a payload, which repositories were read in full, and which indicators only give context.
 
-use super::investigation::{IndicatorKind, Investigation, PushEvent, RefState};
+use super::investigation::{IndicatorKind, Investigation, PushEvent, RefState, RepositoryInvestigation, RepositoryState};
 
 /// What a ref is to the clean-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +52,14 @@ impl PushEvent {
     /// Whether this push or force-push brought a new payload, which the pushing machine holds.
     pub fn pushed_a_payload(&self) -> bool {
         self.new_payload && matches!(self.kind.as_str(), "push" | "force_push")
+    }
+}
+
+impl RepositoryInvestigation {
+    /// Tell whether the repository was read in full: checked, no part of its copy or stored versions
+    /// unread, and every logged commit fetched.
+    pub fn read_in_full(&self) -> bool {
+        self.state != RepositoryState::NotChecked && self.partly_read.is_none() && self.unread_versions == 0 && self.unretrievable.is_empty()
     }
 }
 

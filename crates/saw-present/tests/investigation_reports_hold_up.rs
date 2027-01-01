@@ -194,7 +194,7 @@ fn a_suggested_command_quotes_the_repository_it_names() {
 }
 
 #[test]
-fn an_unread_repository_or_an_unlisted_account_never_reads_as_no_infected_push() {
+fn an_unread_repository_version_or_commit_or_an_unlisted_account_never_reads_as_no_infected_push() {
     let mut unread = investigation();
     unread.entry = None;
     unread.repositories[0].state = RepositoryState::NotChecked;
@@ -202,7 +202,16 @@ fn an_unread_repository_or_an_unlisted_account_never_reads_as_no_infected_push()
     let mut unlisted = investigation();
     unlisted.entry = None;
     unlisted.unlisted_accounts = vec![UnlistedAccount { account: "example-org".into(), reason: "GitHub did not answer".into() }];
-    for (case, shown) in [(1, &unread), (2, &unlisted)] {
+    let mut read_in_full = investigation();
+    read_in_full.entry = None;
+    for repository in &mut read_in_full.repositories {
+        (repository.unread_versions, repository.unretrievable) = (0, Vec::new());
+    }
+    assert!(report(&read_in_full, "incident.md").contains("No push in GitHub's push log brought"), "case 0");
+    let (mut unread_version, mut unfetched) = (read_in_full.clone(), read_in_full.clone());
+    unread_version.repositories[0].unread_versions = 1;
+    unfetched.repositories[0].unretrievable = vec![LOST_COMMIT.into()];
+    for (case, shown) in [(1, &unread), (2, &unlisted), (3, &unread_version), (4, &unfetched)] {
         let incident = report(shown, "incident.md");
         assert!(!incident.contains("No push in GitHub's push log brought"), "case {case}");
         assert!(incident.contains("No arrival of infected content could be established from the evidence that could be read."), "case {case}");

@@ -115,6 +115,8 @@ pub enum UnknownArrivalReason {
     BeforeAPush,
     /// A ref holds it that the push log does not show receiving it.
     OutsideTheLog,
+    /// More than one push the log gives the same time could have brought it first.
+    PushesAtTheSameTime,
 }
 
 /// A ref whose tip or history carries such a blob.
