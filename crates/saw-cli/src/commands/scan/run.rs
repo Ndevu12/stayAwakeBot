@@ -28,7 +28,7 @@ use super::database_gate::database_usable;
 use super::delivery::files_asked;
 use super::local::scan_in;
 use super::progress::RunProgress;
-use super::remote::{NO_BRANCHES_BESIDE_A_BASE, NO_REMOTE_BASE, NO_REMOTE_BRANCHES, NO_REMOTE_HISTORY, remote_asked};
+use super::remote::{NO_BRANCHES_BESIDE_A_BASE, NO_REMOTE_BASE, NO_REMOTE_BRANCHES, remote_asked};
 use crate::arguments::{Parsed, Value};
 
 pub(super) const INFECTED: u8 = 1;
@@ -83,10 +83,6 @@ pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut (dyn
 fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream: &SharedStream<'_>, out: &mut dyn Write) -> io::Result<u8> {
     let err = &mut stream.writer();
     events.start(None)?;
-    if remote_asked(parsed) && parsed.flag("history") {
-        writeln!(err, "{NO_REMOTE_HISTORY}")?;
-        return Ok(REFUSED);
-    }
     if remote_asked(parsed) && parsed.text("base").is_some() {
         writeln!(err, "{NO_REMOTE_BASE}")?;
         return Ok(REFUSED);
