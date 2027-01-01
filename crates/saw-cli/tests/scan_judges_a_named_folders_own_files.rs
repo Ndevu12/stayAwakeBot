@@ -170,3 +170,25 @@ fn a_folder_that_cannot_be_opened_beside_the_repositories_keeps_the_scan_from_be
     let targets = errors(&done.stdout);
     assert!(opened_anyway || (!done.success() && targets.iter().any(|(_, error)| error.is_some())), "{targets:?} {}", done.said());
 }
+
+#[test]
+fn a_folder_with_a_star_in_its_name_is_judged_beside_a_closed_folder_its_name_matches() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = Isolated::new("star-beside-a-closed-folder").unwrap();
+    for (case, repository_beside) in [("alone", false), ("repository", true)] {
+        let root = fs::canonicalize(sandbox.root()).unwrap().join(case);
+        let closed = root.join("qXl");
+        fs::create_dir_all(&closed).unwrap();
+        fs::create_dir_all(root.join("q*l")).unwrap();
+        fs::write(root.join("q*l/index.js"), loader_line()).unwrap();
+        if repository_beside {
+            empty_repository(&sandbox, &root.join("one"));
+        }
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        let opened_anyway = fs::read_dir(&closed).is_ok();
+        let done = saw(&sandbox, &root, &["scan", "q*l", "--json", "--no-advisories"], None);
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(judged(&done.stdout).iter().any(|(_, verdict, paths)| verdict == "infected" && !paths.is_empty()), "{case}: {}", done.said());
+        assert!(opened_anyway || errors(&done.stdout).iter().any(|(target, error)| target.ends_with("qXl") && error.is_some()), "{case}: {}", done.said());
+    }
+}
