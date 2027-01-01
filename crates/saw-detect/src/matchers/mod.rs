@@ -51,7 +51,7 @@ use crate::signatures::Signature;
 pub use file_path::FilePath;
 
 /// The name of every matcher a signature may name, in the order main registers them.
-pub const MATCHER_NAMES: [&str; 20] = [
+pub const MATCHER_NAMES: [&str; 22] = [
     "content",
     "filename",
     "structural-json",
