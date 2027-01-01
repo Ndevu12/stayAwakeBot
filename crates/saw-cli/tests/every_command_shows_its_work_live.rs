@@ -8,7 +8,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
@@ -48,16 +47,14 @@ impl Place {
         String::from_utf8(done.stdout).unwrap().trim().to_string()
     }
 
+    fn asker(&self, input: Option<Vec<u8>>) -> FolderAsker {
+        FolderAsker { folder: self.repository.clone(), environment: self.variables.iter().cloned().collect(), input, timeout: Duration::from_secs(120) }
+    }
+
     /// Run saw with these words on its input, and give what it wrote to the error stream.
     fn said(&self, args: &[&str], input: &str) -> String {
-        let asker = FolderAsker {
-            folder: self.repository.clone(),
-            environment: self.variables.iter().cloned().collect(),
-            input: Some(input.as_bytes().to_vec()),
-            timeout: Duration::from_secs(120),
-        };
         let argv: Vec<String> = [SAW].iter().chain(args).map(|word| word.to_string()).collect();
-        String::from_utf8(asker.ask(&argv).expect("saw ran and finished").stderr).unwrap()
+        String::from_utf8(self.asker(Some(input.as_bytes().to_vec())).ask(&argv).expect("saw ran and finished").stderr).unwrap()
     }
 }
 
@@ -109,19 +106,16 @@ fn a_scan_of_one_repository_says_how_many_files_it_reads() {
     assert!(frames(&said).iter().any(|frame| frame.contains("Scanning ") && frame.ends_with(" 201 files…")), "{said:?}");
 }
 
-/// Count how often a command wrote to a stream before it ended, and give what it wrote.
+/// Count how often a command wrote to one of its streams before it ended, and give what it wrote.
 fn writes(place: &Place, args: &[&str], from_error: bool) -> (usize, String) {
-    let mut command = Command::new(SAW);
-    command.args(args).current_dir(&place.repository).env_clear().envs(place.variables.iter().cloned());
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = if from_error { command.stderr(Stdio::piped()).spawn() } else { command.stdout(Stdio::piped()).spawn() }.unwrap();
-    let mut stream: Box<dyn Read> = if from_error { Box::new(child.stderr.take().unwrap()) } else { Box::new(child.stdout.take().unwrap()) };
+    let kept = if from_error { "exec \"$0\" \"$@\" 2>&1 >/dev/null" } else { "exec \"$0\" \"$@\"" };
+    let argv: Vec<String> = ["/bin/sh", "-c", kept, SAW].iter().chain(args).map(|word| word.to_string()).collect();
+    let mut running = place.asker(None).start(&argv).expect("saw started");
     let (mut writes, mut said, mut piece) = (0, Vec::new(), [0; 4096]);
-    while let Ok(read @ 1..) = stream.read(&mut piece) {
+    while let Ok(read @ 1..) = running.read(&mut piece) {
         said.extend_from_slice(&piece[..read]);
         writes += usize::from(!piece[..read].starts_with(WIPED.as_bytes()));
     }
-    child.wait().unwrap();
     (writes, String::from_utf8(said).unwrap())
 }
 
