@@ -5,6 +5,9 @@ use std::path::Path;
 use crate::host::outcome::CheckStopped;
 pub use crate::host::verify_folder::FolderVerdict;
 
+/// What kept a module packed inside an application's archive from being cleared.
+pub const PACKED_MODULE_UNSCANNED: &str = "it is packed inside an application archive, which the scan does not open";
+
 /// Content-scans one folder. Takes the folder. Returns the scan's verdict, or what stopped it.
 pub type FolderScanner<'a> = &'a dyn Fn(&Path) -> Result<FolderVerdict, CheckStopped>;
 

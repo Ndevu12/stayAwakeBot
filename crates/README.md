@@ -50,8 +50,9 @@ Commands and renderers reach detection only through the engine, and renderers ne
 ## Outside crates
 
 `dependencies.toml` is the record of the outside crates saw may use, the features and versions
-each is fixed to, the licences allowed, and every crate the lock files hold. Each crate is accepted
-for now, not for good, and names the milestone where it is reviewed for replacement. The count only
+each is fixed to, the licences allowed, and every crate the lock files hold. Each crate either names
+the milestone where it is reviewed for replacement or is kept with the measured reason written
+beside it. The count only
 goes down: adding a crate needs the maintainer's approval first, and a crate that leaves the lock
 leaves the record.
 

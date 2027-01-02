@@ -295,5 +295,47 @@ fn a_payload_a_merge_adds_is_confirmed_when_its_parents_changed_more_files_than_
         let judged = scanned_within(&isolated, &repo, &signatures, false, Deadline::none(), limits);
         let merge = judged.findings().iter().find(|finding| finding.signature_id.starts_with("evil-merge")).map(graded);
         assert_eq!(merge.map(|(id, _, confidence)| (id, confidence)), Some(("evil-merge-payload".to_string(), Confidence::Confirmed)), "one read takes {files} files: {:?}", judged.findings());
+        let evidence = merge_evidence(&judged);
+        let parents_read = !format!("{:?}", judged.coverage().gaps).contains("could not be read");
+        assert_eq!((evidence.contains("neither parent held at that path"), parents_read), (files == 3, files != 3), "one read takes {files} files: {evidence} {:?}", judged.coverage());
     }
+}
+
+#[test]
+fn a_payload_a_merge_copies_from_a_file_a_parent_wrote_is_not_put_on_the_merge_when_the_parents_are_read() {
+    let isolated = Isolated::new("merge-payload-copied").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("README"), "base\n").unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "base"]);
+    git(&isolated, &repo, &["checkout", "-q", "-b", "feature"]);
+    fs::create_dir_all(repo.join("files")).unwrap();
+    for file in 0..5 {
+        fs::write(repo.join(format!("files/f{file}.js")), format!("export const v{file} = {file};\n")).unwrap();
+    }
+    fs::write(repo.join("files/held.js"), loader_line()).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "files"]);
+    git(&isolated, &repo, &["checkout", "-q", "main"]);
+    fs::write(repo.join("README2"), "more\n").unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "main"]);
+    git(&isolated, &repo, &["merge", "-q", "--no-ff", "--no-commit", "feature"]);
+    fs::write(repo.join("c.js"), loader_line()).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "merge"]);
+    let signatures = packaged_signatures().unwrap();
+    let read_whole = scanned_within(&isolated, &repo, &signatures, false, Deadline::none(), Limits::default());
+    let put_on_the_merge = read_whole.findings().iter().any(|finding| finding.signature_id == "evil-merge-payload");
+    assert!(!put_on_the_merge, "{:?}", read_whole.findings());
+    let cut_short = scanned_within(&isolated, &repo, &signatures, false, Deadline::none(), Limits { parent_files: 3, ..Limits::default() });
+    assert!(merge_evidence(&cut_short).contains("neither parent held at that path"), "{:?}", cut_short.findings());
+    assert!(format!("{:?}", cut_short.coverage().gaps).contains("could not be read"), "{:?}", cut_short.coverage());
+}
+
+/// Give the evidence of the merge's payload finding in a judgement, empty when there is none.
+fn merge_evidence(judged: &Judgement) -> String {
+    let finding = judged.findings().iter().find(|finding| finding.signature_id == "evil-merge-payload");
+    finding.and_then(|finding| finding.evidence.as_ref()).map(|evidence| evidence.with_surrogates_replaced()).unwrap_or_default()
 }

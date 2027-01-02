@@ -16,7 +16,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
-pub use carried::carried_payloads;
+pub use carried::{CarriedPayloads, carried_payloads};
 pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, PathMerge, corroborated, file_text_at, stores_path};
 pub use judged::{JudgedAt, JudgedResolutions};
 pub use liveness::{Liveness, introduced_liveness};
@@ -90,7 +90,7 @@ pub struct MergeChecks<'a, P> {
 }
 
 /// What one merge brought in beyond a clean merge of its parents: flagged paths, payloads, paths whose
-/// payload or judgement could not be read, and conflict resolutions git could not read.
+/// payload or judgement could not be read, conflict resolutions and parents' files git could not read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
     pub flagged: BTreeMap<SurrogateText, String>,
@@ -98,11 +98,12 @@ pub struct MergeEvidence<P> {
     pub unread: Vec<String>,
     pub unjudged: Vec<Unread>,
     pub resolutions_unread: Vec<Unread>,
+    pub parents_unread: Vec<Unread>,
 }
 
 impl<P> Default for MergeEvidence<P> {
     fn default() -> Self {
-        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new(), resolutions_unread: Vec::new() }
+        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new(), resolutions_unread: Vec::new(), parents_unread: Vec::new() }
     }
 }
 
@@ -209,9 +210,10 @@ fn flag<P>(
     let Some(payload) = checks.payload.filter(|_| !deviating.is_empty()) else { return Ok(evidence) };
     let sorted: Vec<SurrogateText> = deviating.into_iter().collect();
     match carried_payloads(reads, base_tree, merge, &sorted, parents, payload, checks.limits, budget) {
-        Ok((payloads, unread)) => {
-            evidence.payloads = payloads;
-            evidence.unread = unread;
+        Ok(carried) => {
+            evidence.payloads = carried.payloads;
+            evidence.unread = carried.unread;
+            evidence.parents_unread = carried.parents_unread;
         }
         Err(HistoryError::Unread(_)) => evidence.unread = sorted.iter().map(SurrogateText::with_surrogates_replaced).collect(),
         Err(error) => return Err(error),

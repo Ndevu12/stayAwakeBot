@@ -860,7 +860,7 @@ signatures:
     description: "A file commits a private-key block with its key material"
     shown_as: "what looks like a committed private key"
     credential: "a private-key block"
-    pattern: '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[ \t]*(?:\r?\n|\\n)([A-Za-z0-9+/=]{40,})[ \t]*(?:\r?\n|\\n)[A-Za-z0-9+/=]{16,}'
+    pattern: '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[ \t]*(?:\r?\n|\\n)[ \t]*([A-Za-z0-9+/=]{40,})[ \t]*(?:\r?\n|\\n)[ \t]*(?:[A-Za-z0-9+/=]{16,}|-----END )'
     value_group: 1
     prefilters: ['PRIVATE KEY-----']
     example_markers: *credential_example_markers
@@ -876,10 +876,10 @@ signatures:
     description: "A mail or SMTP password key holds what has the shape of a Google app password"
     shown_as: "what looks like a committed mail app password"
     credential: "an app password"
-    pattern: '(?i:(?:(?:mail|smtp)[\w.-]*["'']?\s*:[ \t]*\{?[ \t]*\r?\n(?:[ \t]+[^\n]*\n){0,4}?[ \t]+["'']?(?=pass)|(?<![\w.-])(?<!\$\{)(?=[\w.-]*(?:mail|smtp)))([\w.-]*pass(?:word|wd)?))["'']?\s*[:=]\s*["'']?([a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4})(?![A-Za-z0-9])'
+    pattern: '(?i:(?:(?<![^\n])([ \t]*)(?![ \t])[^\n]*?(?:mail|smtp)[\w.-]*["'']?\s*:[ \t]*\{?[ \t]*\r?\n(?:\1[ \t]+[^\n]*\n){0,4}?\1[ \t]+["'']?(?=pass)|(?<![\w.-])(?<!\$\{)(?=[\w.-]*(?:mail|smtp)))([\w.-]*pass(?:word|wd)?))["'']?\s*[:=]\s*["'']?([a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4})(?![A-Za-z0-9])'
     prefilters: [mail, smtp]
-    key_group: 1
-    value_group: 2
+    key_group: 2
+    value_group: 3
     least_entropy: 2.5
     example_markers: *credential_example_markers
     skip_folders: *credential_skip_folders
@@ -933,16 +933,21 @@ signatures:
     reference_endings: [id, ids, count, length, size, expiry, expires, expiredat, expiresat, expiresin, url, uri, name, type, ttl,
                         file, path, dir, env]
     value_endings: [value, str, string, text, raw, plain, header, bytes, encoded]
-    value_hiding_calls: [len, bool, boolean, is, has, mask, redact, hash, obfuscate, sanitize, non]
+    value_hiding_calls: [len, bool, boolean, is, has, mask, redact, hash, obfuscate, sanitize, non, digest, hmac, md5, sha1, sha256, sha512]
     value_hiding_operators: ['==', '!=', ' is None', ' is not None', 'instanceof', '!!', 'typeof ']
     skip_folders: *credential_skip_folders
     skip_file_globs: ['*.min.js']
     log_calls:
       - extensions: [java]
+        line_comment: '//'
+        block_comment: ['/*', '*/']
         opens: '\b(?:(?:log|logger|LOG|LOGGER)\s*\.\s*(?:trace|debug|info|warn|error)|System\s*\.\s*(?:out|err)\s*\.\s*print(?:ln|f)?)\s*\('
       - extensions: [js, jsx, mjs, cjs, ts, tsx]
+        line_comment: '//'
+        block_comment: ['/*', '*/']
         opens: '\b(?:console\s*\.\s*(?:log|info|warn|error|debug)|logger\s*\.\s*(?:trace|debug|info|warn|error|fatal))\s*\('
       - extensions: [py]
+        line_comment: '#'
         opens: '(?:\b_?(?:logging|logger|log|LOGGER|LOG)\s*\.\s*(?:debug|info|warning|warn|error|exception|critical|fatal)|(?<![\w.])print)\s*\('
     remediation: manual
     confidence: heuristic

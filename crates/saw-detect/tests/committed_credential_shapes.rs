@@ -39,8 +39,14 @@ fn ids(path: &str, text: &str) -> Vec<String> {
 
 /// Gives a private-key block of a kind, its body made up.
 fn private_key(kind: &str, body: &str) -> String {
+    private_key_block(kind, "", &[body, body])
+}
+
+/// Gives a private-key block of a kind, each line after its first indented, its body made up.
+fn private_key_block(kind: &str, indent: &str, body_lines: &[&str]) -> String {
     let (begin, end) = (format!("-----BEGIN {kind}PRIV"), format!("-----END {kind}PRIV"));
-    format!("{begin}ATE KEY-----\n{body}\n{body}\n{end}ATE KEY-----\n")
+    let body: String = body_lines.iter().map(|line| format!("{indent}{line}\n")).collect();
+    format!("{begin}ATE KEY-----\n{body}{indent}{end}ATE KEY-----\n")
 }
 
 /// Gives a signed JWT, its three parts made up.
@@ -166,6 +172,54 @@ fn a_private_key_block_is_found_only_with_its_key_material() {
     assert!(!found[0].2.contains(&body[..16]), "{found:?}");
     assert_eq!(ids("docs/keys.md", &private_key("", "...")), Vec::<String>::new());
     assert_eq!(ids("docs/keys.md", &private_key("", &"A".repeat(64))), Vec::<String>::new());
+}
+
+#[test]
+fn a_private_key_block_indented_or_of_one_body_line_is_found() {
+    let body = made_up(MIXED, 64);
+    let one_line = private_key_block("", "", &[&body]);
+    let found_cases = [
+        ("deploy/values.yaml", format!("tls:\n  key: |\n    {}", private_key_block("", "    ", &[&body, &body]))),
+        ("deploy/values.yaml", format!("tls:\n  key: |\n    {}", private_key_block("", "    ", &[&body]))),
+        ("certs/ed25519.key", one_line.clone()),
+        ("service-account.json", format!("{{\"private_key\": \"{}\"}}", one_line.replace('\n', "\\n"))),
+    ];
+    for (case, (path, text)) in found_cases.iter().enumerate() {
+        assert_eq!(ids(path, text), ["committed-private-key"], "case {case}");
+    }
+    let repeated = "A".repeat(64);
+    let quiet = [private_key_block("", "    ", &["..."]), private_key_block("", "", &[&repeated]), private_key_block("", "  ", &[&repeated, &repeated])];
+    for (case, text) in quiet.iter().enumerate() {
+        assert_eq!(ids("docs/keys.md", text), Vec::<String>::new(), "case {}", case + found_cases.len());
+    }
+}
+
+#[test]
+fn an_app_password_is_found_inside_its_mail_section_only() {
+    let spaced = ["qwkz", "mvbt", "rplj", "hdns"].join(" ");
+    let inside = format!("spring:\n  mail:\n    host: smtp.domain.invalid\n    password: {spaced}\n");
+    let found = found(&[("src/main/resources/application.yml", &inside)]);
+    assert_eq!(found.iter().map(|(id, line, _)| (id.as_str(), *line)).collect::<Vec<_>>(), [("committed-app-password", 4)], "case 0");
+    let sibling = format!("spring:\n  mail:\n    host: smtp.domain.invalid\n  datasource:\n    password: {spaced}\n");
+    assert_eq!(ids("src/main/resources/application.yml", &sibling), Vec::<String>::new(), "case 1");
+    let nested = format!("{{\"mail\": {{\n  \"password\": \"{spaced}\"\n}}}}\n");
+    assert_eq!(ids("config/app.json", &nested), ["committed-app-password"], "case 2");
+}
+
+#[test]
+fn an_example_word_inside_a_token_s_random_text_keeps_it_a_token() {
+    for (case, word) in ["test", "fake", "your", "sample", "dummy"].iter().enumerate() {
+        let token = format!("gh{}", "p_") + &made_up(MIXED, 16) + "k" + word + "q" + &made_up(MIXED, 16);
+        assert_eq!(ids("deploy/settings.txt", &format!("key = \"{token}\"\n")), ["committed-github-token"], "case {case}");
+    }
+    let quiet = [
+        format!("gh{}", "p_") + &made_up(MIXED, 16) + "_test_" + &made_up(MIXED, 16),
+        format!("gh{}", "p_") + "Your" + "Token" + &made_up(MIXED, 30),
+        format!("gh{}", "p_") + &made_up(MIXED, 20) + "7" + "FAKE" + "9" + &made_up(MIXED, 16),
+    ];
+    for (case, token) in quiet.iter().enumerate() {
+        assert_eq!(ids("deploy/settings.txt", &format!("key = \"{token}\"\n")), Vec::<String>::new(), "case {}", case + 5);
+    }
 }
 
 #[test]

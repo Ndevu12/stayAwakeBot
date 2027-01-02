@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_platform::files::glob_under;
+use saw_platform::files::glob_under_noting_named_unlistable;
 use saw_platform::files::presence::canonical_id;
 
 use crate::host::app_data::user_data_folders;
@@ -45,7 +45,7 @@ pub struct BundleBases {
     pub data: Vec<PathBuf>,
     /// npm's own package folders, one in each folder global packages are installed in, each read whole.
     pub npm_clients: Vec<PathBuf>,
-    /// Folders an editor loads its extensions from, each extension read to a depth.
+    /// Folders an editor loads its extensions from, each extension read whole.
     pub extensions: Vec<PathBuf>,
 }
 
@@ -108,10 +108,8 @@ pub struct JsRoot {
     pub is_npm_client: bool,
 }
 
-/// Find every tree that holds an installed application's own JavaScript, each object once however
-/// many names reach it, and none inside a tree already found. Takes the folders to look under and
-/// where to put each of them that exists but cannot be listed. Returns the trees, a bundle read
-/// whole and a data folder read to a depth.
+/// Find each tree of an installed application's own JavaScript once, none inside another, a data
+/// folder read to a depth and every other tree whole, and name each folder that cannot be listed.
 pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -> Vec<JsRoot> {
     let bundle_patterns: Vec<String> =
         BUNDLE_WILDCARD_DEPTHS.iter().flat_map(|depth| BUNDLE_LEAVES.iter().map(move |leaf| format!("{depth}{leaf}"))).collect();
@@ -120,7 +118,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
     candidates.extend(bases.packaged.iter().map(|(base, patterns)| (base.as_path(), patterns.as_slice(), None, true)));
     let everything = ["*".to_string()];
     candidates.extend(bases.data.iter().map(|base| (base.as_path(), everything.as_slice(), Some(MAX_DATA_DIRECTORY_DEPTH), false)));
-    candidates.extend(bases.extensions.iter().map(|base| (base.as_path(), everything.as_slice(), Some(MAX_DATA_DIRECTORY_DEPTH), false)));
+    candidates.extend(bases.extensions.iter().map(|base| (base.as_path(), everything.as_slice(), None, false)));
     let mut roots: Vec<JsRoot> = Vec::new();
     let mut seen = HashSet::new();
     for client in &bases.npm_clients {
@@ -136,7 +134,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
             continue;
         }
         for pattern in patterns {
-            let mut matches = glob_under(base, pattern);
+            let mut matches = glob_under_noting_named_unlistable(base, pattern, unlistable);
             sort_name_by_name(&mut matches);
             for found in matches {
                 if !found.is_dir() {
@@ -154,8 +152,8 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
 }
 
 /// Find each packed application archive under the folders applications are installed under, each
-/// once.
-pub fn packed_archives(bases: &BundleBases) -> Vec<PathBuf> {
+/// once, and name each folder on the way that is there but cannot be listed.
+pub fn packed_archives(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -> Vec<PathBuf> {
     let bundle_patterns: Vec<String> =
         BUNDLE_WILDCARD_DEPTHS.iter().flat_map(|depth| ARCHIVE_LEAVES.iter().map(move |leaf| format!("{depth}{leaf}"))).collect();
     let packaged = bases.packaged.iter().map(|(base, patterns)| {
@@ -165,7 +163,7 @@ pub fn packed_archives(bases: &BundleBases) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     for (base, patterns) in bases.bundles.iter().map(|base| (base, bundle_patterns.clone())).chain(packaged) {
         for pattern in &patterns {
-            let mut matches = glob_under(base, pattern);
+            let mut matches = glob_under_noting_named_unlistable(base, pattern, unlistable);
             sort_name_by_name(&mut matches);
             found.extend(matches.into_iter().filter(|archive| archive.is_file() && seen.insert(canonical_id(archive))));
         }

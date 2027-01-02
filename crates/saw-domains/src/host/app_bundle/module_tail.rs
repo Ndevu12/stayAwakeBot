@@ -28,6 +28,13 @@ pub enum ModuleTail {
     Unreadable,
 }
 
+/// How far above a module's last lines a read reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    LastLines,
+    ContentLineAbove,
+}
+
 /// Read a module's last lines without waiting on anything that is not a regular file. Takes the
 /// module. Returns its last lines, or why they were not read.
 pub fn tail_lines(path: &Path) -> ModuleTail {
@@ -38,21 +45,22 @@ pub fn tail_lines(path: &Path) -> ModuleTail {
         Ok(_) => {}
     }
     let Ok((mut file, size)) = open_regular(path, Follow::Links, None) else { return ModuleTail::Unreadable };
-    read_tail(&mut file, 0, size, TRAILING_LINES_MAX)
+    read_tail(&mut file, 0, size, Reach::LastLines)
 }
 
-/// Read the last lines of a module packed inside an archive, and the whole line above them.
+/// Read the last lines of a module packed inside an archive, back to the nearest line above them
+/// with content.
 pub fn packed_tail(file: &mut (impl Read + Seek), start: u64, size: u64) -> ModuleTail {
-    read_tail(file, start, size, TRAILING_LINES_MAX + 1)
+    read_tail(file, start, size, Reach::ContentLineAbove)
 }
 
-/// Read the given count of whole last lines of a stretch of a file, or why they were not read.
-fn read_tail(file: &mut (impl Read + Seek), start: u64, size: u64, kept: usize) -> ModuleTail {
+/// Read whole last lines of a stretch of a file, as far up as asked, or why they were not read.
+fn read_tail(file: &mut (impl Read + Seek), start: u64, size: u64, reach: Reach) -> ModuleTail {
     if size < (PAD_MIN + BODY_MIN) as u64 {
         return ModuleTail::Read(Vec::new());
     }
     let mut parts: Vec<Vec<u8>> = Vec::new();
-    let (mut position, mut newlines, mut read) = (size, 0, 0);
+    let (mut position, mut read, mut counted) = (size, 0, LinesBack::default());
     while position > 0 {
         let step = (if parts.is_empty() { FIRST_READ_BYTES } else { SUBSEQUENT_READ_BYTES }).min(position);
         position -= step;
@@ -60,10 +68,10 @@ fn read_tail(file: &mut (impl Read + Seek), start: u64, size: u64, kept: usize) 
         if file.seek(SeekFrom::Start(start + position)).is_err() || file.by_ref().take(step).read_to_end(&mut chunk).is_err() {
             return ModuleTail::Unreadable;
         }
-        newlines += chunk.iter().filter(|byte| **byte == b'\n').count();
+        counted.take(&chunk);
         parts.push(chunk);
         read += step;
-        if newlines > kept {
+        if counted.reaches(reach) {
             break;
         }
         if read > MAX_TAIL_BYTES {
@@ -72,9 +80,49 @@ fn read_tail(file: &mut (impl Read + Seek), start: u64, size: u64, kept: usize) 
     }
     let tail: Vec<u8> = parts.into_iter().rev().flatten().collect();
     let end = tail.iter().rposition(|byte| !matches!(byte, b'\r' | b'\n')).map_or(0, |at| at + 1);
-    let lines: Vec<Vec<u8>> = tail[..end].split(|byte| *byte == b'\n').map(<[u8]>::to_vec).collect();
-    let first = lines.len().saturating_sub(kept);
-    ModuleTail::Read(lines[first..].to_vec())
+    let mut lines: Vec<Vec<u8>> = tail[..end].split(|byte| *byte == b'\n').map(<[u8]>::to_vec).collect();
+    let last = lines.len().saturating_sub(TRAILING_LINES_MAX);
+    let first = match reach {
+        Reach::LastLines => last,
+        Reach::ContentLineAbove => (0..last).rev().find(|at| content_characters(std::slice::from_ref(&lines[*at])) > 0).unwrap_or(0),
+    };
+    ModuleTail::Read(lines.split_off(first))
+}
+
+/// The line breaks met reading a stretch back from its end, the breaks it ends with left out.
+#[derive(Default)]
+struct LinesBack {
+    past_closing_breaks: bool,
+    breaks: usize,
+    line_has_content: bool,
+    content_line_above: bool,
+}
+
+impl LinesBack {
+    /// Count the bytes that come just before those counted already.
+    fn take(&mut self, chunk: &[u8]) {
+        for byte in chunk.iter().rev() {
+            if !self.past_closing_breaks && matches!(byte, b'\r' | b'\n') {
+                continue;
+            }
+            self.past_closing_breaks = true;
+            if *byte == b'\n' {
+                self.breaks += 1;
+                self.content_line_above |= self.breaks > TRAILING_LINES_MAX && self.line_has_content;
+                self.line_has_content = false;
+            } else if byte.is_ascii() && !is_space(char::from(*byte)) {
+                self.line_has_content = true;
+            }
+        }
+    }
+
+    /// Tell whether the whole lines counted reach as far up as asked.
+    fn reaches(&self, reach: Reach) -> bool {
+        match reach {
+            Reach::LastLines => self.breaks >= TRAILING_LINES_MAX,
+            Reach::ContentLineAbove => self.content_line_above,
+        }
+    }
 }
 
 /// Find the first of the lines that shows the module modified. Takes the lines. Returns that

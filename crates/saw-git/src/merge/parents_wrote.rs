@@ -67,6 +67,7 @@ pub struct ParentsWrote<'a> {
     changed: RefCell<Option<ChangedPaths>>,
     held: RefCell<BTreeMap<String, String>>,
     missed: RefCell<BTreeMap<String, Unread>>,
+    left_unasked: RefCell<Option<Unread>>,
     answers: RefCell<Answers>,
 }
 
@@ -82,6 +83,7 @@ impl<'a> ParentsWrote<'a> {
             changed: RefCell::new(None),
             held: RefCell::new(BTreeMap::new()),
             missed: RefCell::new(BTreeMap::new()),
+            left_unasked: RefCell::new(None),
             answers: RefCell::new(Vec::new()),
         }
     }
@@ -99,7 +101,9 @@ impl<'a> ParentsWrote<'a> {
             return Ok(*answer);
         }
         if self.answers.borrow().len() >= self.limits.parent_searches {
-            return Err(Unread("the texts a merge's parents wrote".to_string()));
+            let missed = Unread("the texts a merge's parents wrote".to_string());
+            self.left_unasked.borrow_mut().get_or_insert_with(|| missed.clone());
+            return Err(missed);
         }
         if !self.held.borrow().contains_key(key) {
             match self.read(scope) {
@@ -116,6 +120,15 @@ impl<'a> ParentsWrote<'a> {
         let answer = wanted.is_some_and(|wanted| !wanted.is_empty() && self.held.borrow()[key].contains(&wanted));
         self.answers.borrow_mut().push((asked, answer));
         Ok(answer)
+    }
+
+    /// List what the parents wrote that a question asked could not be answered from, each once.
+    pub fn unread(&self) -> Vec<Unread> {
+        let mut unread: Vec<Unread> = self.missed.borrow().values().cloned().collect();
+        if let Some(missed) = self.left_unasked.borrow().clone().filter(|missed| !unread.contains(missed)) {
+            unread.push(missed);
+        }
+        unread
     }
 
     /// Read the texts of the files the parents changed that a scope accepts. Takes the scope.

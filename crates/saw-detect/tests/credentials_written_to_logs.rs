@@ -120,3 +120,98 @@ fn a_file_of_another_language_or_an_installed_library_is_left_alone() {
     assert_eq!(lines(".venv/lib/python3.12/site-packages/pkg/auth.py", "print(password)\n"), Vec::<u64>::new());
     assert_eq!(lines("pkg/auth.py", "print(password)\n"), [1]);
 }
+
+#[test]
+fn a_log_call_in_a_comment_or_a_string_is_not_found() {
+    let quiet = [
+        ("web/a.js", "// console.log(password);\n"),
+        ("web/a.js", "const example = \"console.log(password)\";\n"),
+        ("web/a.js", "/* console.log(token);\n */\n"),
+        ("src/A.java", "String usage = \"log.info(token)\"; // log.warn(secret);\n"),
+        ("app/a.py", "# print(password)\n"),
+        ("app/a.py", "\"\"\"\nprint(password)\n\"\"\"\n"),
+    ];
+    for (case, (path, source)) in quiet.iter().enumerate() {
+        assert_eq!(lines(path, source), Vec::<u64>::new(), "case {case}");
+    }
+    let found = [
+        ("web/a.js", "/* a\n b */ console.log(password);\n", 2),
+        ("web/a.js", "console.log(this.#secret);\n", 1),
+        ("app/a.py", "print(total // 2, password)\n", 1),
+        ("src/A.java", "String s = \"//\"; log.info(\"{}\", token);\n", 1),
+    ];
+    for (case, (path, source, line)) in found.iter().enumerate() {
+        assert_eq!(lines(path, source), [*line], "case {}", case + quiet.len());
+    }
+}
+
+#[test]
+fn a_comment_inside_a_call_neither_ends_it_nor_is_read() {
+    assert_eq!(lines("web/a.js", "console.log(/* ) */ password);\n"), [1], "case 0");
+    assert_eq!(lines("app/a.py", "print(  # )\n    password)\n"), [1], "case 1");
+    let quiet = ["console.log(/* password */ \"ok\");\n", "console.log(\"ok\", // token\n  count);\n"];
+    for (case, source) in quiet.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), Vec::<u64>::new(), "case {}", case + 2);
+    }
+    assert_eq!(lines("src/A.java", "log.info(\"n {}\", /* token */ count);\n"), Vec::<u64>::new(), "case 4");
+}
+
+#[test]
+fn a_string_literal_inside_an_interpolation_never_reaches_the_evidence() {
+    let literal = ["shown", "password"].join("_");
+    assert_eq!(lines("web/a.ts", &format!("console.log(`${{\"{literal}\"}}`);\n")), Vec::<u64>::new(), "case 0");
+    assert_eq!(lines("app/a.py", &format!("print(f\"{{'{literal}'}}\")\n")), Vec::<u64>::new(), "case 1");
+    let mixed = found("web/a.ts", &format!("console.log(`${{\"}}\" + \"{literal}\" + dbPassword}}`);\n"));
+    assert_eq!(mixed.len(), 1, "case 2");
+    assert!(mixed[0].1.contains("writes dbPassword (value") && !mixed[0].1.contains(&literal), "case 2");
+}
+
+#[test]
+fn a_comparison_hides_only_the_value_it_compares() {
+    let leaking = ["console.log(token != null ? token : null);", "console.log(`${user != null} ${password}`);", "console.log(token === undefined || password);"];
+    for (case, source) in leaking.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), [1], "case {case}");
+    }
+    let quiet = ["console.log(null !== token);", "console.log((token) != null);", "console.log(`${token == null}`);"];
+    for (case, source) in quiet.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), Vec::<u64>::new(), "case {}", case + leaking.len());
+    }
+}
+
+#[test]
+fn a_value_hiding_call_hides_its_arguments_wherever_it_stands_in_a_chain() {
+    let quiet = ["console.log(mask(password).toString());", "console.log(redact(token).trim().length);", "console.log(Utils.mask(secret).value);"];
+    for (case, source) in quiet.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), Vec::<u64>::new(), "case {case}");
+    }
+    assert_eq!(lines("web/a.js", "console.log(mask(password) + token);"), [1], "case 3");
+    assert_eq!(lines("web/a.js", "console.log(mask(user).concat(password));"), [1], "case 4");
+}
+
+#[test]
+fn an_object_property_name_is_no_value_and_what_follows_its_colon_is_read() {
+    let quiet = ["console.log({password: \"set\"});", "console.log({ password: redact(password) });", "console.log({ token: tokenCount });"];
+    for (case, source) in quiet.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), Vec::<u64>::new(), "case {case}");
+    }
+    let leaking = ["console.log({password});", "console.log({ user, password: password });", "console.log({ ok: flag ? token : null });"];
+    for (case, source) in leaking.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), [1], "case {}", case + quiet.len());
+    }
+}
+
+#[test]
+fn a_name_that_only_chooses_between_two_values_or_goes_into_a_hash_is_no_value() {
+    let quiet = [
+        "console.log(token ? \"set\" : \"unset\");",
+        "console.log({ sum: event.urlToken ? sha256Hex(event.urlToken) : null });",
+        "console.log(hmac(key, secret));",
+    ];
+    for (case, source) in quiet.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), Vec::<u64>::new(), "case {case}");
+    }
+    let leaking = ["console.log(token ? token : \"none\");", "console.log(token ?? \"none\");", "console.log(session?.token);"];
+    for (case, source) in leaking.iter().enumerate() {
+        assert_eq!(lines("web/a.js", source), [1], "case {}", case + quiet.len());
+    }
+}

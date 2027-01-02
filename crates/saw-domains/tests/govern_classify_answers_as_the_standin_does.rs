@@ -139,3 +139,22 @@ fn a_bundle_whose_revisions_write_a_file_or_that_names_one_is_checked_with_the_r
     let unlisted = asked(&isolated, &top, &["bundle", "create", "-", "--an-option-git-does-not-list", "--all"]);
     assert!(unlisted.checked && unlisted.run_with.is_none() && unlisted.reason.is_some(), "{unlisted:?}");
 }
+
+#[test]
+fn a_command_that_writes_a_file_is_told_the_way_to_standard_output_that_fits_it() {
+    let isolated = Isolated::new("classify-written-file-advice").unwrap();
+    let top = repository(&isolated);
+    let to_standard_output = "the command writes a file saw does not check; have git write it to standard output instead";
+    let told: [(&[&str], String); 5] = [
+        (&["diff", "--output=../changes.diff"], to_standard_output.to_string()),
+        (&["archive", "-o", "../archive.zip", "HEAD"], format!("{to_standard_output}, naming its format with --format")),
+        (&["gc", "--expire-to=../expired"], "the command writes a file saw does not check".to_string()),
+        (&["repack", "--filter-to=../kept"], "the command writes a file saw does not check".to_string()),
+        (&["credential-store", "--file=../store", "get"], "the command writes a file saw does not check".to_string()),
+    ];
+    for (args, reason) in told {
+        let answer = asked(&isolated, &top, args);
+        assert!(answer.checked && answer.run_with.is_none(), "{args:?}: {answer:?}");
+        assert_eq!(answer.reason.as_deref(), Some(reason.as_str()), "{args:?}");
+    }
+}

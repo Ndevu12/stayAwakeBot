@@ -1,25 +1,21 @@
 //! Tells whether an argument of a log call writes a credential-named value, by the names its
 //! signature states as data.
 
+use std::ops::Range;
+
 use saw_utils::patterns::PatternError;
 
+use super::chains::{NameChain, chain_at, starts_chain};
 use crate::signatures::Signature;
 
-/// The names a signature calls credentials, and the names and operators that mark an argument as
-/// writing no credential value.
+/// The names a signature calls credentials, and the calls and operators that keep a value they
+/// take from being written.
 pub struct CredentialNames {
     credential_words: Vec<String>,
     reference_endings: Vec<String>,
     value_endings: Vec<String>,
     value_hiding_calls: Vec<String>,
     value_hiding_operators: Vec<String>,
-}
-
-/// One dotted name an argument writes: its parts, and the parenthesis of the call it ends in.
-struct NameChain {
-    parts: Vec<String>,
-    call_opens_at: Option<usize>,
-    first_part_ends_at: usize,
 }
 
 impl CredentialNames {
@@ -38,26 +34,30 @@ impl CredentialNames {
     /// Gives the first credential-named value an argument writes, none for an argument that only
     /// names the concept.
     pub fn credential_in(&self, argument: &str) -> Option<String> {
-        if self.value_hiding_operators.iter().any(|operator| argument.contains(operator.as_str())) {
-            return None;
-        }
         let characters: Vec<char> = argument.chars().collect();
-        let (mut at, mut hidden_until) = (0usize, 0usize);
+        let (mut at, mut hidden) = (0usize, Vec::<Range<usize>>::new());
         while at < characters.len() {
-            if at < hidden_until || !starts_chain(&characters, at) {
+            if hidden.iter().any(|arguments| arguments.contains(&at)) || !starts_chain(&characters, at) {
                 at += 1;
                 continue;
             }
             let chain = chain_at(&characters, at);
-            let last = chain.parts.last().map_or("", String::as_str);
-            match chain.call_opens_at {
-                Some(opens) if self.hides_values(last) => hidden_until = closing(&characters, opens),
-                _ if self.is_credential(last) => return Some(chain.parts.join(".")),
-                _ => {}
+            hidden.extend(chain.calls.iter().filter(|call| self.hides_values(&chain.parts[call.part])).map(|call| call.arguments.clone()));
+            if self.writes_credential(&characters, &chain) {
+                return Some(chain.parts.join("."));
             }
             at = chain.first_part_ends_at;
         }
         None
+    }
+
+    /// Tells whether a dotted name writes a credential value: its last part holds one, and it is no
+    /// value-hiding call, property name, condition of a choice or operand of a value-hiding operator.
+    fn writes_credential(&self, characters: &[char], chain: &NameChain) -> bool {
+        let last = chain.parts.last().map_or("", String::as_str);
+        let hiding_call = chain.calls.last().is_some_and(|call| call.part + 1 == chain.parts.len()) && self.hides_values(last);
+        self.is_credential(last) && !hiding_call && !chain.is_property_name(characters) && !chain.is_condition(characters)
+            && !chain.beside_any(characters, &self.value_hiding_operators)
     }
 
     /// Tells whether a name holds a credential: a credential word ends it, before any value ending,
@@ -91,70 +91,6 @@ impl CredentialNames {
         let first_word = words_of(name).into_iter().next().unwrap_or_default();
         self.value_hiding_calls.iter().any(|call| *call == first_word || *call == compacted(name))
     }
-}
-
-/// Tells whether a dotted name starts at a place: a name's first letter, after no name and no dot.
-fn starts_chain(characters: &[char], at: usize) -> bool {
-    let starts = characters[at].is_alphabetic() || matches!(characters[at], '_' | '$');
-    let before = characters[..at].iter().rev().find(|character| !character.is_whitespace());
-    starts && !at.checked_sub(1).is_some_and(|previous| is_name_character(characters[previous])) && !matches!(before, Some('.'))
-}
-
-/// Reads the dotted name that starts at a place, past any call or index between its parts.
-fn chain_at(characters: &[char], start: usize) -> NameChain {
-    let (mut parts, mut at, mut first_part_ends_at) = (Vec::new(), start, None);
-    let mut call_opens_at;
-    loop {
-        let part_start = at;
-        while at < characters.len() && is_name_character(characters[at]) {
-            at += 1;
-        }
-        parts.push(characters[part_start..at].iter().collect::<String>());
-        first_part_ends_at.get_or_insert(at);
-        call_opens_at = None;
-        at = skip_spaces(characters, at);
-        while matches!(characters.get(at), Some('(' | '[')) {
-            call_opens_at = (characters[at] == '(').then_some(at);
-            at = skip_spaces(characters, closing(characters, at));
-        }
-        let next = match characters.get(at..at + 2) {
-            Some(['?' | '!', '.']) => at + 2,
-            _ if characters.get(at) == Some(&'.') => at + 1,
-            _ => break,
-        };
-        at = skip_spaces(characters, next);
-        if !characters.get(at).is_some_and(|character| character.is_alphabetic() || matches!(character, '_' | '$')) {
-            break;
-        }
-    }
-    NameChain { parts, call_opens_at, first_part_ends_at: first_part_ends_at.unwrap_or(start + 1) }
-}
-
-/// Gives the place after the bracket that closes the one at a place, or the end.
-fn closing(characters: &[char], opens: usize) -> usize {
-    let mut depth = 0usize;
-    for (at, character) in characters.iter().enumerate().skip(opens) {
-        match character {
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' if depth <= 1 => return at + 1,
-            ')' | ']' | '}' => depth -= 1,
-            _ => {}
-        }
-    }
-    characters.len()
-}
-
-/// Gives the first place at or after a place that is no whitespace.
-fn skip_spaces(characters: &[char], mut at: usize) -> usize {
-    while characters.get(at).is_some_and(|character| character.is_whitespace()) {
-        at += 1;
-    }
-    at
-}
-
-/// Tells whether a character belongs in a name.
-fn is_name_character(character: char) -> bool {
-    character.is_alphanumeric() || matches!(character, '_' | '$')
 }
 
 /// Gives a name in lower case with no separators.
