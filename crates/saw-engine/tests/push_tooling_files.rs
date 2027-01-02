@@ -19,7 +19,7 @@ const SIGNATURES: [&str; 2] = ["push-tooling-branch-map", "push-tooling-script"]
 
 /// Give a branch map in the tooling's layout, over lines or compact.
 fn branch_map(compact: bool) -> String {
-    let map = r#"{ "default_branch": "main", "branches": [ "main", "dev" ], "parent": { "dev": "main" }, "order": [ "main", "dev" ] }"#;
+    let map = r#"{ "default_branch": "main", "branches": [ "main", "dev" ], "parent": { "main": null, "dev": "main" }, "order": [ "main", "dev" ] }"#;
     if compact { map.replace(' ', "") } else { map.replace("{ ", "{\n  ").replace(", \"", ",\n  \"") }
 }
 
@@ -49,13 +49,16 @@ fn the_branch_map_and_the_push_scripts_are_found_wherever_they_sit() {
 #[test]
 fn a_file_of_another_name_or_content_is_left_alone() {
     let pushes = "git push origin HEAD\r\n".to_string();
-    let cases: [(&str, String); 6] = [
+    let cases: [(&str, String); 9] = [
         ("branches.json", branch_map(false)),
         ("branch_structure.json", r#"{ "branches": [ "main" ], "default_branch": "main" }"#.to_string()),
         ("branch_structure.json", r#"{ "default_branch": { "name": "main" }, "branches": [] }"#.to_string()),
         ("push.bat", pushes.clone()),
         ("temp_auto_push.bat.txt", pushes),
         ("temp_auto_push.bat", "@echo off\r\necho pushed\r\n".to_string()),
+        ("branch_structure.json", r#"{"default_branch":"main","branches":[]}"#.to_string()),
+        ("docs/branch_structure.json", "{\n  \"default_branch\": \"main\",\n  \"branches\": [\"main\", \"dev\"]\n}\n".to_string()),
+        ("temp_auto_push.bat", "@echo off\r\necho Push disabled\r\nexit /b 0\r\n".to_string()),
     ];
     for (case, (path, text)) in cases.into_iter().enumerate() {
         assert_eq!(found(&format!("push-tooling-alone-{case}"), &[(path, text)]), Vec::<(String, String)>::new(), "case {case}");

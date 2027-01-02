@@ -409,7 +409,7 @@ signatures:
     category: push-tooling
     severity: medium
     matcher: content
-    pattern: '\{\s*"default_branch"\s*:\s*"[^"\r\n]*"\s*,\s*"branches"\s*:\s*\['
+    pattern: '\{\s*"default_branch"\s*:\s*"(?:[^"\\\r\n]|\\.)*"\s*,\s*"branches"\s*:\s*\[\s*(?:"(?:[^"\\\r\n]|\\.)*"\s*,?\s*)*\]\s*,\s*"parent"\s*:\s*\{\s*(?:"(?:[^"\\\r\n]|\\.)*"\s*:\s*(?:"(?:[^"\\\r\n]|\\.)*"|null)\s*,?\s*)*\}\s*,\s*"order"\s*:\s*\['
     prefilter: '"default_branch"'
     file_globs: ["branch_structure.json"]
     only_in_its_own_files: true
@@ -422,7 +422,7 @@ signatures:
     category: push-tooling
     severity: high
     matcher: content
-    pattern: '\bpush\b'
+    pattern: '\bgit\b[^\r\n]*\bpush\b'
     prefilter: "push"
     file_globs: ["temp_auto_push.bat", "temp_interactive_push.bat"]
     only_in_its_own_files: true
