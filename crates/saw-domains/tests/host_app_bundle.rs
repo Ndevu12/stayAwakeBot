@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_domains::host::app_bundle::check_app_bundles;
 use saw_domains::host::app_bundle::marker_scan::FolderVerdict;
-use saw_domains::host::app_bundle::roots::{app_bundle_js_roots, BundleBases, MAX_DATA_DIRECTORY_DEPTH};
+use saw_domains::host::app_bundle::roots::{app_bundle_js_roots, packed_archives, BundleBases, MAX_DATA_DIRECTORY_DEPTH};
 use saw_domains::host::models::ids_of;
 use saw_domains::host::outcome::CheckStopped;
 use saw_platform::sandbox::Isolated;
@@ -68,6 +68,44 @@ fn confirmed_markers_make_a_payload_and_a_failed_scan_is_not_a_clear() {
     let issues = check_app_bundles(&bases, Some(&failed));
     assert_eq!(ids_of(&issues), ["app-bundle-appended-module", "app-bundle-scan-blocked"]);
     assert!(issues[1].detail.with_surrogates_replaced().contains("PermissionError: denied"), "{}", issues[1].detail.with_surrogates_replaced());
+}
+
+#[test]
+fn a_long_clean_line_before_many_line_breaks_is_not_taken_for_a_padded_one() {
+    let isolated = Isolated::new("app-bundle-long-line").unwrap();
+    let mut clean = b"const text = 'head".to_vec();
+    clean.extend([b' '; 5000]);
+    clean.extend([b'x'; 50]);
+    clean.extend(b"';");
+    clean.extend([b'\n'; 15]);
+    isolated.file("apps/Editor/resources/app/long.js", &clean).unwrap();
+    let mut spaced = appended();
+    spaced.extend([b'\n'; 15]);
+    let module = isolated.file("apps/Editor/resources/app/spaced.js", &spaced).unwrap();
+    let issues = check_app_bundles(&bundles_under(&isolated.root().join("apps")), None);
+    assert_eq!(ids_of(&issues), ["app-bundle-appended-module"]);
+    assert!(issues[0].detail.with_surrogates_replaced().starts_with(&module.display().to_string()));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_archive_or_bundle_below_a_folder_that_will_not_open_is_named_unreadable() {
+    let isolated = Isolated::new("app-bundle-closed-on-the-way").unwrap();
+    isolated.file("apps/Vendor/Editor/resources/app.asar", b"").unwrap();
+    isolated.folder("apps/Vendor/Editor/resources/app").unwrap();
+    let closed = isolated.root().join("apps/Vendor");
+    set_mode(&closed, 0o000);
+    let bases = bundles_under(&isolated.root().join("apps"));
+    let (mut archives_blocked, mut trees_blocked) = (Vec::new(), Vec::new());
+    let (archives, roots) = (packed_archives(&bases, &mut archives_blocked), app_bundle_js_roots(&bases, &mut trees_blocked));
+    let issues = check_app_bundles(&bases, None);
+    set_mode(&closed, 0o755);
+    if running_as_root() {
+        return;
+    }
+    assert!(archives.is_empty() && roots.is_empty());
+    assert_eq!((archives_blocked, trees_blocked), (vec![closed.clone()], vec![closed.clone()]));
+    assert_eq!(ids_of(&issues), ["app-bundle-module-unreadable"]);
 }
 
 #[cfg(unix)]

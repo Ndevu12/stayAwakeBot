@@ -2,6 +2,7 @@
 //! it, no lockfile covers it, and removing `node_modules` never reaches it. Grades each module and
 //! reports what it could not read.
 
+pub mod archive_links;
 pub mod findings;
 pub mod marker_scan;
 pub mod module_tail;
@@ -20,7 +21,7 @@ use saw_utils::characters::lowercase_text;
 
 use crate::host::models::HygieneIssue;
 use findings::{modified_module, modified_packed_module, unexamined_note, unreadable_note, unscanned_note};
-use marker_scan::{scan_markers, FolderScanner};
+use marker_scan::{scan_markers, FolderScanner, PACKED_MODULE_UNSCANNED};
 use module_tail::{abruptly_padded_line, appended_line, packed_tail, tail_lines, ModuleTail};
 use packed_archive::packed_modules;
 use roots::{app_bundle_js_roots, packed_archives, BundleBases, JsRoot};
@@ -41,6 +42,15 @@ struct Tally {
     unscanned: Vec<String>,
 }
 
+impl Tally {
+    /// Add what kept a module from being cleared, each reason once.
+    fn note_unscanned(&mut self, reason: &str) {
+        if !self.unscanned.iter().any(|named| named == reason) {
+            self.unscanned.push(reason.to_string());
+        }
+    }
+}
+
 /// Grade the JavaScript installed applications load at startup. A module that looks modified is
 /// `info`. With a scanner, its folder is content-scanned, and confirmed markers make it an active
 /// foothold. Takes the folders applications are installed under and the scanner, none when
@@ -53,8 +63,8 @@ pub fn check_app_bundles(bases: &BundleBases, scanner: Option<FolderScanner<'_>>
     for root in roots {
         read_tree(&root, scanner, &mut walked, &mut tally);
     }
-    for archive in packed_archives(bases) {
-        read_archive(&archive, &mut tally);
+    for archive in packed_archives(bases, &mut tally.unreadable) {
+        read_archive(&archive, scanner, &mut tally);
     }
     let notes = [
         unexamined_note(tally.unbounded, tally.truncated, &tally.never_entered),
@@ -126,23 +136,27 @@ fn read_modules(folder: &Path, mut names: Vec<OsString>, is_npm_client: bool, sc
             continue;
         }
         let scan = scanner.map(|scanner| scan_markers(scanner, folder)).unwrap_or_default();
-        if let Some(reason) = scan.stopped_by.as_ref().filter(|reason| !tally.unscanned.contains(reason)) {
-            tally.unscanned.push(reason.clone());
+        if let Some(reason) = &scan.stopped_by {
+            tally.note_unscanned(reason);
         }
         tally.issues.push(modified_module(&module, &scan, is_npm_client));
     }
 }
 
 /// Read every module packed in one archive into the tally, each the way a module on disk is read.
-fn read_archive(archive: &Path, tally: &mut Tally) {
-    let Some((mut file, length, modules)) = open_regular(archive, Follow::Links, None).ok().and_then(|(mut file, length)| {
-        let modules = packed_modules(&mut file)?;
-        Some((file, length, modules))
+fn read_archive(archive: &Path, scanner: Option<FolderScanner<'_>>, tally: &mut Tally) {
+    let Some((mut file, length, listing)) = open_regular(archive, Follow::Links, None).ok().and_then(|(mut file, length)| {
+        let listing = packed_modules(&mut file)?;
+        Some((file, length, listing))
     }) else {
         tally.unreadable.push(archive.to_path_buf());
         return;
     };
-    for module in modules {
+    if listing.cut_short {
+        tally.truncated += 1;
+    }
+    tally.unreadable.extend(listing.unresolved_links.iter().map(|inner| archive.join(inner)));
+    for module in listing.modules {
         let shown = archive.join(&module.inner);
         if module.start.checked_add(module.size).is_none_or(|end| end > length) {
             tally.unreadable.push(shown);
@@ -151,7 +165,12 @@ fn read_archive(archive: &Path, tally: &mut Tally) {
         match packed_tail(&mut file, module.start, module.size) {
             ModuleTail::Unreadable => tally.unreadable.push(shown),
             ModuleTail::TooFarBack => tally.unbounded += 1,
-            ModuleTail::Read(lines) if abruptly_padded_line(&lines).is_some() => tally.issues.push(modified_packed_module(&shown)),
+            ModuleTail::Read(lines) if abruptly_padded_line(&lines).is_some() => {
+                if scanner.is_some() {
+                    tally.note_unscanned(PACKED_MODULE_UNSCANNED);
+                }
+                tally.issues.push(modified_packed_module(&shown));
+            }
             ModuleTail::Read(_) => {}
         }
     }
