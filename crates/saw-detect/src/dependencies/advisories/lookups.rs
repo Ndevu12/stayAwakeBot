@@ -8,6 +8,7 @@ use crate::dependencies::purl::Purl;
 use crate::dependencies::versions::VersionError;
 use crate::signatures::Signature;
 
+use super::corpus::PackageKey;
 use super::store::AdvisoryStore;
 
 /// Why a package is flagged: the signature its finding is reported under, and for an advisory from
@@ -31,8 +32,9 @@ impl AdvisoryStore {
             return Ok(Some(Advisory { signature: signature.clone(), osv_id: None, aliases: Vec::new(), fixed_version: None, severity: None }));
         }
         let Some(signature) = self.corpus_signature().cloned() else { return Ok(None) };
-        let Some(corpus) = self.corpus()? else { return Ok(None) };
-        Ok(corpus.malicious_match(purl)?.map(|record| Advisory {
+        let package = PackageKey::of(purl);
+        let Some(advisories) = self.advisories_of(&package)? else { return Ok(None) };
+        Ok(advisories.malicious_match(&purl.version, &package.ecosystem)?.map(|record| Advisory {
             signature,
             osv_id: Some(record.id.clone()),
             aliases: record.aliases.clone(),
@@ -46,8 +48,9 @@ impl AdvisoryStore {
     /// loading the database or ordering a version raised.
     pub fn vulnerabilities_for(&mut self, purl: &Purl) -> Result<Vec<Advisory>, VersionError> {
         let Some(signature) = self.vulnerability_signature().cloned() else { return Ok(Vec::new()) };
-        let Some(corpus) = self.corpus()? else { return Ok(Vec::new()) };
-        let found = corpus.vulnerability_matches(purl)?;
+        let package = PackageKey::of(purl);
+        let Some(advisories) = self.advisories_of(&package)? else { return Ok(Vec::new()) };
+        let found = advisories.vulnerability_matches(&purl.version, &package.ecosystem)?;
         Ok(found
             .into_iter()
             .map(|matched| Advisory {

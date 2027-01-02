@@ -6,6 +6,7 @@ mod support {
 
 use std::rc::Rc;
 
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::local::LocalTarget;
@@ -28,7 +29,7 @@ fn a_folder_holding_only_a_text_file_scans_clean_through_the_installed_audit() {
     let policy = resolve(&request).policy.unwrap();
     let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
     let env = isolated.sandbox().env();
-    let inputs = MatcherInputs { every_signature: &every, environment: env, advisories: isolated.path("advisories").unwrap(), now: NOW, warn: Rc::new(|_| {}) };
+    let inputs = MatcherInputs { every_signature: &every, environment: env, advisories: &SharedAdvisories::in_folder(isolated.path("advisories").unwrap(), NOW), warn: Rc::new(|_| {}) };
     let matchers = every_matcher(&inputs);
     let audit = matchers.get(INSTALLED_AUDIT).expect("the installed audit is registered");
     let project = isolated.path("project").unwrap();

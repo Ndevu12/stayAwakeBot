@@ -4,14 +4,14 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
-use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::matchers::Matcher;
 use saw_detect::signatures::Signatures;
 use saw_platform::env::Environment;
 use saw_platform::host_denial;
 
-use super::advisory_stores::advisory_stores;
 use crate::host::global_install_tree::GlobalTreeParts;
 use crate::host::host_artifacts::{ArtifactJudges, FolderScan};
 use crate::host::staging_kit::{being_removed, held_aside, holds_a_kit};
@@ -48,8 +48,7 @@ impl ArtifactJudges for ContentJudgesHere<'_> {
 
 /// The advisory database the global install tree's package audit reads, and where its warnings go.
 pub struct GlobalTree {
-    pub advisories: PathBuf,
-    pub now: Now,
+    pub advisories: Arc<SharedAdvisories>,
     pub warn: Rc<dyn Fn(&str)>,
 }
 
@@ -58,7 +57,7 @@ impl GlobalTree {
     pub fn audit(&self, signatures: &Signatures, home: &Path) -> Box<dyn Matcher> {
         use crate::host::global_install_tree::global_tree_audit;
         use saw_engine::examiner::registry::corroborators;
-        let stores = advisory_stores(self.advisories.clone(), self.now, Rc::clone(&self.warn));
+        let stores = self.advisories.stores(Rc::clone(&self.warn));
         Box::new(global_tree_audit(corroborators(), signatures, stores, saw_platform::files::path_text(home)))
     }
 

@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_domains::host::host_artifacts::FolderScan;
@@ -26,7 +27,7 @@ fn verified(isolated: &Isolated, max_files: usize, folders: &[&str]) -> Vec<Fold
     let policy = resolve(&request).policy.unwrap();
     let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
     let env = isolated.sandbox().env();
-    let matchers = every_matcher(&MatcherInputs { every_signature: &every, environment: env, advisories: isolated.path("advisories").unwrap(), now: NOW, warn: Rc::new(|_| {}) });
+    let matchers = every_matcher(&MatcherInputs { every_signature: &every, environment: env, advisories: &SharedAdvisories::in_folder(isolated.path("advisories").unwrap(), NOW), warn: Rc::new(|_| {}) });
     let git = Git::new(Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() }, env.os_variables().clone());
     let verifier = FolderVerifier { policy: &policy, matchers: &matchers, git: GitAccess { git: &git, pass: None, scratch: isolated.sandbox().scratch(), copies: None }, home: env.home(), max_files };
     folders.iter().map(|folder| verifier.verify(&isolated.path(folder).unwrap())).collect()

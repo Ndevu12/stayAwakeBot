@@ -1,5 +1,5 @@
-//! Scans the targets of a local run on worker threads: each worker builds its own policy, matchers
-//! and advisory database from the bytes the run read, and keeps each target's warnings with it.
+//! Scans the targets of a local run on worker threads. Each worker builds its own policy and matchers
+//! from the bytes the run read, shares the advisory database, and keeps each target's warnings with it.
 
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_git::Git;
 use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
@@ -31,8 +31,7 @@ pub struct ConcurrentRun<'a> {
     pub git: &'a Git,
     pub scratch: &'a Scratch,
     pub environment: &'a Environment,
-    pub advisories: PathBuf,
-    pub now: Now,
+    pub advisories: &'a Arc<SharedAdvisories>,
     pub home: PathBuf,
     pub bytes: &'a PolicyBytes,
     /// Say when each finding went in.
@@ -43,8 +42,8 @@ pub struct ConcurrentRun<'a> {
     pub auditors: &'a Arc<dyn AuditorPrograms>,
 }
 
-/// What one worker builds before its first target: its policy, its matchers and the warnings its
-/// advisory database gives.
+/// What one worker builds before its first target: its policy, its matchers and the warnings of the
+/// advisory database it was the one to load.
 pub struct Worker {
     policy: Policy,
     matchers: MatcherSet,
@@ -59,8 +58,8 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
     fn state(&self) -> Option<Worker> {
         let policy = self.bytes.policy()?;
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let matchers = matchers_for(self.environment, self.advisories.clone(), &policy, self.now, &warnings, self.auditors);
-        let own = SawsOwn::beside(&policy, self.environment, self.advisories.clone(), self.now, &warnings, self.auditors);
+        let matchers = matchers_for(self.environment, self.advisories, &policy, &warnings, self.auditors);
+        let own = SawsOwn::beside(&policy, self.environment, self.advisories, &warnings, self.auditors);
         Some(Worker { policy, matchers, own, warnings })
     }
 

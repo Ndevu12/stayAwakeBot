@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use serde_json::Value as Json;
 
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::registry::{MatcherInputs, every_matcher};
@@ -84,11 +85,13 @@ fn main() -> Result<(), String> {
         every_matcher(&MatcherInputs {
             every_signature: &every,
             environment: sandbox.env(),
-            advisories: sandbox.stores().advisories(),
-            now: Now {
-                utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()),
-                local_offset_seconds: request["now"][1].as_i64().unwrap_or_default(),
-            },
+            advisories: &SharedAdvisories::in_folder(
+                sandbox.stores().advisories(),
+                Now {
+                    utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()),
+                    local_offset_seconds: request["now"][1].as_i64().unwrap_or_default(),
+                },
+            ),
             warn: Rc::new(|warning| eprintln!("{warning}")),
         })
     } else {

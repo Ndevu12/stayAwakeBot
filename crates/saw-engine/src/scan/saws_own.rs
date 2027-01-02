@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_git::Git;
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
@@ -26,11 +26,11 @@ pub struct SawsOwn {
 
 impl SawsOwn {
     /// Build what a run needs for such a repository, None under a policy no repository can hold.
-    pub(super) fn beside(policy: &Policy, environment: &Environment, advisories: PathBuf, now: Now, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> Option<SawsOwn> {
+    pub(super) fn beside(policy: &Policy, environment: &Environment, advisories: &Arc<SharedAdvisories>, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> Option<SawsOwn> {
         let recorded = policy.bytes().recorded_files();
         (!recorded.is_empty()).then(|| {
-            let (environment, warnings, programs) = (environment.clone(), Rc::clone(warnings), Arc::clone(programs));
-            let matchers = move |own: &Policy| matchers_for(&environment, advisories.clone(), own, now, &warnings, &programs);
+            let (environment, advisories, warnings, programs) = (environment.clone(), Arc::clone(advisories), Rc::clone(warnings), Arc::clone(programs));
+            let matchers = move |own: &Policy| matchers_for(&environment, &advisories, own, &warnings, &programs);
             SawsOwn { recorded, judged_with: policy.bytes().clone(), built: OnceCell::new(), matchers: Box::new(matchers) }
         })
     }

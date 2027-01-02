@@ -9,8 +9,7 @@ use std::rc::Rc;
 use serde_json::{Value as Json, json};
 
 use saw_detect::dependencies::advisories::iso_time::Now;
-use saw_detect::dependencies::advisories::store::AdvisoryStore;
-use saw_detect::dependencies::advisories::{cache_status, load_corpus};
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, ExternalFinding, Reported};
 use saw_detect::matchers::{Matcher, MatcherError};
 use saw_detect::signatures::Signatures;
@@ -57,15 +56,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     };
     let warnings = Rc::new(RefCell::new(Vec::<String>::new()));
     let printed = Rc::clone(&warnings);
-    let store_factory = Box::new(move |served: &[saw_detect::signatures::Signature]| {
-        let (loaded_from, printed, status_of) = (database.clone(), Rc::clone(&printed), database.clone());
-        let loader = Box::new(move || {
-            let reading = load_corpus(&loaded_from);
-            printed.borrow_mut().extend(reading.warnings);
-            reading.corpus.map(|corpus| corpus.map(Rc::new))
-        });
-        AdvisoryStore::new(served, loader, Box::new(move || cache_status(&status_of, &now)))
-    });
+    let store_factory = SharedAdvisories::in_folder(database, now).stores(Rc::new(move |warning| printed.borrow_mut().push(warning.to_string())));
     let matcher = DependencyAuditMatcher::new(store_factory).with_external_auditors(Box::new(StandInAuditors(external_findings(request))));
     let folder = snapshot(request);
     let served = signatures.for_matcher("dependency-audit").to_vec();

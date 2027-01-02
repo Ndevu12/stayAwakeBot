@@ -99,5 +99,24 @@ pub struct OsvRecord {
     pub severity: &'static str,
 }
 
+impl OsvRecord {
+    /// Tell whether the advisory is one of some ids, by its own id or an alias, or give the TypeError
+    /// of an alias that is a list or a mapping.
+    pub fn is_named_in(&self, ids: &[&str]) -> Result<bool, Raised> {
+        if self.id.as_str().is_some_and(|id| ids.contains(&id)) {
+            return Ok(true);
+        }
+        for alias in &self.aliases {
+            if matches!(alias, Value::List(_) | Value::Map(_)) {
+                return Err(Raised::unhashable(alias));
+            }
+            if alias.as_text().is_some_and(|alias| ids.contains(&alias)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
 /// The severity of an advisory that names none.
 pub const UNSTATED_SEVERITY: &str = "medium";
