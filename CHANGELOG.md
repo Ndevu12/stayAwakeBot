@@ -31,7 +31,7 @@ reader, not the mechanism or the weakness it closed.
 ### Changed
 
 - A credential committed as a configuration default is listed under a new **Weaknesses** heading, and as `weaknesses` in `--json` and SARIF, and no longer makes a repository suspicious.
-- When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed.
+- When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed, and for `git archive` to name the format with `--format`. A command with no such form, such as `git gc --expire-to`, gives the reason alone.
 
 ### Fixed
 
@@ -39,7 +39,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan 'q*l'` scans the folder of that name also when another folder the name matches cannot be opened. It was left out of the result.
 - `saw fix --progress=jsonl` writes its progress events again and keeps the text for people off that stream. A run that stops early says why there.
 - `saw fix` shows what it scans while it scans. It was silent until the first repository was done.
-- A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it.
+- A known payload that a merge brings in is reported as confirmed however many files the merge brings in with it, and the report says when the files its parents changed could not all be read.
 - `SAW_HOOK_TIMEOUT=0` gives the hooks git runs after a checkout, merge or rewrite no time limit again, so they scan in full instead of saying at once that nothing was fully scanned.
 - A `.gitignore` whose environment section lists other environment files but no longer ignores `.env` itself is now reported.
 - GitHub accounts under `targets` in the wrong shape are now named as a setting to correct, and no repository is listed from them.

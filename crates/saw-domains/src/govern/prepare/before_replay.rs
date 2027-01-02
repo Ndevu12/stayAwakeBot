@@ -91,7 +91,7 @@ fn writes_a_file(command: &ReplayedCommand) -> Before {
     };
     let revisions: Vec<&str> = revisions.iter().map(String::as_str).collect();
     match named_by_its_options("rev-list", &revisions) {
-        Some(named) => Before::Unchecked(for_what_its_options_name(named).into(), None),
+        Some(named) => Before::Unchecked(for_what_its_options_name(named, "rev-list").into(), None),
         None => Before::Passthrough(BRINGS_NOTHING.into()),
     }
 }

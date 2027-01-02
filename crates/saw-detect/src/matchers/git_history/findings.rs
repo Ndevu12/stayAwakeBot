@@ -102,8 +102,9 @@ pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvid
         Some(shown) => shown.display_text(),
         None => first.get("description").map_or_else(|| first.id(), |description| description.display_text()),
     };
+    let held = if read.parents_unread.is_empty() { "neither parent held" } else { "neither parent held at that path" };
     let evidence = format!(
-        "{} file(s) where this merge holds a known payload that neither parent held; e.g. {} ({what}); {}; by {}",
+        "{} file(s) where this merge holds a known payload that {held}; e.g. {} ({what}); {}; by {}",
         paths.len(),
         first_three(&shown(&paths)),
         liveness_note(history, merge, &paths),

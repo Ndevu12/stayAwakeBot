@@ -73,5 +73,7 @@
     "submodule summary", "submodule absorbgitdirs", "submodule set-branch", "submodule set-url", "bundle verify",
     "bundle list-heads"
   ],
-  "subcommand_words_that_write_a_file": ["bundle create"]
+  "subcommand_words_that_write_a_file": ["bundle create"],
+  "subcommands_that_write_a_file_only_to_a_name": ["credential-cache", "credential-store", "gc", "repack"],
+  "subcommands_whose_standard_output_needs_its_format_named": ["archive"]
 }

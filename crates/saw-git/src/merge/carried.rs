@@ -9,11 +9,16 @@ use saw_utils::program_text::decoded_text;
 use crate::merge::{HistoryError, Limits, ParentsWrote, PayloadCheck, ReadBudget, Unread, Versions};
 use saw_utils::characters::first_characters;
 
-/// Find the known payload a merge brought into each path it deviates on. Takes the reads, the clean
-/// merge's tree, the merge, the paths in order, the merge's parents, the payload check, the limits
-/// and the scan's budget. The merge's own versions are always read; only the earlier versions draw
-/// on the budget. Returns the payload named per path and the paths that could not be checked, or
-/// what git could not list, or why a pattern stopped.
+/// The known payloads a merge brought in, the paths that could not be checked, and what its parents
+/// wrote that could not be read to tell whether a payload came from them.
+pub struct CarriedPayloads<P> {
+    pub payloads: BTreeMap<SurrogateText, P>,
+    pub unread: Vec<String>,
+    pub parents_unread: Vec<Unread>,
+}
+
+/// Find the known payload a merge brought into each path it deviates on, the paths left unchecked and
+/// the parents' files left unread, reading earlier versions within the scan's budget.
 #[allow(clippy::too_many_arguments)]
 pub fn carried_payloads<P>(
     reads: &dyn ObjectReads,
@@ -24,7 +29,7 @@ pub fn carried_payloads<P>(
     check: &dyn PayloadCheck<Payload = P>,
     limits: &Limits,
     budget: &ReadBudget,
-) -> Result<(BTreeMap<SurrogateText, P>, Vec<String>), HistoryError> {
+) -> Result<CarriedPayloads<P>, HistoryError> {
     let asked: Vec<SurrogateText> = paths.to_vec();
     let Some(held) = reads.entries_at(merge, Some(&asked)) else {
         return Err(Unread(format!("the files of {}", first_characters(merge, 12))).into());
@@ -69,5 +74,6 @@ pub fn carried_payloads<P>(
             Err(error) => return Err(error),
         }
     }
-    Ok((payloads, unread))
+    let parents_unread = if payloads.is_empty() { Vec::new() } else { parents_wrote.unread() };
+    Ok(CarriedPayloads { payloads, unread, parents_unread })
 }

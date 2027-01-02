@@ -7,6 +7,7 @@ use saw_git::Git;
 use saw_git::command_typing::config_and_init::{setting_a_config_command_writes, template_an_init_copies_from};
 use saw_git::command_typing::named_by_options::{NamedByOptions, named_by_its_options};
 use saw_git::command_typing::subcommand_options::resolve;
+use saw_git::command_typing::tables::table;
 use saw_git::governed::ReplayedCommand;
 use saw_git::governed::asked::{maintenance_prefetches, template_folder_setting};
 use saw_git::governed::runs_from_the_folder::{lies_in_a_working_tree, settings_running_working_tree_files};
@@ -16,6 +17,8 @@ use super::push_and_ls_remote::{NAMES_AN_UNLISTED_OPTION, ls_remote, push};
 
 pub const RUNS_A_PROGRAM: &str = "a command that runs a program it names cannot be checked";
 pub const WRITES_A_FILE: &str = "the command writes a file saw does not check; have git write it to standard output instead";
+pub const WRITES_A_NAMED_FILE: &str = "the command writes a file saw does not check";
+pub const WRITES_AN_ARCHIVE: &str = "the command writes a file saw does not check; have git write it to standard output instead, naming its format with --format";
 pub const LETS_A_PUSH_WRITE: &str = "the command lets a push change this folder's files; check it first";
 const SCHEDULES_FETCHES: [&str; 2] = ["start", "register"];
 const TASK_OPTION: &str = "--task";
@@ -26,7 +29,7 @@ const PREFETCH_TASK: &str = "prefetch";
 pub fn sent_for_what_it_names(git: &Git, folder: &Path, top: Option<&Path>, command: &ReplayedCommand) -> Before {
     let rest: Vec<&str> = command.rest.iter().map(String::as_str).collect();
     if let Some(named) = named_by_its_options(&command.sub, &rest) {
-        return Before::Unchecked(for_what_its_options_name(named).into(), None);
+        return Before::Unchecked(for_what_its_options_name(named, &command.sub).into(), None);
     }
     if command.sub == "remote" && resolve("remote", &rest).is_none_or(|resolved| resolved.words.first().is_some_and(|word| word == "update")) {
         return Before::Unchecked(FETCHES.into(), None);
@@ -42,13 +45,25 @@ pub fn sent_for_what_it_names(git: &Git, folder: &Path, top: Option<&Path>, comm
     asked.map_or_else(|| Before::Passthrough(BRINGS_NOTHING.into()), Before::Asks)
 }
 
-/// Say why a command whose options name what saw checks cannot be checked.
-pub(super) fn for_what_its_options_name(named: NamedByOptions) -> &'static str {
+/// Say why a subcommand whose options name what saw checks cannot be checked.
+pub(super) fn for_what_its_options_name(named: NamedByOptions, sub: &str) -> &'static str {
     match named {
         NamedByOptions::RunsAProgram => RUNS_A_PROGRAM,
-        NamedByOptions::WritesAFile => WRITES_A_FILE,
+        NamedByOptions::WritesAFile => writes_a_file(sub),
         NamedByOptions::Fetches => FETCHES,
         NamedByOptions::NotRead => NAMES_AN_UNLISTED_OPTION,
+    }
+}
+
+/// Say why a subcommand that writes a file it names cannot be checked, with how to have git write it
+/// where saw sees it when there is a way.
+pub fn writes_a_file(sub: &str) -> &'static str {
+    if table("subcommands_that_write_a_file_only_to_a_name").contains(&sub) {
+        WRITES_A_NAMED_FILE
+    } else if table("subcommands_whose_standard_output_needs_its_format_named").contains(&sub) {
+        WRITES_AN_ARCHIVE
+    } else {
+        WRITES_A_FILE
     }
 }
 
