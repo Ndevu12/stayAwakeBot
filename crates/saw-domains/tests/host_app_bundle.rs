@@ -89,17 +89,20 @@ fn a_long_clean_line_before_many_line_breaks_is_not_taken_for_a_padded_one() {
 
 #[cfg(unix)]
 #[test]
-fn an_archive_or_bundle_below_a_folder_that_will_not_open_is_named_unreadable() {
+fn an_application_folder_that_will_not_open_is_named_unreadable_and_a_closed_folder_above_one_is_not() {
     let isolated = Isolated::new("app-bundle-closed-on-the-way").unwrap();
     isolated.file("apps/Vendor/Editor/resources/app.asar", b"").unwrap();
     isolated.folder("apps/Vendor/Editor/resources/app").unwrap();
-    let closed = isolated.root().join("apps/Vendor");
+    isolated.file("apps/System/Private/resources/app.asar", b"").unwrap();
+    let (closed, above) = (isolated.root().join("apps/Vendor/Editor/resources"), isolated.root().join("apps/System"));
     set_mode(&closed, 0o000);
+    set_mode(&above, 0o000);
     let bases = bundles_under(&isolated.root().join("apps"));
     let (mut archives_blocked, mut trees_blocked) = (Vec::new(), Vec::new());
     let (archives, roots) = (packed_archives(&bases, &mut archives_blocked), app_bundle_js_roots(&bases, &mut trees_blocked));
     let issues = check_app_bundles(&bases, None);
     set_mode(&closed, 0o755);
+    set_mode(&above, 0o755);
     if running_as_root() {
         return;
     }

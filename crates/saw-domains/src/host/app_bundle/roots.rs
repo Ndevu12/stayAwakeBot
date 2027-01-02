@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_platform::files::glob_under_noting_unlistable;
+use saw_platform::files::glob_under_noting_named_unlistable;
 use saw_platform::files::presence::canonical_id;
 
 use crate::host::app_data::user_data_folders;
@@ -134,7 +134,7 @@ pub fn app_bundle_js_roots(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -
             continue;
         }
         for pattern in patterns {
-            let mut matches = glob_under_noting_unlistable(base, pattern, unlistable);
+            let mut matches = glob_under_noting_named_unlistable(base, pattern, unlistable);
             sort_name_by_name(&mut matches);
             for found in matches {
                 if !found.is_dir() {
@@ -163,7 +163,7 @@ pub fn packed_archives(bases: &BundleBases, unlistable: &mut Vec<PathBuf>) -> Ve
     let mut seen = HashSet::new();
     for (base, patterns) in bases.bundles.iter().map(|base| (base, bundle_patterns.clone())).chain(packaged) {
         for pattern in &patterns {
-            let mut matches = glob_under_noting_unlistable(base, pattern, unlistable);
+            let mut matches = glob_under_noting_named_unlistable(base, pattern, unlistable);
             sort_name_by_name(&mut matches);
             found.extend(matches.into_iter().filter(|archive| archive.is_file() && seen.insert(canonical_id(archive))));
         }

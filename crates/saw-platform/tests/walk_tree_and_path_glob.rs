@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use saw_platform::files::presence::canonical_id;
-use saw_platform::files::{glob_under, glob_under_noting_unlistable, walk_tree};
+use saw_platform::files::{glob_under, glob_under_noting_named_unlistable, walk_tree};
 use saw_platform::sandbox::Isolated;
 
 #[cfg(unix)]
@@ -52,20 +52,23 @@ fn a_pattern_matches_hidden_names_and_one_identity_names_a_linked_folder() {
 
 #[cfg(unix)]
 #[test]
-fn a_folder_on_the_way_that_will_not_open_is_handed_back_and_a_missing_one_is_not() {
+fn a_named_folder_that_will_not_open_is_handed_back_and_a_chosen_or_missing_one_is_not() {
     use std::os::unix::fs::PermissionsExt;
     let isolated = Isolated::new("path-glob-closed").unwrap();
     let base = isolated.folder("base").unwrap();
     isolated.folder("base/Open/resources/app").unwrap();
-    isolated.folder("base/Closed/resources/app").unwrap();
-    let closed = base.join("Closed");
+    isolated.folder("base/Chosen/resources/app").unwrap();
+    isolated.folder("base/Named/resources/app").unwrap();
+    let (chosen, closed) = (base.join("Chosen"), base.join("Named/resources"));
+    std::fs::set_permissions(&chosen, std::fs::Permissions::from_mode(0o000)).unwrap();
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     let mut unlistable = Vec::new();
-    let found = glob_under_noting_unlistable(&base, "*/resources/app", &mut unlistable);
-    let deeper = glob_under_noting_unlistable(&base, "*/*/resources/app", &mut unlistable);
-    let missing = glob_under_noting_unlistable(&base, "Missing/*/app", &mut unlistable);
+    let found = glob_under_noting_named_unlistable(&base, "*/resources/app", &mut unlistable);
+    let deeper = glob_under_noting_named_unlistable(&base, "*/*/resources/app", &mut unlistable);
+    let missing = glob_under_noting_named_unlistable(&base, "Missing/*/app", &mut unlistable);
     let plain = glob_under(&base, "*/resources/app");
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&chosen, std::fs::Permissions::from_mode(0o755)).unwrap();
     if saw_platform::account::effective_user_id() == 0 {
         return;
     }

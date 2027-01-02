@@ -49,7 +49,7 @@ pub use execute_access::may_execute;
 pub use glob::glob;
 #[cfg(any(unix, windows))]
 pub use marked_beside::marked_beside;
-pub use path_glob::{glob_under, glob_under_noting_unlistable};
+pub use path_glob::{glob_under, glob_under_noting_named_unlistable};
 pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
