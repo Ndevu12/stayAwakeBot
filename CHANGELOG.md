@@ -16,6 +16,7 @@ reader, not the mechanism or the weakness it closed.
 ### Added
 
 - `saw scan` reports a file identical to a payload file found in a real compromise as infected, and names it when it is only in the repository's history.
+- `saw scan` and `saw investigate` report as infected the branch map and push scripts a worm's push tooling leaves in a repository.
 - `saw audit` names the container storage and the mounted drives on the machine beside its result, with the command to scan a drive.
 - `saw audit` looks for a worm's staged files in every temporary folder the accounts on a machine share, including the one kept past a restart.
 - On macOS, `saw audit` reports an application holding JavaScript whose signed files differ from what its publisher signed, and names the files.
