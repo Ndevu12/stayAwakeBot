@@ -109,6 +109,8 @@ pub struct UnknownArrival {
 pub enum UnknownArrivalReason {
     /// The first push that holds it could not be fully read.
     PushPartlyRead,
+    /// Part of its repository's copy that could have brought it first could not be read.
+    CopyPartlyRead,
     /// It was there before GitHub's push log begins.
     BeforeTheLog,
     /// A logged push started from a commit holding it, and no earlier logged push brought it.

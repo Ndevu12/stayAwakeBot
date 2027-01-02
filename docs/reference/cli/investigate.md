@@ -55,7 +55,8 @@ that stores infected content anywhere, under any ref or none, is never `clean`, 
 unreadable, or when part of it could not be read and nothing worse was found: run
 `saw investigate --repo OWNER/NAME` again. When part of a repository could not be read and something worse
 was found, its line and the incident report give that state and say what could not be read, and no
-account is named for bringing a payload into it.
+account is named for bringing a payload into it unless the push log shows what could not be read came
+after that push.
 
 An account is named for bringing a payload only when the push log shows how the payload reached every
 branch, tag, pull request and other ref that holds it. When it does not, or when the first push that holds

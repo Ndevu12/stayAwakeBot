@@ -10,6 +10,7 @@ mod evidence;
 pub mod events;
 pub mod git_facts;
 pub mod indicators;
+pub mod missing_commits;
 pub mod partial_reading;
 pub mod push_log;
 pub mod repository;

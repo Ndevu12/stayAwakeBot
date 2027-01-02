@@ -22,6 +22,8 @@ pub struct Investigated {
     pub weak_workflows: Vec<String>,
     /// The parts of its reading left out, whatever state it proves.
     pub reading_gaps: Vec<String>,
+    /// The logged commits its copy does not hold, fetched from GitHub or not.
+    pub missing_commits: BTreeSet<String>,
 }
 
 /// What names one repository and what was collected about it.
@@ -42,6 +44,7 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
     let refs = if carried.is_empty() { Vec::new() } else { ref_states(facts, &carrying.keys().cloned().collect(), &tips) };
     let Classified { events, unknown_arrivals, missing_commits } = classified(collected.log, &Carried { facts, carrying: &carrying, payloads: &stored.payloads, tips: &tips, places: &refs, any: !carried.is_empty() });
     let from_the_copy = missing_commits.iter().filter(|commit| !collected.unretrievable.contains(commit)).count();
+    let all_missing: BTreeSet<String> = missing_commits.into_iter().chain(collected.unretrievable.iter().cloned()).collect();
     let missing = Missing { unretrievable: &collected.unretrievable, from_the_copy };
     let (state, incomplete) = repository_state(&refs, stored, &missing);
     let gaps = reading_gaps(stored, &missing);
@@ -76,7 +79,7 @@ pub fn investigated(collected: Collected<'_>, facts: &dyn GitFacts, stored: &Sto
         partly_read: None,
         push_log_from,
     };
-    Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows), reading_gaps: gaps }
+    Investigated { repository, sha256_of, weak_workflows: outsiders_workflows(facts, &stored.outsiders_workflows), reading_gaps: gaps, missing_commits: all_missing }
 }
 
 /// Give the carried blobs no ref's tip holds and no carrying commit brought.

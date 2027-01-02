@@ -116,6 +116,8 @@ pub fn unknown_arrival_line(arrival: &UnknownArrival) -> Line {
     let mut line = match (arrival.reason, by, arrival.place.as_deref()) {
         (UnknownArrivalReason::PushPartlyRead, Some(time), _) => vec![words("arrived at or before "), value(time), words("; the push that brought it could not be fully read")],
         (UnknownArrivalReason::PushPartlyRead, None, _) => vec![words("arrived at a time the push log does not give; the push that brought it could not be fully read")],
+        (UnknownArrivalReason::CopyPartlyRead, Some(time), _) => vec![words("arrived at or before "), value(time), words("; part of the repository that could have brought it first could not be read")],
+        (UnknownArrivalReason::CopyPartlyRead, None, _) => vec![words("arrived at a time the push log does not give; part of the repository that could have brought it first could not be read")],
         (UnknownArrivalReason::BeforeTheLog, Some(time), _) => vec![words("arrived before GitHub's push log begins ("), value(time), words(")")],
         (UnknownArrivalReason::BeforeTheLog, None, _) => vec![words("arrived before GitHub's push log begins")],
         (UnknownArrivalReason::BeforeAPush, Some(time), _) => vec![words("was there before "), value(time), words(", when a logged push started from a commit holding it, and no earlier logged push brought it")],
