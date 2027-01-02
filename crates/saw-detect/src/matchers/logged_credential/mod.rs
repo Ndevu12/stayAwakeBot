@@ -2,6 +2,8 @@
 //! calls of each language stated as data.
 
 mod arguments;
+mod chains;
+mod code_only;
 mod names;
 
 use std::collections::BTreeSet;
@@ -10,6 +12,7 @@ use saw_utils::data_value::Value;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use arguments::call_arguments;
+use code_only::{CommentSyntax, code_only};
 use names::CredentialNames;
 
 use crate::matchers::base::{in_folder_named, name_matches};
@@ -18,9 +21,11 @@ use crate::signatures::Signature;
 
 const NAME_LIMIT: usize = 80;
 
-/// The log calls of one language: the file extensions it is written in, and where a call opens.
+/// The log calls of one language: the file extensions it is written in, how it writes a comment,
+/// and where a call opens.
 struct LogCall {
     extensions: Vec<String>,
+    comments: CommentSyntax,
     opens: Pattern,
 }
 
@@ -45,16 +50,17 @@ impl Matcher for LoggedCredentialMatcher {
                 target.deadline().stop_if_passed();
                 let shown = path.shown();
                 let extension = shown.rsplit_once('.').map(|(_, extension)| extension.to_lowercase()).unwrap_or_default();
-                let opening: Vec<&Pattern> = calls.iter().filter(|call| call.extensions.contains(&extension)).map(|call| &call.opens).collect();
+                let language_calls: Vec<&LogCall> = calls.iter().filter(|call| call.extensions.contains(&extension)).collect();
                 let base = shown.rsplit('/').next().unwrap_or(shown);
-                if opening.is_empty() || in_folder_named(shown, &skip_folders) || skip_file_globs.iter().any(|glob| name_matches(base, glob)) {
+                if language_calls.is_empty() || in_folder_named(shown, &skip_folders) || skip_file_globs.iter().any(|glob| name_matches(base, glob)) {
                     continue;
                 }
                 let Some(text) = target.read_text(&path).filter(|text| !text.contains('\0')) else { continue };
                 let mut reported = BTreeSet::new();
-                for opens in opening {
-                    for found in opens.find_all(&text)? {
-                        let Some(written) = call_arguments(&text, found.end()).iter().find_map(|argument| names.credential_in(argument)) else { continue };
+                for call in language_calls {
+                    let code = code_only(&text, &call.comments);
+                    for found in call.opens.find_all(&code)? {
+                        let Some(written) = call_arguments(&code, found.end()).iter().find_map(|argument| names.credential_in(argument)) else { continue };
                         if !reported.insert(found.start()) {
                             continue;
                         }
@@ -83,7 +89,23 @@ fn log_calls(signature: &Signature) -> Result<Vec<LogCall>, PatternError> {
         let (extensions, opens) = (entry.get("extensions"), entry.get("opens"));
         let (Some(Value::List(extensions)), Some(opens)) = (extensions, opens.as_ref().and_then(Value::as_text)) else { return Err(malformed()) };
         let extensions = extensions.iter().map(|extension| extension.as_text().map(str::to_lowercase).ok_or_else(malformed)).collect::<Result<_, _>>()?;
-        calls.push(LogCall { extensions, opens: Pattern::new(opens)? });
+        let comments = comment_syntax(&entry).ok_or_else(malformed)?;
+        calls.push(LogCall { extensions, comments, opens: Pattern::new(opens)? });
     }
     Ok(calls)
+}
+
+/// Gives the comment syntax a log call entry states, none for a marker that is not text or empty.
+fn comment_syntax(entry: &Value) -> Option<CommentSyntax> {
+    let marker = |value: &Value| value.as_text().filter(|marker| !marker.is_empty()).map(str::to_string);
+    let line = match entry.get("line_comment") {
+        None => None,
+        Some(value) => Some(marker(&value)?),
+    };
+    let block = match entry.get("block_comment") {
+        None => None,
+        Some(Value::List(markers)) if markers.len() == 2 => Some((marker(&markers.get(0)?)?, marker(&markers.get(1)?)?)),
+        Some(_) => return None,
+    };
+    Some(CommentSyntax { line, block })
 }
