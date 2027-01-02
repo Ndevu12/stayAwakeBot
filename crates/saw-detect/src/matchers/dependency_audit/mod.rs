@@ -14,7 +14,6 @@ use std::collections::HashSet;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::dependencies::advisories::store::AdvisoryStore;
-use crate::dependencies::advisories::{CacheStatus, Raised};
 use crate::dependencies::resolvers::{RESOLVERS, unaudited_manifests};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::signatures::Signature;
@@ -22,14 +21,11 @@ use crate::signatures::Signature;
 use errors::{from_lockfile, from_raised, from_version};
 use lockfiles_not_parsed::note_not_parsed;
 use manifests_without_versions::{WithoutVersions, note_without_versions};
+pub use crate::dependencies::advisories::store::StoreFactory;
 pub use external::{Auditor, ExternalAuditors, ExternalFinding, InstalledAuditors, NoExternalAuditors, OsvScanner, Reported, auditors, osv_scanner_findings};
 
 /// The most days old the database may be before a scan that lists advisories says so.
 const ADVISORY_MAX_AGE_DAYS: i64 = 30;
-
-/// Builds the store a scan matches against. Takes the signatures the matcher serves. Returns the
-/// store, or the exception main raises building it.
-pub type StoreFactory = Box<dyn Fn(&[Signature]) -> Result<AdvisoryStore, Raised>>;
 
 /// The dependency audit.
 pub struct DependencyAuditMatcher {
@@ -147,9 +143,7 @@ fn advisory_signature(signatures: &[Signature]) -> Option<&Signature> {
 /// `--require-db` and `saw db status`. Takes the folder and the store. Returns nothing, or why the
 /// scan stopped.
 fn note_stale_advisories(target: &dyn Target, store: &AdvisoryStore) -> Result<(), MatcherError> {
-    let Some(status) = store.advisory_cache_status() else { return Ok(()) };
-    let CacheStatus::Present(present) = status.map_err(from_raised)? else { return Ok(()) };
-    match present.age_days {
+    match store.database_age().map_err(from_raised)? {
         Some(age) if age > ADVISORY_MAX_AGE_DAYS => {
             target.record_coverage_note(format!(
                 "The advisory data is {age} days old, so newer CVEs in these dependencies may not be flagged. Run `saw db update`."

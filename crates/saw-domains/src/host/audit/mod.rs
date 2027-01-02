@@ -1,6 +1,5 @@
 //! What `saw audit` runs: every host check in order, each run to the state it ended in.
 
-mod advisory_stores;
 mod content_judges;
 mod on_this_host;
 pub mod report;

@@ -1,24 +1,18 @@
-//! Loads the advisory index from the database folder as main does: once per call, each records
-//! file trusted only when its digest matches the manifest, and every record streamed a line at a
-//! time. A file's records join the index only once the bytes they were read from match its digest.
+//! Loads the advisory index from the database folder. Each records file is read once, and those bytes
+//! are checked against the digest its manifest entry gives before they join the index.
 
 use std::path::Path;
 
 use saw_platform::files::turns::turn_to_read;
 use saw_ui::icons::WARNING;
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::json::reading::loads;
-use saw_utils::read_error::ReadErrorKind;
 
 use super::corpus::{AdvisoryCorpus, CorpusBuilder};
 use super::database::turn_file;
 use super::manifest::{SCHEMA, ecosystems, is_schema_compatible, read_manifest, saved_by_this_saw};
-use super::osv::OsvRecord;
 use super::raised::Raised;
-use super::records_file::{RecordLines, RecordsFile, digest_and_rewind};
-use super::stored_record::record_from_stored;
-use super::values::{shown, stripped, text_of};
+use super::records_file::{RecordsFile, decoded, digest_of, whole_content};
+use super::values::{shown, text_of};
 use super::verification::{RecordsVerification, UnverifiedRecordsFile, WhyUnverified};
 
 const WITHDRAWN_BUT_KEPT_BY_AN_OLDER_DATABASE: [&str; 1] = ["MAL-2026-5187"];
@@ -63,30 +57,27 @@ fn loaded(
         return Ok(None);
     }
     let left_out: &[&str] = if saved_by_this_saw(&manifest) { &[] } else { &WITHDRAWN_BUT_KEPT_BY_AN_OLDER_DATABASE };
-    let mut builder = CorpusBuilder::new();
+    let mut builder = CorpusBuilder::default();
     for (ecosystem, entry) in ecosystems(&manifest) {
         let records_file = RecordsFile::of(cache_dir, &ecosystem);
         let expected = entry.get("sha256").filter(Value::is_truthy);
-        let opened = records_file.open()?;
+        let read = records_file.open()?.map(|file| whole_content(&file));
         let mut unverified_because = |why: WhyUnverified| unverified.push(UnverifiedRecordsFile { ecosystem: ecosystem.clone(), why });
-        let file = match (opened, expected.as_ref()) {
-            (Some(mut file), Some(expected)) => match digest_and_rewind(&mut file) {
-                Some(digest) if expected.as_text() == Some(digest.as_str()) => Ok(file),
-                Some(_) => Err(WhyUnverified::DiffersFromItsDigest),
-                None => Err(WhyUnverified::CouldNotBeRead),
-            },
-            (Some(file), None) => {
+        let content = match (read, expected.as_ref()) {
+            (Some(Ok(content)), Some(expected)) if expected.as_text() == Some(digest_of(&content).as_str()) => Ok(content),
+            (Some(Ok(_)), Some(_)) => Err(WhyUnverified::DiffersFromItsDigest),
+            (Some(read), None) => {
                 unverified_because(WhyUnverified::LoadedWithoutADigest);
-                Ok(file)
+                Ok(read.map_err(|error| Raised::from_io(&error))?)
             }
             (None, None) => {
                 unverified_because(WhyUnverified::CouldNotBeRead);
                 continue;
             }
-            (None, Some(_)) => Err(WhyUnverified::CouldNotBeRead),
+            (Some(Err(_)) | None, Some(_)) => Err(WhyUnverified::CouldNotBeRead),
         };
-        let file = match file {
-            Ok(file) => file,
+        match content {
+            Ok(content) => builder.add_file(decoded(content)?, left_out)?,
             Err(why) => {
                 unverified_because(why);
                 warnings.push(format!(
@@ -94,26 +85,8 @@ fn loaded(
                     shown(&ecosystem),
                     records_file.name
                 ));
-                continue;
-            }
-        };
-        let mut lines = RecordLines::new(file);
-        let mut from_this_file = CorpusBuilder::new();
-        while let Some(line) = lines.next_line()? {
-            if let Some(record) = record_of_line(&line, left_out)? {
-                from_this_file.add(record)?;
             }
         }
-        if expected.as_ref().is_some_and(|expected| expected.as_text() != Some(lines.digest().as_str())) {
-            unverified_because(WhyUnverified::DiffersFromItsDigest);
-            warnings.push(format!(
-                "{WARNING}  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
-                shown(&ecosystem),
-                records_file.name
-            ));
-            continue;
-        }
-        builder.absorb(from_this_file);
     }
     let corpus = builder.finish();
     if !saved_by_this_saw(&manifest) {
@@ -122,38 +95,4 @@ fn loaded(
         ));
     }
     Ok(Some(corpus))
-}
-
-/// Read one line of a records file. Takes the line and the advisories to leave out. Returns the
-/// record, None for a blank line, a line that is not JSON, a record with nothing to match or one
-/// left out, or the exception main raises.
-fn record_of_line(line: &str, left_out: &[&str]) -> Result<Option<OsvRecord>, Raised> {
-    let line = stripped(&SurrogateText::Text(line.to_string()));
-    let Some(line) = line.as_str().filter(|line| !line.is_empty()) else { return Ok(None) };
-    let raw = match loads(line) {
-        Ok(raw) => raw,
-        Err(error) if error.exception() == ReadErrorKind::JSONDecodeError => return Ok(None),
-        Err(error) => return Err(Raised::from_json(&error)),
-    };
-    match record_from_stored(&raw)? {
-        Some(record) if !is_named_in(&record, left_out)? => Ok(Some(record)),
-        _ => Ok(None),
-    }
-}
-
-/// Tell whether an advisory is one of the given ids, by its own id or an alias. Takes the record and
-/// the ids. Returns the answer, or the TypeError of an alias that is a list or a mapping.
-fn is_named_in(record: &OsvRecord, ids: &[&str]) -> Result<bool, Raised> {
-    if record.id.as_str().is_some_and(|id| ids.contains(&id)) {
-        return Ok(true);
-    }
-    for alias in &record.aliases {
-        if matches!(alias, Value::List(_) | Value::Map(_)) {
-            return Err(Raised::unhashable(alias));
-        }
-        if alias.as_text().is_some_and(|alias| ids.contains(&alias)) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

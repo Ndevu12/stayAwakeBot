@@ -4,24 +4,26 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::signatures::Signature;
 
-use super::corpus::AdvisoryCorpus;
+use super::corpus::{AdvisoryCorpus, PackageAdvisories, PackageKey};
 use super::raised::Raised;
-use super::status::CacheStatus;
 use super::values::{items_unless_false, stripped};
 
 /// Loads the advisory index when first needed, shared with every other store that loaded it.
-pub type CorpusLoader = Box<dyn FnMut() -> Result<Option<Rc<AdvisoryCorpus>>, Raised>>;
-/// Reports the database's health.
-pub type StatusReporter = Box<dyn Fn() -> Result<CacheStatus, Raised>>;
+pub type CorpusLoader = Box<dyn FnMut() -> Result<Option<Arc<AdvisoryCorpus>>, Raised>>;
+/// Tells how many whole days old the database is, None without one or without a date.
+pub type AgeReader = Box<dyn Fn() -> Result<Option<i64>, Raised>>;
+/// Builds the store a scan matches against, from the signatures the audit serves.
+pub type StoreFactory = Box<dyn Fn(&[Signature]) -> Result<AdvisoryStore, Raised>>;
 
 enum Loaded {
     NotYet,
-    Done(Option<Rc<AdvisoryCorpus>>),
+    Done(Option<Arc<AdvisoryCorpus>>),
 }
 
 /// The advisories a dependency audit matches packages against.
@@ -30,16 +32,15 @@ pub struct AdvisoryStore {
     corpus_signature: Option<Signature>,
     vulnerability_signature: Option<Signature>,
     loader: Option<CorpusLoader>,
-    reporter: Option<StatusReporter>,
+    age: Option<AgeReader>,
     loaded: Loaded,
+    read: HashMap<PackageKey, Rc<PackageAdvisories>>,
 }
 
 impl AdvisoryStore {
-    /// Build the store a scan uses. Takes the matcher's signatures, the loader of the database and
-    /// the reporter of its health; the loader is kept only when a signature opts into the database
-    /// (`corpus` or `advisory_corpus`), the reporter only when one opts into `advisory_corpus`.
-    /// Returns the store, or the TypeError of a `known_bad` list that cannot be iterated.
-    pub fn new(signatures: &[Signature], loader: CorpusLoader, reporter: StatusReporter) -> Result<AdvisoryStore, Raised> {
+    /// Build the store a scan uses, or give the TypeError of a `known_bad` list that cannot be iterated.
+    /// The loader serves a signature that opts into the database, the age one that opts into `advisory_corpus`.
+    pub fn new(signatures: &[Signature], loader: CorpusLoader, age: AgeReader) -> Result<AdvisoryStore, Raised> {
         let opting_in = |field: &str| signatures.iter().find(|signature| signature.get(field).is_some_and(|value| value.is_truthy())).cloned();
         let corpus_signature = opting_in("corpus");
         let vulnerability_signature = opting_in("advisory_corpus");
@@ -47,10 +48,11 @@ impl AdvisoryStore {
         Ok(AdvisoryStore {
             seeded: seeded_coordinates(signatures)?,
             loader: uses_database.then_some(loader),
-            reporter: vulnerability_signature.is_some().then_some(reporter),
+            age: vulnerability_signature.is_some().then_some(age),
             corpus_signature,
             vulnerability_signature,
             loaded: Loaded::NotYet,
+            read: HashMap::new(),
         })
     }
 
@@ -88,6 +90,17 @@ impl AdvisoryStore {
         }
     }
 
+    /// Give the advisories that name a package, its records read once, or None without a database.
+    pub fn advisories_of(&mut self, package: &PackageKey) -> Result<Option<Rc<PackageAdvisories>>, Raised> {
+        if let Some(read) = self.read.get(package) {
+            return Ok(Some(Rc::clone(read)));
+        }
+        let Some(corpus) = self.corpus()? else { return Ok(None) };
+        let advisories = Rc::new(corpus.advisories_of(package)?);
+        self.read.insert(package.clone(), Rc::clone(&advisories));
+        Ok(Some(advisories))
+    }
+
     /// Tell whether there is nothing to match against, loading the index only when no signature
     /// lists a known-bad package. Returns the answer, or the exception loading raised.
     pub fn is_empty(&mut self) -> Result<bool, Raised> {
@@ -97,10 +110,10 @@ impl AdvisoryStore {
         Ok(self.corpus()?.is_none_or(AdvisoryCorpus::is_empty))
     }
 
-    /// Report the database's health. Returns the report, None when no signature opts into
-    /// `advisory_corpus`, or the exception reporting raised.
-    pub fn advisory_cache_status(&self) -> Option<Result<CacheStatus, Raised>> {
-        self.reporter.as_ref().map(|report| report())
+    /// Tell how many whole days old the database is, None without one or when no signature opts into
+    /// `advisory_corpus`.
+    pub fn database_age(&self) -> Result<Option<i64>, Raised> {
+        self.age.as_ref().map_or(Ok(None), |age| age())
     }
 }
 

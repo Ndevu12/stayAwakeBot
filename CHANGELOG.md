@@ -33,6 +33,9 @@ reader, not the mechanism or the weakness it closed.
 - A credential committed as a configuration default is listed under a new **Weaknesses** heading, and as `weaknesses` in `--json` and SARIF, and no longer makes a repository suspicious.
 - When saw's git holds a command that writes a file, such as `git bundle create <file>` or `git archive -o <file>`, the reason now says to have git write it to standard output instead, which runs as typed.
 
+- Every command that checks dependencies against the advisory data starts sooner and needs far less memory. The data is loaded once for a run and takes about 115 MB; it took about 550 MB for each repository scanned at the same time.
+- A warning about the advisory data is given once for a run. It was repeated when several repositories were scanned at the same time.
+
 ### Fixed
 
 - `saw scan <folder>` of a folder that holds only repositories lists those alone again and ends with their verdict. It showed the folder itself as `ERROR` and called the scan incomplete.

@@ -4,6 +4,7 @@ use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_domains::host::app_bundle::check_app_bundles;
@@ -75,8 +76,7 @@ fn main() -> Result<(), String> {
     let matchers = every_matcher(&MatcherInputs {
         every_signature: &every,
         environment: sandbox.env(),
-        advisories: sandbox.stores().advisories(),
-        now,
+        advisories: &SharedAdvisories::in_folder(sandbox.stores().advisories(), now),
         warn: Rc::new(|warning| eprintln!("{warning}")),
     });
     let verifier = |max_files: usize| FolderVerifier {

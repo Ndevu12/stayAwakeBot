@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use saw_detect::dependencies::advisories::SharedAdvisories;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::matchers::dependency_audit::{InstalledAuditors, auditors};
 use saw_detect::signatures::Signature;
@@ -38,7 +39,7 @@ use crate::policy::Policy;
 pub struct ScanSession {
     sandbox: Sandbox,
     git: Git,
-    now: Now,
+    advisories: Arc<SharedAdvisories>,
     matchers: MatcherSet,
     own: Option<SawsOwn>,
     warnings: Rc<RefCell<Vec<String>>>,
@@ -57,9 +58,10 @@ impl ScanSession {
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
         let git = Git::new(folders, sandbox.env().os_variables().clone()).until(deadline);
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings, &auditors);
-        let own = SawsOwn::beside(policy, sandbox.env(), sandbox.stores().advisories(), now, &warnings, &auditors);
-        Ok(ScanSession { sandbox, git, now, matchers, own, warnings, deadline, auditors })
+        let advisories = SharedAdvisories::in_folder(sandbox.stores().advisories(), now);
+        let matchers = matchers_for(sandbox.env(), &advisories, policy, &warnings, &auditors);
+        let own = SawsOwn::beside(policy, sandbox.env(), &advisories, &warnings, &auditors);
+        Ok(ScanSession { sandbox, git, advisories, matchers, own, warnings, deadline, auditors })
     }
 
     /// Return the home folder `~` names.
@@ -129,14 +131,13 @@ impl ScanSession {
         run_ordered_told(slugs, resolve_jobs(asked, slugs.len()), &run, self.deadline, told)
     }
 
-    /// Build what each worker of a run builds its policy, matchers and advisory database from.
+    /// Build what each worker of a run builds its policy and matchers from.
     fn workers<'s>(&'s self, policy: &'s Policy, date_findings: bool) -> ConcurrentRun<'s> {
         ConcurrentRun {
             git: &self.git,
             scratch: self.sandbox.scratch(),
             environment: self.sandbox.env(),
-            advisories: self.sandbox.stores().advisories(),
-            now: self.now,
+            advisories: &self.advisories,
             home: self.home(),
             bytes: policy.bytes(),
             date_findings,
@@ -187,14 +188,13 @@ fn sole_target_scan(run: &LocalRun<'_>, sole: &PlannedTarget, progress: &mut dyn
 
 /// Build every matcher under a policy, each warning the advisory database gives pushed onto a list
 /// and the installed external auditors started by what the run was given.
-pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> MatcherSet {
+pub(super) fn matchers_for(environment: &Environment, advisories: &Arc<SharedAdvisories>, policy: &Policy, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> MatcherSet {
     let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
     let kept = Rc::clone(warnings);
     let inputs = MatcherInputs {
         every_signature: &every,
         environment,
         advisories,
-        now,
         warn: Rc::new(move |warning| kept.borrow_mut().push(warning.to_string())),
     };
     every_matcher_with_auditors(&inputs, Box::new(InstalledAuditors::new(Arc::clone(programs), auditors())))

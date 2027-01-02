@@ -15,8 +15,6 @@ use super::values::shown;
 use saw_platform::files::path_of_bytes_lossy;
 use saw_utils::encodings::hex::lower_hex;
 
-const CHUNK_BYTES: usize = 8192;
-
 /// Write a path as Python's `str(path)` writes it: each byte that is not UTF-8 as a lone
 /// surrogate. Takes the path. Returns its code points.
 fn path_points(path: &Path) -> Vec<u32> {
@@ -134,89 +132,21 @@ pub fn digest_and_rewind(file: &mut File) -> Option<String> {
         }
     }
     file.seek(SeekFrom::Start(0)).ok()?;
-    Some(hex_digest(hasher))
+    Some(lower_hex(&hasher.finalize()))
 }
 
-fn hex_digest(hasher: Sha256) -> String {
-    lower_hex(&hasher.finalize())
+/// Read an open records file to its end.
+pub fn whole_content(mut file: &File) -> io::Result<Vec<u8>> {
+    let mut content = Vec::new();
+    file.read_to_end(&mut content).map(|_| content)
 }
 
-/// The lines of a records file as Python's text reader yields them: decoded from UTF-8 a chunk at
-/// a time, split at line feeds and carriage returns, with the digest of every byte read.
-pub struct RecordLines {
-    file: File,
-    undecoded: Vec<u8>,
-    decoded: String,
-    searched: usize,
-    ended: bool,
-    hasher: Sha256,
+/// Give the SHA-256 of content in lowercase hex.
+pub fn digest_of(content: &[u8]) -> String {
+    lower_hex(&Sha256::digest(content))
 }
 
-impl RecordLines {
-    /// Start reading lines. Takes the open file. Returns the reader.
-    pub fn new(file: File) -> RecordLines {
-        RecordLines { file, undecoded: Vec::new(), decoded: String::new(), searched: 0, ended: false, hasher: Sha256::new() }
-    }
-
-    /// Return the SHA-256, in lowercase hex, of every byte read. Read to the end first.
-    pub fn digest(self) -> String {
-        hex_digest(self.hasher)
-    }
-
-    /// Return the next line. Returns it with its ending, None at the end, or the exception Python
-    /// raises: a UnicodeDecodeError placed within its chunk, or an OSError.
-    pub fn next_line(&mut self) -> Result<Option<String>, Raised> {
-        loop {
-            if let Some(end) = complete_line_end(&self.decoded, self.searched, self.ended) {
-                let rest = self.decoded.split_off(end);
-                self.searched = 0;
-                return Ok(Some(std::mem::replace(&mut self.decoded, rest)));
-            }
-            // Resume at the last byte, so a carriage return there is seen again with what follows it.
-            self.searched = self.decoded.len().saturating_sub(1);
-            if self.ended {
-                return Ok(None);
-            }
-            self.decode_next_chunk()?;
-        }
-    }
-
-    fn decode_next_chunk(&mut self) -> Result<(), Raised> {
-        let mut chunk = vec![0u8; CHUNK_BYTES];
-        let read = loop {
-            match self.file.read(&mut chunk) {
-                Ok(read) => break read,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(Raised::from_io(&error)),
-            }
-        };
-        self.ended = read == 0;
-        self.hasher.update(&chunk[..read]);
-        let mut data = std::mem::take(&mut self.undecoded);
-        data.extend_from_slice(&chunk[..read]);
-        let valid = match std::str::from_utf8(&data) {
-            Ok(_) => data.len(),
-            Err(error) if error.error_len().is_none() && !self.ended => error.valid_up_to(),
-            Err(_) => return Err(Raised::new("UnicodeDecodeError", decode_error_text(&data).unwrap_or_default())),
-        };
-        self.undecoded = data.split_off(valid);
-        self.decoded.push_str(std::str::from_utf8(&data).unwrap_or_default());
-        Ok(())
-    }
-}
-
-/// Find where the first complete line ends: after a line feed, after a carriage return Python has
-/// seen the character after, or at the end of the text once the file has ended. Takes the text,
-/// the byte to resume the search from, every byte before it holding no line ending, and whether the
-/// file has ended. Returns the end, or None when no line is complete.
-fn complete_line_end(text: &str, from: usize, ended: bool) -> Option<usize> {
-    let bytes = text.as_bytes();
-    match bytes[from..].iter().position(|byte| *byte == b'\n' || *byte == b'\r').map(|at| from + at) {
-        Some(at) if bytes[at] == b'\n' => Some(at + 1),
-        Some(at) if at + 1 < bytes.len() => Some(if bytes[at + 1] == b'\n' { at + 2 } else { at + 1 }),
-        Some(at) if ended => Some(at + 1),
-        Some(_) => None,
-        None if ended && !text.is_empty() => Some(text.len()),
-        None => None,
-    }
+/// Decode content as UTF-8, or give the UnicodeDecodeError that names its first wrong byte.
+pub fn decoded(content: Vec<u8>) -> Result<String, Raised> {
+    String::from_utf8(content).map_err(|error| Raised::new("UnicodeDecodeError", decode_error_text(error.as_bytes()).unwrap_or_default()))
 }

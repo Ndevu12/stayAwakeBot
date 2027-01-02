@@ -49,6 +49,12 @@ pub enum CacheStatus {
     Present(Box<PresentCache>),
 }
 
+/// Tell how many whole days old the database in a folder is, None without one or without a date.
+pub fn database_age(cache_dir: &Path, now: &Now) -> Result<Option<i64>, Raised> {
+    let manifest = read_manifest(&cache_dir.join("manifest.json"))?;
+    Ok(manifest.and_then(|manifest| age_days(&manifest.get("generated_at").unwrap_or(Value::Null), now)))
+}
+
 /// Report the health of a database folder. Takes the folder and now. Returns the report, or the
 /// exception main raises on a manifest or records file name it cannot read.
 pub fn cache_status(cache_dir: &Path, now: &Now) -> Result<CacheStatus, Raised> {

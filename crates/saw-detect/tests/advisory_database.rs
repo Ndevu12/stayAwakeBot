@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use saw_detect::dependencies::advisories::iso_time::{Now, age_days};
 use saw_detect::dependencies::advisories::store::AdvisoryStore;
 use saw_detect::dependencies::advisories::{
-    AdvisoryCorpus, CacheStatus, PackageKey, RecordsVerification, UnverifiedRecordsFile, WhyUnverified, cache_status, load_corpus,
+    AdvisoryCorpus, CacheStatus, PackageAdvisories, PackageKey, RecordsVerification, UnverifiedRecordsFile, WhyUnverified, cache_status, load_corpus,
 };
 use saw_detect::signatures::Signature;
 use saw_platform::sandbox::Isolated;
@@ -25,6 +25,10 @@ fn text(written: &str) -> SurrogateText {
 
 fn key(name: &str) -> PackageKey {
     PackageKey { ecosystem: text("npm"), name: text(name) }
+}
+
+fn of(corpus: &AdvisoryCorpus, name: &str) -> PackageAdvisories {
+    corpus.advisories_of(&key(name)).expect("records that were read before")
 }
 
 fn write_database(folder: &Path, records: &str, manifest_fields: &str) {
@@ -63,12 +67,13 @@ fn a_whole_database_indexes_bounded_and_whole_package_advisories() {
     let reading = load_corpus(sandbox.root());
     assert!(reading.warnings.is_empty());
     let corpus = reading.corpus.unwrap().unwrap();
-    assert_eq!(corpus.bounded(&key("evil"))[0].record.id, text("MAL-2024-1"));
-    assert!(corpus.bounded(&key("evil"))[0].record.affected.is_empty());
-    assert_eq!(corpus.whole_package(&key("every"))[0].id, text("GHSA-all"));
-    assert!(corpus.bounded(&key("every")).is_empty());
-    assert_eq!(corpus.bounded(&key("retired")).len(), 1);
-    assert_eq!(corpus.bounded(&key("evil"))[0].record.severity, "medium");
+    let (evil, every) = (of(&corpus, "evil"), of(&corpus, "every"));
+    assert_eq!(evil.bounded[0].record.id, text("MAL-2024-1"));
+    assert!(evil.bounded[0].record.affected.is_empty());
+    assert_eq!(every.whole[0].id, text("GHSA-all"));
+    assert!(every.bounded.is_empty());
+    assert_eq!(of(&corpus, "retired").bounded.len(), 1);
+    assert_eq!(evil.bounded[0].record.severity, "medium");
 }
 
 #[test]
@@ -79,8 +84,8 @@ fn a_database_saved_by_an_older_saw_drops_the_withdrawn_advisory_and_warns() {
     assert_eq!(reading.warnings.len(), 1);
     assert!(reading.warnings[0].contains("saved by an older saw"));
     let corpus = reading.corpus.unwrap().unwrap();
-    assert!(corpus.bounded(&key("retired")).is_empty());
-    assert_eq!(corpus.bounded(&key("evil")).len(), 1);
+    assert!(of(&corpus, "retired") == PackageAdvisories::default());
+    assert_eq!(of(&corpus, "evil").bounded.len(), 1);
 }
 
 #[test]
@@ -137,10 +142,10 @@ fn store_counting_loads(signatures_json: &str) -> (AdvisoryStore, std::rc::Rc<st
     let counted = std::rc::Rc::clone(&loads_seen);
     let loader = Box::new(move || {
         counted.set(counted.get() + 1);
-        Ok(Some(std::rc::Rc::new(AdvisoryCorpus::default())))
+        Ok(Some(std::sync::Arc::new(AdvisoryCorpus::default())))
     });
-    let reporter = Box::new(|| Ok(CacheStatus::Absent { cache_dir: Path::new("unused").to_path_buf() }));
-    (AdvisoryStore::new(&signatures, loader, reporter).unwrap(), loads_seen)
+    let age = Box::new(|| Ok(None));
+    (AdvisoryStore::new(&signatures, loader, age).unwrap(), loads_seen)
 }
 
 #[test]
@@ -185,7 +190,7 @@ fn a_records_file_without_a_digest_is_loaded_but_not_verified() {
     let reading = load_corpus(sandbox.root());
     assert!(reading.warnings.is_empty());
     assert_eq!(reading.verification, unverified("npm", WhyUnverified::LoadedWithoutADigest));
-    assert_eq!(reading.corpus.unwrap().unwrap().bounded(&key("evil")).len(), 1);
+    assert_eq!(of(&reading.corpus.unwrap().unwrap(), "evil").bounded.len(), 1);
 }
 
 #[cfg(unix)]
@@ -219,9 +224,63 @@ fn a_pipe_in_place_of_the_manifest_reads_as_no_database() {
 
 #[test]
 fn the_index_keys_each_advisory_by_the_package_type_its_ecosystem_names() {
-    let raw = loads(r#"{"id": "MAL-1", "affected": [{"package": {"ecosystem": "PyPI:extra", "name": "x"}, "versions": ["1"]}]}"#).expect("json");
-    let record = saw_detect::dependencies::advisories::osv_reading::parse_osv_record(&raw).expect("no error").expect("a record");
-    let index = AdvisoryCorpus::from_records([record]).expect("no error");
-    assert_eq!(index.bounded(&PackageKey { ecosystem: text("pypi"), name: text("x") }).len(), 1);
-    assert!(index.bounded(&PackageKey { ecosystem: text("PyPI:extra"), name: text("x") }).is_empty());
+    let sandbox = Isolated::new("advisories-ecosystem").unwrap();
+    let record = r#"{"affected": [{"ecosystem": "PyPI:extra", "name": "x", "ranges": [], "versions": ["1"]}], "aliases": [], "id": "MAL-1", "malicious": true}"#;
+    write_database(sandbox.root(), record, r#""filter": 1,"#);
+    let index = load_corpus(sandbox.root()).corpus.unwrap().unwrap();
+    let named = |ecosystem: &str| index.advisories_of(&PackageKey { ecosystem: text(ecosystem), name: text("x") }).unwrap();
+    assert_eq!(named("pypi").bounded.len(), 1);
+    assert_eq!(named("PyPI:extra"), PackageAdvisories::default());
+}
+
+/// Write one affected entry in the layout `saw db update` writes.
+fn affected(name: &str, versions: &str) -> String {
+    format!(r#"{{"ecosystem": "npm", "name": "{name}", "ranges": [{{"events": [["introduced", "0"]], "type": "SEMVER"}}], "versions": [{versions}]}}"#)
+}
+
+fn line(id: &str, affected: &[String]) -> String {
+    format!(r#"{{"affected": [{}], "aliases": ["CVE-{id}"], "id": "{id}", "malicious": false}}"#, affected.join(", "))
+}
+
+fn ids(corpus: &AdvisoryCorpus, name: &str) -> (Vec<String>, Vec<String>) {
+    let found = of(corpus, name);
+    let shown = |id: &SurrogateText| id.as_str().unwrap().to_string();
+    (found.whole.iter().map(|record| shown(&record.id)).collect(), found.bounded.iter().map(|advisory| shown(&advisory.record.id)).collect())
+}
+
+#[test]
+fn a_line_is_found_by_each_package_it_names_in_whatever_layout_it_is_written() {
+    let sandbox = Isolated::new("advisories-layouts").unwrap();
+    let several = line("A", &[affected("one", ""), affected("two", r#""1", "2""#), affected("one", r#""3""#)]);
+    let spaced = line("B", &[affected("one", "")]).replace("\"name\": ", "\"name\":  ");
+    let escaped = line("C", &[affected(r"\u006fne", "")]);
+    let other_order = r#"{"id": "D", "malicious": false, "affected": [{"versions": ["1"], "name": "one", "ecosystem": "npm"}]}"#;
+    let nothing_to_match = line("E", &[affected("one", "")]).replace(r#"{"events": [["introduced", "0"]], "type": "SEMVER"}"#, "");
+    let records = [several.as_str(), "", &spaced, "not json {", &escaped, other_order, &nothing_to_match, &line("F", &[affected("öne/ü", "")])].join("\r\n");
+    write_database(sandbox.root(), &records, r#""filter": 1,"#);
+    let corpus = load_corpus(sandbox.root()).corpus.unwrap().unwrap();
+    let named = |whole: &[&str], bounded: &[&str]| (whole.iter().map(|id| id.to_string()).collect::<Vec<_>>(), bounded.iter().map(|id| id.to_string()).collect::<Vec<_>>());
+    assert_eq!(ids(&corpus, "one"), named(&["A", "B", "C"], &["A", "D"]));
+    assert_eq!(ids(&corpus, "two"), named(&[], &["A"]));
+    assert_eq!(ids(&corpus, "öne/ü"), named(&["F"], &[]));
+    assert_eq!(ids(&corpus, "on"), named(&[], &[]));
+    assert_eq!(of(&corpus, "two").bounded[0].record.aliases, [Value::text(text("CVE-A"))]);
+}
+
+#[test]
+fn an_advisory_an_older_database_keeps_is_dropped_by_its_alias_too() {
+    let sandbox = Isolated::new("advisories-older-alias").unwrap();
+    let records = line("GHSA-1", &[affected("retired", "")]).replace("CVE-GHSA-1", "MAL-2026-5187") + "\n" + &line("GHSA-MAL-2026-51870", &[affected("kept", "")]);
+    write_database(sandbox.root(), &records, "");
+    let corpus = load_corpus(sandbox.root()).corpus.unwrap().unwrap();
+    assert_eq!((of(&corpus, "retired").whole.len(), of(&corpus, "kept").whole.len()), (0, 1));
+}
+
+#[test]
+fn records_that_are_not_utf_8_stop_the_reading() {
+    let sandbox = Isolated::new("advisories-not-utf-8").unwrap();
+    write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
+    fs::write(sandbox.root().join("manifest.json"), r#"{"schema": 2, "filter": 1, "ecosystems": {"npm": {"count": 3}}}"#).unwrap();
+    fs::write(sandbox.root().join("records").join("npm.jsonl"), [RECORDS.as_bytes(), b"\xff\n"].concat()).unwrap();
+    assert_eq!(load_corpus(sandbox.root()).corpus.unwrap_err().exception, "UnicodeDecodeError");
 }

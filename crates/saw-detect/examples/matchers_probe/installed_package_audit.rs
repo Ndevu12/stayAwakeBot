@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use serde_json::{Value as Json, json};
 
-use saw_detect::dependencies::advisories::store::AdvisoryStore;
-use saw_detect::dependencies::advisories::{CacheStatus, load_corpus};
+use saw_detect::dependencies::advisories::SharedAdvisories;
+use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::Matcher;
 use saw_detect::matchers::content::Corroborators;
@@ -31,18 +31,9 @@ fn signatures(text: &Json) -> Vec<Signature> {
     }
 }
 
-/// Build the stores a scan uses over the database a folder holds. Takes the folder. Returns the
-/// builder.
+/// Build the stores a scan uses over the database a folder holds.
 fn stores_over(database: PathBuf) -> StoreFactory {
-    Box::new(move |signatures: &[Signature]| {
-        let folder = database.clone();
-        let reported = database.clone();
-        AdvisoryStore::new(
-            signatures,
-            Box::new(move || load_corpus(&folder).corpus.map(|corpus| corpus.map(Rc::new))),
-            Box::new(move || Ok(CacheStatus::Absent { cache_dir: reported.clone() })),
-        )
-    })
+    SharedAdvisories::in_folder(database, Now { utc_microseconds: 0, local_offset_seconds: 0 }).stores(Rc::new(|_| {}))
 }
 
 /// Answer a request to run the installed-package audit. Takes the request: the root, the folder
