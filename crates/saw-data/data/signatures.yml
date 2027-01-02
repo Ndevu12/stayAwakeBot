@@ -404,6 +404,33 @@ signatures:
     confidence: confirmed
     carrier: true
 
+  # ── A worm's push tooling files (file name and content) ───────────────────────
+  - id: push-tooling-branch-map
+    category: push-tooling
+    severity: medium
+    matcher: content
+    pattern: '\{\s*"default_branch"\s*:\s*"(?:[^"\\\r\n]|\\.)*"\s*,\s*"branches"\s*:\s*\[\s*(?:"(?:[^"\\\r\n]|\\.)*"\s*,?\s*)*\]\s*,\s*"parent"\s*:\s*\{\s*(?:"(?:[^"\\\r\n]|\\.)*"\s*:\s*(?:"(?:[^"\\\r\n]|\\.)*"|null)\s*,?\s*)*\}\s*,\s*"order"\s*:\s*\['
+    prefilter: '"default_branch"'
+    file_globs: ["branch_structure.json"]
+    only_in_its_own_files: true
+    description: "Branch map the worm's auto-push tooling writes into a repository"
+    shown_as: "a branch map a worm's push tooling writes"
+    remediation: remove-file
+    confidence: confirmed
+
+  - id: push-tooling-script
+    category: push-tooling
+    severity: high
+    matcher: content
+    pattern: '\bgit\b[^\r\n]*\bpush\b'
+    prefilter: "push"
+    file_globs: ["temp_auto_push.bat", "temp_interactive_push.bat"]
+    only_in_its_own_files: true
+    description: "Batch script of the worm's auto-push tooling"
+    shown_as: "a script a worm uses to push itself from this machine"
+    remediation: remove-file
+    confidence: confirmed
+
   - id: forged-amend-script
     category: camouflage
     severity: high
