@@ -29,6 +29,15 @@ fn payload_beside(unread: &[&str]) -> StoredBlobs {
     StoredBlobs::of(&StoredJudgement { blobs: vec![judged], unread: unread.iter().map(|path| path.to_string()).collect(), enumerated: true })
 }
 
+/// Judge each of these blobs a confirmed payload, with no stored version left unread.
+fn payloads(blobs: &[&str]) -> StoredBlobs {
+    let judged = |blob: &&str| {
+        let finding = BlobFinding { signature_id: "sig-p".into(), category: "code-loader".into(), confidence: Confidence::Confirmed, carrier: false };
+        JudgedBlob { blob: id(blob), paths: BTreeSet::from([format!("{blob}.js")]), findings: vec![finding] }
+    };
+    StoredBlobs::of(&StoredJudgement { blobs: blobs.iter().map(judged).collect(), unread: BTreeSet::new(), enumerated: true })
+}
+
 /// A root `c0` and `c1` adding the payload `p` on it, the tip of `main` and of `copy`.
 fn infected() -> MemoryRepository {
     let mut repo = MemoryRepository::default();
@@ -129,4 +138,20 @@ fn a_missing_commit_that_could_have_come_before_the_first_push_accuses_no_one() 
         let reasons: Vec<UnknownArrivalReason> = found.unknown_arrivals.iter().map(|arrival| arrival.reason).collect();
         assert!(!blames_someone(&found) && reasons.contains(&UnknownArrivalReason::CopyPartlyRead), "case {case}");
     }
+}
+
+#[test]
+fn a_commit_missing_between_two_first_pushes_names_no_one_only_for_the_later() {
+    let mut repo = infected();
+    repo.commit("c2", &["c1"], &["k", "p", "y"], &[&[("y", "y.js")]]);
+    repo.named("refs/heads/main", "c2");
+    repo.named("refs/heads/copy", "c1");
+    let mut side = push("push", "bob", "2025-01-01T00:02:30Z", Some("c1"), Some("d"));
+    side.reference = Some("refs/heads/side".into());
+    let log = [brought("mallory", AT, "main"), brought("mallory", "2025-01-01T00:02:00Z", "copy"), side, push("push", "carol", LATER, Some("c1"), Some("c2"))];
+    let found = checked_in(&repo, &log, &payloads(&["p", "y"]), Vec::new());
+    let firsts: Vec<(&str, Vec<String>)> = found.events.iter().filter(|event| !event.first_arrival_of.is_empty()).map(|event| (event.time.as_str(), event.first_arrival_of.clone())).collect();
+    assert_eq!(firsts, [(AT, vec![id("p")])], "case 1");
+    let unknown: Vec<(String, UnknownArrivalReason)> = found.unknown_arrivals.iter().map(|arrival| (arrival.blob.clone(), arrival.reason)).collect();
+    assert_eq!(unknown, [(id("y"), UnknownArrivalReason::CopyPartlyRead)], "case 1");
 }
